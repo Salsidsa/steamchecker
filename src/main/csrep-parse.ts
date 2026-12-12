@@ -38,11 +38,22 @@ function htmlToText(html: string): string {
     .trim();
 }
 
-function parseNum(raw: string | undefined): number | null {
+/**
+ * A number as csrep.gg's page shows it, whatever the browser's locale: "1,54" and "1.54" (a decimal comma or point),
+ * "1,383" and "1 383" (thousands). A comma followed by exactly three digits groups thousands; any other comma is decimal.
+ */
+export function parseNum(raw: string | undefined): number | null {
   if (!raw) return null;
-  const n = Number(raw.replace(/,/g, ""));
-  return Number.isFinite(n) ? n : null;
+  let s = raw.replace(/[\s\u00a0\u202f]/g, "");
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
+  else if (/^\d+,\d+$/.test(s)) s = s.replace(",", ".");
+  const n = Number(s);
+  return s !== "" && Number.isFinite(n) ? n : null;
 }
+
+/** A number in the page's text: digits with thousands spaces or separators and a decimal comma or point. */
+const NUM = "(\\d(?:[\\d.,\\u00a0\\u202f]|\\s(?=\\d{3}\\b))*)";
+const after = (label: string, unit = "") => new RegExp(`${label}\\s+${NUM}\\s*${unit}`, "i");
 
 /** Parses a rendered csrep.gg/player/<steamId> HTML document into a CsrepProfile, or null if unusable. */
 export function parseCsrepHtml(html: string, steamId: string): CsrepProfile | null {
@@ -54,13 +65,13 @@ export function parseCsrepHtml(html: string, steamId: string): CsrepProfile | nu
   const trustMatch = text.match(/Trust Score\b[\s\S]{0,40}?(\d{1,3})\s*%/i);
   const trustScore = trustMatch ? parseNum(trustMatch[1]) : null;
 
-  const statTrustMatch = text.match(/Statistical Trust\s+(\d{1,3})\b/i);
+  const statTrustMatch = text.match(after("Statistical Trust"));
   const statisticalTrust = parseNum(statTrustMatch?.[1]);
 
-  const acctFlagsMatch = text.match(/Account Flags\s+(\d{1,3})\b/i);
+  const acctFlagsMatch = text.match(after("Account Flags"));
   const accountFlagsScore = parseNum(acctFlagsMatch?.[1]);
 
-  const anomaliesMatch = text.match(/Anomalies\s+(\d{1,3})\b/i);
+  const anomaliesMatch = text.match(after("Anomalies"));
   const anomaliesScore = parseNum(anomaliesMatch?.[1]);
 
   const bonusMatch = text.match(/Account Bonus\s+\+?(-?\d{1,3})\s*%/i);
@@ -75,30 +86,30 @@ export function parseCsrepHtml(html: string, steamId: string): CsrepProfile | nu
   const flagMatch = headerSlice.match(/\b(\d+)\s+Flags?\b/i);
   const flagsCount = flagMatch ? Number(flagMatch[1]) : 0;
 
-  const playtimeMatch = text.match(/Playtime\s+([\d,]+(?:\.\d+)?)\s*h\b/i);
+  const playtimeMatch = text.match(after("Playtime", "h\\b"));
   const cs2Hours = parseNum(playtimeMatch?.[1]);
 
-  const invMatch = text.match(/Inventory\s+\$([\d,]+(?:\.\d+)?)/i);
+  const invMatch = text.match(new RegExp(`Inventory\\s+\\$${NUM}`, "i"));
   const inventoryUsd = parseNum(invMatch?.[1]);
 
-  const ttdMatch = text.match(/Time to Damage\s+(\d+)\s*ms/i);
-  const reactionMs = parseNum(ttdMatch?.[1]) ?? parseNum(text.match(/Reaction Time\s+(\d+)\s*ms/i)?.[1]);
+  const ttdMatch = text.match(after("Time to Damage", "ms"));
+  const reactionMs = parseNum(ttdMatch?.[1]) ?? parseNum(text.match(after("Reaction Time", "ms"))?.[1]);
 
-  const preaimMatch = text.match(/Preaim\s+([\d.]+)\s*°/i);
-  const preaim = parseNum(preaimMatch?.[1]) ?? parseNum(text.match(/Crosshair Placement\s+([\d.]+)\s*°/i)?.[1]);
+  const preaimMatch = text.match(after("Preaim", "°"));
+  const preaim = parseNum(preaimMatch?.[1]) ?? parseNum(text.match(after("Crosshair Placement", "°"))?.[1]);
 
-  const aimMatch = text.match(/Aim Accuracy\s+([\d.]+)\s*%/i);
+  const aimMatch = text.match(after("Aim Accuracy", "%"));
   const aimAccuracy = parseNum(aimMatch?.[1]);
 
-  const headMatch = text.match(/Head Accuracy\s+([\d.]+)\s*%/i);
+  const headMatch = text.match(after("Head Accuracy", "%"));
   const headAccuracy = parseNum(headMatch?.[1]);
 
-  const kdRatio = parseNum(text.match(/K\/D Ratio\s+([\d.]+)/i)?.[1]);
-  const adr = parseNum(text.match(/\bADR\s+([\d.]+)/i)?.[1]);
-  const hltvRating = parseNum(text.match(/HLTV Rating(?:\s*2\.0)?\s+([\d.]+)/i)?.[1]);
-  const kastPct = parseNum(text.match(/\bKAST\s+([\d.]+)\s*%/i)?.[1]);
-  const wallbangKillPct = parseNum(text.match(/Wallbang Kill\s*%\s+([\d.]+)\s*%/i)?.[1]);
-  const smokeKillPct = parseNum(text.match(/Smoke Kill\s*%\s+([\d.]+)\s*%/i)?.[1]);
+  const kdRatio = parseNum(text.match(after("K\\/D Ratio"))?.[1]);
+  const adr = parseNum(text.match(after("\\bADR"))?.[1]);
+  const hltvRating = parseNum(text.match(after("HLTV Rating(?:\\s*2\\.0)?"))?.[1]);
+  const kastPct = parseNum(text.match(after("\\bKAST", "%"))?.[1]);
+  const wallbangKillPct = parseNum(text.match(after("Wallbang Kill\\s*%", "%"))?.[1]);
+  const smokeKillPct = parseNum(text.match(after("Smoke Kill\\s*%", "%"))?.[1]);
 
   const hasSignal =
     trustScore !== null ||

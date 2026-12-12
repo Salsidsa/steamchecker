@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -584,5 +584,43 @@ describe("Controller CSRep FlareSolverr integration", () => {
     await vi.waitFor(() => expect(controller.state.lobby.rows[1]?.status).toBe("ok"));
     expect(controller.state.lobby.rows[0]?.csrep?.trustScore).toBe(99);
     controller.stop();
+  });
+});
+
+describe("parseCsrepHtml on a real csrep.gg page", () => {
+  const REAL = readFileSync(join(process.cwd(), "fixtures/csrep-player.html"), "utf8");
+
+  it("reads a page shown with decimal commas (a Russian-locale browser)", () => {
+    expect(parseCsrepHtml(REAL, STEAM_A)).toMatchObject({
+      trustScore: 100,
+      statisticalTrust: 99,
+      accountFlagsScore: 100,
+      anomaliesScore: 99,
+      accountBonusPct: 10,
+      bansCount: 0,
+      flagsCount: 0,
+      reactionMs: 431,
+      preaim: 10.6,
+      aimAccuracy: 16.9,
+      headAccuracy: 27.4,
+      kdRatio: 1.54,
+      adr: 99.2,
+      hltvRating: 1.47,
+      kastPct: 76.8,
+      wallbangKillPct: 4.9,
+      smokeKillPct: 9,
+      cs2Hours: null, // "Playtime Private"
+      inventoryUsd: null,
+    });
+  });
+
+  it("reads the same page shown with decimal points (an English-locale browser)", () => {
+    const en = REAL.replace(/(\d),(\d{1,2})(?!\d)/g, "$1.$2");
+    expect(parseCsrepHtml(en, STEAM_A)).toMatchObject({ preaim: 10.6, kdRatio: 1.54, adr: 99.2, hltvRating: 1.47 });
+  });
+
+  it("still reads thousands with a comma or a space", () => {
+    const html = `<div>Trust Score <span>90%</span></div><div><span>Playtime</span><span>1,383 h</span></div><div><span>Inventory</span><span>$1 234</span></div>`;
+    expect(parseCsrepHtml(html, STEAM_A)).toMatchObject({ cs2Hours: 1383, inventoryUsd: 1234 });
   });
 });

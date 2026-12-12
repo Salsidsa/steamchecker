@@ -254,6 +254,7 @@ let waylandOverlay: WaylandLayerOverlay | null = null;
 let controller: Controller;
 /** TAB held in CS2 shows the lobby next to the scoreboard (main/tab-watch.ts); Windows and the app's own overlay only. */
 let tabWatcher: TabWatcher | null = null;
+
 /** The screen edge the overlay was last put at, to move it when the setting changes while it shows. */
 let overlaySide: "left" | "right" | null = null;
 /** The siren ignore list in the app's data folder (main/siren-ignore.ts); made when the app starts. */
@@ -656,6 +657,7 @@ if (!app.requestSingleInstanceLock()) {
       if (e.sender !== desktop?.webContents) return false; // the app's window asks, never the overlay
       if (host !== CSREP_HOST && host !== CSST_HOST) return false;
       const passed = await sites.verify(`https://${host}/`);
+      logLine(`check ${host} by the person: ${passed ? "passed" : "not passed"}`);
       if (passed) controller.siteVerified(host);
       return passed;
     });
@@ -682,6 +684,7 @@ if (!app.requestSingleInstanceLock()) {
       tabWatcher.start();
     }
     void checkHeroRuntime();
+    // Find out now, on the desktop, whether csrep.gg wants its check passed, rather than in the first match.
     // Find out now, on the desktop, whether csrep.gg wants its check passed, rather than in the first match.
     if (controller.csrep.enabled)
       void sites.fetch(`https://${CSREP_HOST}/`, { headers: { Accept: "text/html" } }).then((r) => r.body?.cancel()).catch(() => {});
