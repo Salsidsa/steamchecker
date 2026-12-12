@@ -178,3 +178,21 @@ export class SiteCheckGate {
     return this.waiting.delete(host);
   }
 }
+
+/**
+ * Wraps a fetch for page requests (Accept: text/html): when the answer is still Cloudflare's challenge, `render` loads
+ * the page in a real browser window of the same session, and its HTML stands in for the answer. Cloudflare may let a
+ * window with the person's cf_clearance through while still challenging plain requests that lack a browser's headers.
+ * Anything else (API, HTMX fragments) is left as it is.
+ */
+export function withPageFallback(fetchFn: FetchImpl, render: (url: string) => Promise<string | null>): FetchImpl {
+  return async (input, init) => {
+    const res = await fetchFn(input, init);
+    const accept = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get("Accept") ?? "";
+    if (!accept.includes("text/html") || (res.status !== 403 && res.status !== 503 && res.status !== 200)) return res;
+    const body = await res.clone().text().catch(() => "");
+    if (!isChallengeResponse(res.status, res.headers.get("cf-mitigated"), body)) return res;
+    const html = await render(urlOf(input)).catch(() => null);
+    return html ? new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }) : res;
+  };
+}

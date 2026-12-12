@@ -231,3 +231,42 @@ describe("Slots hand-over", () => {
     expect(most).toBe(1);
   });
 });
+
+describe("withPageFallback", () => {
+  const challenged = () => response(CHALLENGE_HTML, 403, { "cf-mitigated": "challenge" });
+
+  it("gives the page a browser window loaded when plain requests still get the challenge", async () => {
+    const { withPageFallback } = await import("../src/main/cloudflare");
+    const render = vi.fn(async () => "<html><body>Trust Score 99%</body></html>");
+    const f = withPageFallback(async () => challenged(), render);
+    const res = await f("https://csrep.gg/player/1", { headers: { Accept: "text/html" } });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("Trust Score");
+    expect(render).toHaveBeenCalledWith("https://csrep.gg/player/1");
+  });
+
+  it("leaves a request that got its page alone", async () => {
+    const { withPageFallback } = await import("../src/main/cloudflare");
+    const render = vi.fn(async () => "x");
+    const f = withPageFallback(async () => response("real"), render);
+    expect(await (await f("https://csrep.gg/player/1", { headers: { Accept: "text/html" } })).text()).toBe("real");
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("only stands in for page requests, not for API or fragment requests", async () => {
+    const { withPageFallback } = await import("../src/main/cloudflare");
+    const render = vi.fn(async () => "x");
+    const f = withPageFallback(async () => challenged(), render);
+    const res = await f("https://csrep.gg/api/players?ids=1", { headers: { Accept: "application/json" } });
+    expect(res.status).toBe(403);
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("gives back the challenge when the window couldn't load the page either", async () => {
+    const { withPageFallback } = await import("../src/main/cloudflare");
+    const f = withPageFallback(async () => challenged(), async () => null);
+    const res = await f("https://csrep.gg/player/1", { headers: { Accept: "text/html" } });
+    expect(res.status).toBe(403);
+    expect(await res.text()).toContain("_cf_chl_opt");
+  });
+});

@@ -22,9 +22,10 @@ import {
   SiteCheckGate,
   Slots,
   withChallengeSolver,
+  withPageFallback,
   type FetchImpl,
 } from "./cloudflare";
-import { debug, warn } from "./logger";
+import { debug, logLine, warn } from "./logger";
 
 export const CF_PARTITION = "persist:cf";
 /** How long a hidden window may take to pass a challenge on its own; still the challenge after that means a click. */
@@ -38,6 +39,8 @@ const MAX_WINDOWS = 2;
 const POLL_MS = 400;
 /** The most of a page's HTML read back from a window. */
 const MAX_HTML_CHARS = 2_000_000;
+/** A page a window has just loaded is reused for this long instead of opening it again (ms). */
+const RECENT_PAGE_MS = 30_000;
 
 export type SiteStatus = "ok" | "needs-check";
 
@@ -123,6 +126,8 @@ export class BrowserFetcher {
   private readonly sessionFetch: FetchImpl;
   /** The visible check per site, so a second press of the button doesn't open another window. */
   private readonly checks = new Map<string, Promise<boolean>>();
+  /** Pages windows have just loaded, by URL (a solved challenge's page, reused by the page fallback). */
+  private readonly recentPages = new Map<string, { html: string; at: number }>();
 
   constructor(private readonly events: BrowserFetcherEvents = {}, partition = CF_PARTITION) {
     this.session = electronSession.fromPartition(partition);
@@ -136,8 +141,15 @@ export class BrowserFetcher {
         credentials: "include",
         headers: withHeader(init?.headers, "User-Agent", this.userAgent),
       } as RequestInit);
-    this.fetch = withChallengeSolver(this.sessionFetch, (pageUrl) => this.solveHidden(pageUrl), undefined, {
+    const solving = withChallengeSolver(this.sessionFetch, (pageUrl) => this.solveHidden(pageUrl), undefined, {
       onPassed: (url) => this.notePassed(hostOf(url)),
+    });
+    // Cloudflare may let a window with the person's cf_clearance through while still challenging plain requests:
+    // a page request then takes its HTML from a window.
+    this.fetch = withPageFallback(solving, async (url) => {
+      const recent = this.recentPages.get(url);
+      if (recent && Date.now() - recent.at < RECENT_PAGE_MS) return recent.html;
+      return (await this.renderPage(url))?.html ?? null;
     });
   }
 
@@ -151,7 +163,10 @@ export class BrowserFetcher {
     if (running) return running;
     const p = this.open(pageUrl, { visible: true, readyScript: "true", timeoutMs: VISIBLE_TIMEOUT_MS })
       .then(async (o) => {
-        if (o.kind !== "ok" || !(await this.answersWithPage(pageUrl))) return false;
+        // The window reached the site itself; Cloudflare's cookie (or a plain request getting the page) confirms it.
+        const passed = o.kind === "ok" && ((await this.hasClearance(pageUrl)) || (await this.answersWithPage(pageUrl)));
+        logLine(`check ${host}: window ${o.kind}, ${passed ? "passed" : "not passed"}`);
+        if (!passed) return false;
         this.notePassed(host);
         return true;
       })
@@ -174,11 +189,26 @@ export class BrowserFetcher {
     if (!this.gate.mayTryHidden(host)) return null;
     const o = await this.open(pageUrl, { visible: false, readyScript, timeoutMs });
     if (o.kind === "needs-click") this.noteNeedsClick(host);
-    return o.kind === "ok" ? o.page : null;
+    if (o.kind !== "ok") {
+      logLine(`hidden window ${pageUrl}: ${o.kind}`);
+      return null;
+    }
+    this.recentPages.set(pageUrl, { html: o.page.html, at: Date.now() });
+    for (const [url, p] of this.recentPages) if (Date.now() - p.at > RECENT_PAGE_MS) this.recentPages.delete(url);
+    return o.page;
   }
 
   private async solveHidden(pageUrl: string): Promise<boolean> {
     return (await this.renderPage(pageUrl)) !== null;
+  }
+
+  /** Cloudflare's clearance cookie for the site is in the session. */
+  private async hasClearance(pageUrl: string): Promise<boolean> {
+    try {
+      return (await this.session.cookies.get({ url: pageUrl, name: "cf_clearance" })).length > 0;
+    } catch {
+      return false;
+    }
   }
 
   /** The site answers a plain request with its page (not the challenge, not an error page). */
@@ -220,8 +250,11 @@ export class BrowserFetcher {
     const wc = win.webContents;
     wc.setWindowOpenHandler(() => ({ action: "deny" }));
     // The window stays on the site it was opened for: no link or redirect takes it (and the session's cookies) elsewhere.
-    const stayOnSite = (e: { preventDefault: () => void }, url: string) => {
-      if (!onSite(url, host)) e.preventDefault();
+    // Only the page itself is held to its site: Cloudflare's widget lives in a frame on challenges.cloudflare.com.
+    const stayOnSite = (e: { preventDefault: () => void; isMainFrame?: boolean }, url: string) => {
+      if (e.isMainFrame === false || onSite(url, host)) return;
+      logLine(`blocked navigation of ${host} window to ${url.slice(0, 120)}`);
+      e.preventDefault();
     };
     wc.on("will-navigate", stayOnSite);
     wc.on("will-redirect", stayOnSite);

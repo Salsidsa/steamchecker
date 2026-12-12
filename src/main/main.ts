@@ -27,6 +27,7 @@ import { Controller, CSREP_HOST, CSST_HOST, type SettingsStore } from "./control
 import { checkHeroRuntime, configureHero, CSST_READY, onHeroStatus, scrapeCsstAtProfiles } from "./leetify-hero";
 import { keepClickThrough } from "./click-through";
 import { keepOverlayPositionedAndOnTop, linuxOverlayWindowOptions, overlayBounds, OVERLAY_SIZE } from "./overlay-window";
+import { logLine, setLogFile } from "./logger";
 import { playerCacheFileStore } from "./player-cache";
 import { TabWatcher } from "./tab-watch";
 import { shouldUseWaylandLayerShell, WaylandLayerOverlay } from "./wayland-overlay";
@@ -531,11 +532,14 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+    setLogFile(join(app.getPath("userData"), "steamchecker.log"));
+    logLine(`SteamChecker ${app.getVersion()} started`);
     const source = gameSource();
     if (arg("record")) console.log("recording to", record(source, join(app.getPath("userData"), "recordings")));
     // csrep.gg and csst.at: Chromium's network stack with the cookies of a session that has passed Cloudflare's check.
     const sites = new BrowserFetcher({
       onStatus: (host, status) => {
+        logLine(`site ${host}: ${status}`);
         if (!controller) return;
         if (status === "needs-check") controller.siteNeedsVerification(host);
         else controller.siteVerified(host);
