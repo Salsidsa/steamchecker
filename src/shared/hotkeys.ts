@@ -5,7 +5,7 @@
  * lobby: the player list; detail: the cards of flagged players; cycle: the next player's card, one at a time for
  * every player; previous: the previous player's card.
  */
-export const DEFAULT_HOTKEYS = { lobby: "Shift+F2", detail: "F7", cycle: "F6", previous: "Shift+F6" } as const;
+export const DEFAULT_HOTKEYS = { lobby: "F8", detail: "F7", cycle: "F6", previous: "Shift+F6" } as const;
 
 export type HotkeyName = keyof typeof DEFAULT_HOTKEYS;
 export type Hotkeys = Record<HotkeyName, string>;
@@ -40,11 +40,11 @@ export function hotkeyProblem(hotkey: string): string | null {
   const parts = hotkey.split("+");
   const key = parts.pop() ?? "";
   if (parts.some((p) => !(MODIFIERS as readonly string[]).includes(p)) || new Set(parts).size !== parts.length)
-    return `${hotkey} isn't a key combination the app can use.`;
-  if (!isFKey(key) && !QUIET_KEYS.has(key) && !isTypingKey(key)) return `${hotkey} isn't a key the app can use.`;
+    return `${hotkey}: такое сочетание приложение использовать не может.`;
+  if (!isFKey(key) && !QUIET_KEYS.has(key) && !isTypingKey(key)) return `${hotkey}: эту клавишу приложение использовать не может.`;
   // A hotkey is taken from every program while the app runs, so a typing key needs Ctrl or Alt.
   if (isTypingKey(key) && !parts.includes("Ctrl") && !parts.includes("Alt"))
-    return "Letters and digits need Ctrl or Alt, or you couldn't type them anywhere while the app runs.";
+    return "Буквам и цифрам нужен Ctrl или Alt, иначе их нельзя будет печатать нигде, пока приложение запущено.";
   return null;
 }
 

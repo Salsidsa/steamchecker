@@ -1,16 +1,18 @@
 // The in-game overlay: a compact, display-only window over CS2. Mouse and keyboard go straight through to
-// the game. Shift+F2 shows the lobby list, F7 the cards of flagged players, F6 steps through every player's
-// card (yours too), one at a time; Shift+F6 steps backward. It shows itself in warm-up, hides when the match
-// goes live, and plays a siren when a HIGH or VERY_HIGH player is found.
+// the game. Holding TAB (CS2's scoreboard) shows the lobby list next to the scoreboard; F8 pins it, F7 the cards of
+// flagged players, F6 steps through every player's card (yours too), one at a time; Shift+F6 steps backward. It shows
+// itself in warm-up, hides when the match goes live, and plays a siren when a HIGH or VERY_HIGH player is found.
 
 import { memo, StrictMode, useEffect, useMemo, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { cycleHints } from "../shared/lobby-order";
+import { shownView } from "../shared/overlay-keys";
 import type { AppState, AxisLevel, LobbyRow } from "../shared/types";
 import { ClassBadge, Logo, mapName, SideEmblem, TIER_LABELS, Wordmark } from "./brand";
 import { PlayerRanks } from "./ranks";
 import { ago, clutchDisplay, cspLevel, flagged, headshotFact, matchesFact, PlayerClass, ratingDisplay, show, sprayAccuracyLevel, spottedAccuracyLevel, ttdLevel, winrateDisplay } from "./parts";
 import { playSiren } from "./siren";
+import { CsrepSection, CsstSection, SiteChips } from "./sites";
 import { groupColor } from "./group-color";
 import { useAppState } from "./useAppState";
 import "./style.css";
@@ -20,6 +22,7 @@ function Overlay() {
   useSiren(s);
   if (!s) return null;
   const o = s.overlay;
+  const view = shownView(o);
   const hints = cycleHints(s.lobby.cycle, o.focusSlot); // from the walk the keys make, not from the list on screen
   const overlayStyle = {
     "--ov-opacity": String(o.opacity),
@@ -29,26 +32,37 @@ function Overlay() {
     <div className="ov" style={overlayStyle}>
       <header className="ov-head">
         <Logo size={18} />
-        <strong>{mapName(s.match?.map) ?? "Lobby"}</strong>
+        <strong>{mapName(s.match?.map) ?? "Лобби"}</strong>
         <span className="ov-count">
-          {o.view === "detail" ? "Flagged players" : o.view === "player" ? (hints.position !== null ? `Player ${hints.position} of ${hints.total}` : "Players") : countLine(s)}
+          {view === "detail" ? "Подозрительные игроки" : view === "player" ? (hints.position !== null ? `Игрок ${hints.position} из ${hints.total}` : "Игроки") : countLine(s)}
         </span>
       </header>
-      {o.view === "detail" ? <Detail s={s} /> : o.view === "player" ? <PlayerView s={s} /> : <Body s={s} />}
+      {s.sitesNeedingCheck.length > 0 && (
+        <p className="ov-check">{s.sitesNeedingCheck.join(", ")}: нужна проверка Cloudflare. Нажмите «Пройти проверку» в окне приложения.</p>
+      )}
+      {view === "detail" ? <Detail s={s} /> : view === "player" ? <PlayerView s={s} /> : <Body s={s} />}
       <footer className="ov-foot">
         <span>
-          {o.view === "detail"
-            ? <><kbd>{o.detailHotkey}</kbd> hide · <kbd>{o.hotkey}</kbd> list · <kbd>{o.cycleHotkey}</kbd> players</>
-            : o.view === "player"
-              ? <><kbd>{o.previousHotkey}</kbd> {hints.previous} · <kbd>{o.cycleHotkey}</kbd> {hints.next} · <kbd>{o.hotkey}</kbd> list</>
-              : <><kbd>{o.hotkey}</kbd> hide · <kbd>{o.detailHotkey}</kbd> flagged · <kbd>{o.cycleHotkey}</kbd> players</>}
+          {!o.visible
+            ? <>отпустите <kbd>TAB</kbd>, чтобы скрыть · <kbd>{o.hotkey}</kbd> закрепить</>
+            : view === "detail"
+              ? <><kbd>{o.detailHotkey}</kbd> скрыть · <kbd>{o.hotkey}</kbd> список · <kbd>{o.cycleHotkey}</kbd> игроки</>
+              : view === "player"
+                ? <><kbd>{o.previousHotkey}</kbd> {STEP_WORDS[hints.previous]} · <kbd>{o.cycleHotkey}</kbd> {STEP_WORDS[hints.next]} · <kbd>{o.hotkey}</kbd> список</>
+                : <><kbd>{o.hotkey}</kbd> скрыть · <kbd>{o.detailHotkey}</kbd> подозрительные · <kbd>{o.cycleHotkey}</kbd> игроки</>}
         </span>
         <Wordmark />
-        <span className="ov-credit">Data Provided by Leetify</span>
+        <span className="ov-credit">Данные: Leetify, CSRep.GG, csst.at</span>
       </footer>
     </div>
   );
 }
+
+/** The footer's words for what F6 and Shift+F6 do next (shared/lobby-order.ts cycleHints). */
+const STEP_WORDS = { back: "назад", last: "последний", hide: "скрыть", next: "дальше", first: "первый" } as const;
+
+/** The LOW / MEDIUM / HIGH level of a stat, as shown next to it (LOW isn't shown). */
+const LEVEL_WORDS: Record<AxisLevel, string> = { LOW: "НИЗК.", MEDIUM: "СРЕД.", HIGH: "ВЫС." };
 
 /** Plays the siren each time the app raises a new alert (a HIGH player found in this match). */
 function useSiren(s: AppState | null) {
@@ -65,8 +79,8 @@ function useSiren(s: AppState | null) {
 /** What the overlay says while there are no players: Steam doesn't list a community server's players, so say so. */
 function waitingText(s: AppState): string {
   return s.game.rosterUnavailable
-    ? "Community server or offline match: Steam doesn't list its players. Add players in the CS2Clean window."
-    : "The players appear here when the match loads.";
+    ? "Community-сервер или оффлайн-матч: Steam не сообщает его игроков. Добавьте игроков в окне приложения."
+    : "Игроки появятся здесь, когда загрузится матч.";
 }
 
 function Body({ s }: { s: AppState }) {
@@ -85,7 +99,7 @@ function Body({ s }: { s: AppState }) {
   return (
     <div className="ov-list">
       {teams.map((list, i) => (
-        <div key={i} className="ov-team">{list.map((r) => <Line key={r.slot} r={r} />)}</div>
+        <div key={i} className="ov-team">{list.map((r) => <Line key={r.slot} r={r} checks={s.sitesNeedingCheck} />)}</div>
       ))}
       {s.lobby.error && <p className="ov-msg ov-error">{s.lobby.error}</p>}
       {s.game.problem && <p className="ov-msg ov-note">{s.game.problem}</p>}
@@ -94,18 +108,22 @@ function Body({ s }: { s: AppState }) {
   );
 }
 
-const Line = memo(function Line({ r }: { r: LobbyRow }) {
+/** One player: name, ranks and class on the first line; what CSRep.GG and csst.at say on the second. */
+const Line = memo(function Line({ r, checks }: { r: LobbyRow; checks: string[] }) {
   const groupStyle = r.groupId ? { borderLeftColor: groupColor(r.groupId) } : undefined;
   return (
-    <div className={`ov-row${r.isLocal ? " is-local" : ""}`} style={groupStyle}>
-      <SideEmblem side={r.side} size={14} />
-      <span className="ov-name">{r.name}</span>
-      <PlayerRanks m={r.detail?.metrics} faceit={r.faceit} compact />
-      {r.groupName && <span className="ov-group-badge" title={`${r.groupName} in this lobby`}>{r.groupName}</span>}
-      {r.via === "profile" && <span className="ov-group-badge" title="Found from Steam's profile page, which can be ten minutes out of date: this friend may not be in your match">maybe</span>}
-      {r.via === "manual" && <span className="ov-group-badge" title="Added by hand">added</span>}
-      <span className="row-spacer" />
-      <PlayerClass r={r} compact />
+    <div className={`ov-player${r.isLocal ? " is-local" : ""}`} style={groupStyle}>
+      <div className="ov-row">
+        <SideEmblem side={r.side} size={14} />
+        <span className="ov-name">{r.name}</span>
+        <PlayerRanks m={r.detail?.metrics} faceit={r.faceit} csst={r.csst} compact />
+        {r.groupName && <span className="ov-group-badge" title={`${r.groupName} в этом лобби`}>{r.groupName}</span>}
+        {r.via === "profile" && <span className="ov-group-badge" title="Найден по странице профиля Steam, которая может отставать на десять минут: этот друг может быть не в вашем матче">возможно</span>}
+        {r.via === "manual" && <span className="ov-group-badge" title="Добавлен вручную">вручную</span>}
+        <span className="row-spacer" />
+        <PlayerClass r={r} compact />
+      </div>
+      <SiteChips r={r} sitesNeedingCheck={checks} />
     </div>
   );
 });
@@ -116,11 +134,11 @@ const Line = memo(function Line({ r }: { r: LobbyRow }) {
 function Detail({ s }: { s: AppState }) {
   const list = flagged(s.lobby.rows);
   if (list.length === 0)
-    return <p className="ov-msg">{s.lobby.rows.length ? "No flagged players in this match." : waitingText(s)}</p>;
+    return <p className="ov-msg">{s.lobby.rows.length ? "В этом матче нет подозрительных игроков." : waitingText(s)}</p>;
   return (
     <div className="ov-cards">
       {list.slice(0, 2).map((r) => <Card key={r.slot} r={r} compact />)}
-      {list.length > 2 && <p className="ov-msg">+{list.length - 2} more flagged player{list.length > 3 ? "s" : ""}</p>}
+      {list.length > 2 && <p className="ov-msg">и ещё {list.length - 2}</p>}
     </div>
   );
 }
@@ -131,15 +149,15 @@ function PlayerView({ s }: { s: AppState }) {
   if (cycle.length === 0) return <p className="ov-msg">{waitingText(s)}</p>;
   const slot = s.overlay.focusSlot;
   const r = slot !== null && cycle.includes(slot) ? rows.find((p) => p.slot === slot) : undefined;
-  return r ? <div className="ov-cards"><Card r={r} /></div> : <p className="ov-msg">Press the key again to start with the first player.</p>;
+  return r ? <div className="ov-cards"><Card r={r} /></div> : <p className="ov-msg">Нажмите клавишу ещё раз, чтобы начать с первого игрока.</p>;
 }
 
 /** Why a player has no numbers. */
 function missingText(r: LobbyRow): string {
-  if (r.status === "no-steam-id") return "The game didn't report this player's Steam ID.";
-  if (r.status === "skipped") return r.note ?? "Not checked.";
-  if (r.status === "loading") return "Looking this player up on Leetify…";
-  return r.note ?? (r.status === "error" ? "No answer from Leetify yet, trying again." : "Not enough Leetify data.");
+  if (r.status === "no-steam-id") return "Игра не сообщила Steam ID этого игрока.";
+  if (r.status === "skipped") return r.note ?? "Не проверен.";
+  if (r.status === "loading") return "Ищем этого игрока…";
+  return r.note ?? (r.status === "error" ? "Ответа пока нет, пробуем снова." : "Недостаточно данных Leetify.");
 }
 
 /** One line of the facts: a label, a value, and for the three performance signals a colour-coded level. */
@@ -150,7 +168,7 @@ function Fact({ label, value, level, muted }: { label: string; value: string; le
     <>
       <dt>{label}</dt>
       <dd className={muted ? "muted" : undefined}>
-        {value}{showLevel && <> <span className={`lvl lvl-${level!.toLowerCase()}`}>{level}</span></>}
+        {value}{showLevel && <> <span className={`lvl lvl-${level!.toLowerCase()}`}>{LEVEL_WORDS[level!]}</span></>}
       </dd>
     </>
   );
@@ -168,25 +186,25 @@ function Card({ r, compact }: { r: LobbyRow; compact?: boolean }) {
   return (
     <section className={`ov-card${r.classification ? ` tone-${r.classification.toLowerCase()}` : ""}`}>
       <div className="ov-card-head">
-        <span className="ov-name">{r.name}{r.isLocal && <span className="you"> (you)</span>}</span>
-        <PlayerRanks m={m} faceit={r.faceit} compact />
+        <span className="ov-name">{r.name}{r.isLocal && <span className="you"> (вы)</span>}</span>
+        <PlayerRanks m={m} faceit={r.faceit} csst={r.csst} compact />
         <span className="row-spacer" />
         {r.classification && r.classification !== "INSUFFICIENT_DATA" && <ClassBadge value={r.classification} compact />}
       </div>
-      {!d && !rep && <p className="ov-card-note">{missingText(r)}</p>}
+      {!d && !rep && !r.csrep && !r.csst && <p className="ov-card-note">{missingText(r)}</p>}
       {(rep || d) && (
         <dl className="ov-scores">
           {rep && (
             <>
-              <dt title={`How plausible the stats look for this player's rank (100 = nothing unusual). Confidence ${Math.round(rep.confidence * 100)}%. Statistics, not a probability of cheating.`}>Reputation</dt>
+              <dt title={`Насколько правдоподобна статистика для ранга игрока (100 — ничего необычного). Уверенность ${Math.round(rep.confidence * 100)}%. Это статистика, а не вероятность читов.`}>Репутация</dt>
               <dd>
-                <b>{rep.score}</b> / 100 <span className="muted">{TIER_LABELS[rep.tier]}{rep.confidence < 0.5 ? " · little data" : ""}</span>
+                <b>{rep.score}</b> / 100 <span className="muted">{TIER_LABELS[rep.tier]}{rep.confidence < 0.5 ? " · мало данных" : ""}</span>
               </dd>
             </>
           )}
           {d && (
             <>
-              <dt title="Where the Leetify rating, aim and clutch put this player: 50 is the median player, 100 the best. How well someone plays, not a probability of cheating.">Performance</dt>
+              <dt title="Где игрока ставят рейтинг Leetify, aim и clutch: 50 — медианный игрок, 100 — лучший. Это про уровень игры, а не про читы.">Уровень</dt>
               <dd><b>{d.score}</b> / 100</dd>
             </>
           )}
@@ -199,34 +217,46 @@ function Card({ r, compact }: { r: LobbyRow; compact?: boolean }) {
         <dl className="ov-facts">
           {matches && (
             <>
-              <Fact label="Avg match rating" value={show(matches.avgRating, 1)} />
-              <Fact label="Strong matches (3.0+ rating)" value={`${Math.round(matches.strongShare * 100)}%`} />
+              <Fact label="Средний рейтинг за матч" value={show(matches.avgRating, 1)} />
+              <Fact label="Сильные матчи (рейтинг 3.0+)" value={`${Math.round(matches.strongShare * 100)}%`} />
             </>
           )}
-          <Fact label="Leetify rating" value={ratingDisplay(m.leetify)} level={d.levels.rating} />
+          <Fact label="Рейтинг Leetify" value={ratingDisplay(m.leetify)} level={d.levels.rating} />
           <Fact label="Aim" value={show(m.aim)} level={d.levels.aim} />
           <Fact label="Clutch" value={clutchDisplay(m.clutch)} level={d.levels.clutch} />
-          {!compact && <><Fact label="Positioning" value={show(m.positioning)} /><Fact label="Utility" value={show(m.utility)} /></>}
+          {!compact && <><Fact label="Позиционка" value={show(m.positioning)} /><Fact label="Гранаты" value={show(m.utility)} /></>}
           {hs && <Fact label={hs.label} value={hs.value} level={hs.level as any} />}
-          <Fact label="Spray accuracy" value={show(m.sprayAccuracy, 1, "%")} level={sprayAccuracyLevel(m.sprayAccuracy) as any} />
-          <Fact label="Spotted accuracy" value={show(m.spottedAccuracy, 1, "%")} level={spottedAccuracyLevel(m.spottedAccuracy) as any} />
-          <Fact label="Time to damage" value={show(m.reactionMs, 0, " ms")} level={ttdLevel(m.reactionMs) as any} />
-          <Fact label="Preaim" value={show(m.preaim, 1, "°")} level={cspLevel(m.preaim) as any} />
+          <Fact label="Точность спрея" value={show(m.sprayAccuracy, 1, "%")} level={sprayAccuracyLevel(m.sprayAccuracy) as any} />
+          <Fact label="Точность по видимым" value={show(m.spottedAccuracy, 1, "%")} level={spottedAccuracyLevel(m.spottedAccuracy) as any} />
+          <Fact label="Время до урона" value={show(m.reactionMs, 0, " мс")} level={ttdLevel(m.reactionMs) as any} />
+          <Fact label="Префайр (preaim)" value={show(m.preaim, 1, "°")} level={cspLevel(m.preaim) as any} />
           {!compact && <Fact label={matchesFact(d).label} value={matchesFact(d).value} />}
         </dl>
       )}
       {m && matches && matches.recent.length > 0 && (
         <>
-          <div className="ov-sub">Latest matches <span className="ov-winrate">{winrateDisplay(m.winrate)} WIN RATE</span></div>
+          <div className="ov-sub">Последние матчи <span className="ov-winrate">ВИНРЕЙТ {winrateDisplay(m.winrate)}</span></div>
           <div className="ov-recent">
             {matches.recent.slice(0, compact ? 2 : 5).map((x, i) => (
               <div key={i} className="ov-recent-row">
-                <span>{mapName(x.map) ?? "Unknown map"}</span>
+                <span>{mapName(x.map) ?? "Неизвестная карта"}</span>
                 <span>{show(x.rating, 1)}</span>
                 <span className="muted">{ago(x.playedAt)}</span>
               </div>
             ))}
           </div>
+        </>
+      )}
+      {r.csrep && (
+        <>
+          <div className="ov-sub-site">CSRep.GG</div>
+          <CsrepSection c={r.csrep} />
+        </>
+      )}
+      {r.csst && !compact && (
+        <>
+          <div className="ov-sub-site">csst.at</div>
+          <CsstSection c={r.csst} />
         </>
       )}
     </section>
@@ -235,7 +265,7 @@ function Card({ r, compact }: { r: LobbyRow; compact?: boolean }) {
 
 function countLine(s: AppState): string {
   const known = s.lobby.rows.filter((r) => r.status === "ok" && r.classification && r.classification !== "INSUFFICIENT_DATA").length;
-  return s.lobby.rows.length ? `${known} of ${s.lobby.rows.length} known` : "";
+  return s.lobby.rows.length ? `известно ${known} из ${s.lobby.rows.length}` : "";
 }
 
 const root = document.getElementById("root");

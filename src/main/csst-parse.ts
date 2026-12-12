@@ -30,7 +30,7 @@ function findTagEnd(html: string, start: number): number {
  * Everything between the opening and closing tag of the element with this id, markup included. Elements of the same
  * name inside it are skipped when looking for where it ends. null when there is no such element.
  */
-function innerHtmlOf(html: string, id: string): string | null {
+export function innerHtmlOf(html: string, id: string): string | null {
   const idAttr = `id="${id}"`;
   let searchFrom = 0;
   while (searchFrom < html.length) {
@@ -81,7 +81,7 @@ function innerHtmlOf(html: string, id: string): string | null {
  * rather than a stat is never read as one (csst.at wraps some stats in a "compare with pros" button that holds an icon
  * with `stroke-width="1.75"` and a data-pro-distribution attribute full of numbers).
  */
-function textOf(html: string, id: string): string | null {
+export function textOf(html: string, id: string): string | null {
   const inner = innerHtmlOf(html, id);
   if (inner === null) return null;
   let out = "";

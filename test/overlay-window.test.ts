@@ -36,6 +36,19 @@ describe("overlay window bounds and Linux options", () => {
     });
   });
 
+  it("positions the overlay at the right edge when asked, the same offset in from it", () => {
+    expect(overlayBounds({ x: 0, y: 0, width: 1920, height: 1040 }, "right")).toEqual({
+      x: 1920 - OVERLAY_SIZE.width - OVERLAY_OFFSET.x,
+      y: OVERLAY_OFFSET.y,
+      ...OVERLAY_SIZE,
+    });
+    expect(overlayBounds({ x: 1920, y: 0, width: 2560, height: 1400 }, "right").x).toBe(1920 + 2560 - OVERLAY_SIZE.width - OVERLAY_OFFSET.x);
+  });
+
+  it("falls back to the left edge when the work area's width is unknown", () => {
+    expect(overlayBounds({ x: 0, y: 0 }, "right").x).toBe(OVERLAY_OFFSET.x);
+  });
+
   it("uses notification window type on Linux only", () => {
     expect(linuxOverlayWindowOptions("linux")).toEqual({ type: "notification" });
     expect(linuxOverlayWindowOptions("win32")).toEqual({});

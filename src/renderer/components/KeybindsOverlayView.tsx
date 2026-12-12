@@ -7,23 +7,23 @@ import { bridge } from "../bridge";
 const HOTKEY_META: Array<{ which: HotkeyName; label: string; description: string }> = [
   {
     which: "lobby",
-    label: "Toggle player list",
-    description: "Show or hide the main lobby overlay in-game.",
+    label: "Закрепить список игроков",
+    description: "Показать или скрыть список лобби в игре (без удержания TAB).",
   },
   {
     which: "detail",
-    label: "Flagged player details",
-    description: "Show extended stat cards for High / Very High players.",
+    label: "Подозрительные игроки",
+    description: "Подробные карточки игроков с высоким и очень высоким классом.",
   },
   {
     which: "cycle",
-    label: "Next player card",
-    description: "Step forward through every player's card one at a time.",
+    label: "Следующая карточка",
+    description: "Листать карточки всех игроков по одной вперёд.",
   },
   {
     which: "previous",
-    label: "Previous player card",
-    description: "Step backward through player cards.",
+    label: "Предыдущая карточка",
+    description: "Листать карточки игроков назад.",
   },
 ];
 
@@ -54,7 +54,7 @@ export function KeybindsOverlayView({ s }: { s: AppState }) {
     }
     const ok = await bridge.setHotkey(which, hotkey);
     if (!ok) {
-      setHotkeyError(`Could not bind ${hotkey} — it may already be used by another action or application.`);
+      setHotkeyError(`Не удалось назначить ${hotkey}: клавиша уже занята другим действием или программой.`);
     } else {
       setHotkeyError(null);
     }
@@ -63,7 +63,7 @@ export function KeybindsOverlayView({ s }: { s: AppState }) {
   const handleResetOne = async (which: HotkeyName) => {
     const ok = await bridge.setHotkey(which, DEFAULT_HOTKEYS[which]);
     if (!ok) {
-      setHotkeyError(`Could not reset to ${DEFAULT_HOTKEYS[which]} because another action is currently using it.`);
+      setHotkeyError(`Не удалось вернуть ${DEFAULT_HOTKEYS[which]}: эта клавиша занята другим действием.`);
     } else {
       setHotkeyError(null);
     }
@@ -81,12 +81,12 @@ export function KeybindsOverlayView({ s }: { s: AppState }) {
           <div>
             <h2 className="panel-title">
               <Keyboard size={15} />
-              <span>Overlay Keybinds</span>
+              <span>Горячие клавиши</span>
             </h2>
             <p className="panel-desc">
               {s.hotkeysEditable
-                ? "Click any keybind and press a new key combination (Esc cancels). While CS2Clean runs, these keys are captured globally."
-                : "Hotkeys are managed by Overwolf in this mode."}
+                ? "Нажмите на клавишу и введите новое сочетание (Esc — отмена). Пока приложение запущено, эти клавиши перехватываются во всех программах. TAB не перехватывается: он только отслеживается."
+                : "В этом режиме горячими клавишами управляет Overwolf."}
             </p>
           </div>
 
@@ -96,10 +96,10 @@ export function KeybindsOverlayView({ s }: { s: AppState }) {
               className="btn btn-sm"
               disabled={!anyModified}
               onClick={() => void handleResetAll()}
-              title="Reset all keybinds to defaults"
+              title="Вернуть все клавиши по умолчанию"
             >
               <RotateCcw size={13} />
-              <span>Reset all</span>
+              <span>Сбросить все</span>
             </button>
           )}
         </div>
@@ -111,7 +111,7 @@ export function KeybindsOverlayView({ s }: { s: AppState }) {
               <span>{hotkeyError}</span>
             </div>
             <button type="button" className="btn btn-xs btn-ghost" onClick={() => setHotkeyError(null)}>
-              Dismiss
+              Закрыть
             </button>
           </div>
         )}
@@ -137,10 +137,10 @@ export function KeybindsOverlayView({ s }: { s: AppState }) {
           <div>
             <h2 className="panel-title">
               <Layers size={15} />
-              <span>Overlay Appearance & Behavior</span>
+              <span>Оверлей</span>
             </h2>
             <p className="panel-desc">
-              Customize how the in-game overlay looks and when it automatically hides.
+              Как выглядит оверлей в игре, где он стоит и когда появляется.
             </p>
           </div>
 
@@ -151,15 +151,57 @@ export function KeybindsOverlayView({ s }: { s: AppState }) {
               onClick={() => void bridge.toggleOverlay()}
             >
               <Layers size={13} />
-              <span>{s.overlay.visible ? "Hide Overlay" : "Show Overlay"}</span>
+              <span>{s.overlay.visible ? "Скрыть оверлей" : "Показать оверлей"}</span>
             </button>
           )}
         </div>
 
+        {s.overlay.mode === "window" && (
+          <>
+            <div className="setting-row">
+              <div className="setting-info">
+                <div className="setting-label">Показывать при зажатом TAB</div>
+                <div className="setting-hint">
+                  Пока в CS2 зажат TAB (таблица счёта), рядом появляется список игроков с данными csrep.gg и csst.at.
+                  Отпустили — скрылся. Клавиша <kbd>{s.overlay.hotkey}</kbd> закрепляет список.
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={s.overlay.showOnTab}
+                className="switch"
+                onClick={() => void bridge.setShowOnTab(!s.overlay.showOnTab)}
+              >
+                <span className="switch-thumb" />
+              </button>
+            </div>
+
+            <div className="setting-row">
+              <div className="setting-info">
+                <div className="setting-label">Край экрана</div>
+                <div className="setting-hint">Справа список не закрывает радар и таблицу счёта.</div>
+              </div>
+              <div className="segmented" role="group" aria-label="Край экрана">
+                {(["left", "right"] as const).map((side) => (
+                  <button
+                    key={side}
+                    type="button"
+                    className={`segmented-btn${s.overlay.side === side ? " active" : ""}`}
+                    onClick={() => void bridge.setOverlaySide(side)}
+                  >
+                    {side === "left" ? "Слева" : "Справа"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
         <div className="setting-row">
           <div className="setting-info">
-            <div className="setting-label">Overlay Opacity</div>
-            <div className="setting-hint">Adjust background transparency of the in-game overlay window.</div>
+            <div className="setting-label">Непрозрачность</div>
+            <div className="setting-hint">Насколько прозрачен фон оверлея.</div>
           </div>
           <div className="slider-wrap">
             <input
@@ -177,10 +219,10 @@ export function KeybindsOverlayView({ s }: { s: AppState }) {
 
         <div className="setting-row">
           <div className="setting-info">
-            <div className="setting-label">Overlay UI Scale</div>
-            <div className="setting-hint">Scale text, badges, and player cards inside the overlay.</div>
+            <div className="setting-label">Масштаб</div>
+            <div className="setting-hint">Размер текста, значков и карточек в оверлее.</div>
           </div>
-          <div className="segmented" role="group" aria-label="Overlay UI scale">
+          <div className="segmented" role="group" aria-label="Масштаб оверлея">
             {SCALE_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
@@ -196,10 +238,10 @@ export function KeybindsOverlayView({ s }: { s: AppState }) {
 
         <div className="setting-row">
           <div className="setting-info">
-            <div className="setting-label">Auto-hide when match goes live</div>
+            <div className="setting-label">Скрывать, когда начался матч</div>
             <div className="setting-hint">
-              Automatically dismisses the overlay when warm-up ends. You can always bring it back with{" "}
-              <kbd>{s.overlay.hotkey}</kbd>.
+              В разминке список показывается сам и скрывается, когда матч начался. Вернуть его можно клавишей{" "}
+              <kbd>{s.overlay.hotkey}</kbd> или удержанием TAB.
             </div>
           </div>
           <button
@@ -218,8 +260,8 @@ export function KeybindsOverlayView({ s }: { s: AppState }) {
             <div className="banner-body">
               <Info size={15} style={{ flexShrink: 0, marginTop: 2 }} />
               <span>
-                The overlay sits on top of CS2 when the game's display mode is <strong>Fullscreen Windowed</strong>{" "}
-                (Video settings). In exclusive Fullscreen, the OS draws the game over it.
+                Оверлей виден поверх CS2, только если в настройках видео выбран режим{" "}
+                <strong>«Полноэкранный в окне»</strong>. В обычном полноэкранном режиме игра рисуется поверх него.
               </span>
             </div>
           </div>
@@ -253,7 +295,7 @@ function HotkeyRow({ label, description, value, defaultValue, editable, onAssign
       <div className="setting-info">
         <div className="setting-label">{label}</div>
         <div className="setting-hint">
-          {description} Default: <kbd>{defaultValue}</kbd>
+          {description} По умолчанию: <kbd>{defaultValue}</kbd>
         </div>
       </div>
 
@@ -279,9 +321,9 @@ function HotkeyRow({ label, description, value, defaultValue, editable, onAssign
                 void bridge.pauseHotkeys(false);
                 onAssign(hotkey);
               }}
-              title="Click to record a new keybind"
+              title="Нажмите, чтобы назначить другую клавишу"
             >
-              {listening ? "Press a key…" : <kbd>{value}</kbd>}
+              {listening ? "Нажмите клавишу…" : <kbd>{value}</kbd>}
             </button>
 
             <button
@@ -289,11 +331,11 @@ function HotkeyRow({ label, description, value, defaultValue, editable, onAssign
               className="btn btn-sm"
               disabled={!isModified}
               onClick={onReset}
-              title={isModified ? `Reset to ${defaultValue}` : "Already at default"}
-              aria-label={`Reset ${label} to ${defaultValue}`}
+              title={isModified ? `Вернуть ${defaultValue}` : "Уже по умолчанию"}
+              aria-label={`Вернуть «${label}» на ${defaultValue}`}
             >
               <RotateCcw size={13} />
-              <span>Reset</span>
+              <span>Сбросить</span>
             </button>
           </>
         ) : (

@@ -119,12 +119,13 @@ function simulated(): Bridge {
     leetify: {
       hasKey: screen !== "nokey",
       reachable: true,
+      needsKey: false,
       fallback: fallbackOff
         ? { working: false, reason: "A native module was built for a different Node version (module ABI 127; the Node that runs it needs 137). Reinstall the sidecar with Node 22 (npm run hero:install)." }
         : { working: true, reason: null },
     },
     steam: { hasKey: false },
-    csrep: { hasProxy: false, proxyUrl: null, reachable: null },
+    csrep: { hasProxy: false, proxyUrl: null, reachable: null, enabled: true },
     faceit: { hasKey: false, reachable: null },
     notice: null,
     game: {
@@ -149,10 +150,12 @@ function simulated(): Bridge {
       hotkey: DEFAULT_HOTKEYS.lobby, detailHotkey: DEFAULT_HOTKEYS.detail, cycleHotkey: DEFAULT_HOTKEYS.cycle, previousHotkey: DEFAULT_HOTKEYS.previous, mode: "window", visible: false,
       view: screen === "detail" ? "detail" : screen === "player" ? "player" : "lobby", focusSlot: screen === "player" ? 1 : null, siren: true,
       sirenVolume: 0.22, sirenThreshold: "high", opacity: 0.92, scale: 1, autoHideOnLive: true,
+      tabHeld: false, showOnTab: true, side: "right",
     },
     hotkeysEditable: true,
     startWithWindows: false,
     autoOpenFriendsList: true,
+    sitesNeedingCheck: new URLSearchParams(location.search).get("check") === "csrep" ? ["csrep.gg"] : [],
     alert: { seq: 0, names: [] },
     update: { available: false, remoteVersion: null, checked: false },
   };
@@ -193,6 +196,8 @@ function simulated(): Bridge {
     setOverlayOpacity: async (opacity) => set({ overlay: { ...state.overlay, opacity } }),
     setOverlayScale: async (scale) => set({ overlay: { ...state.overlay, scale } }),
     setAutoHideOnLive: async (autoHideOnLive) => set({ overlay: { ...state.overlay, autoHideOnLive } }),
+    setShowOnTab: async (on) => set({ overlay: { ...state.overlay, showOnTab: on } }),
+    setOverlaySide: async (side) => set({ overlay: { ...state.overlay, side } }),
     testSiren: async () => set({ alert: { seq: state.alert.seq + 1, names: [] } }),
     openSirenIgnoreList: async () => {},
     openPlayer: async () => {},
@@ -206,11 +211,17 @@ function simulated(): Bridge {
     setFlaresolverrUrl: async (url) => {
       const trimmed = url.trim();
       if (!trimmed) return false;
-      set({ csrep: { hasProxy: true, proxyUrl: trimmed, reachable: null } });
+      set({ csrep: { hasProxy: true, proxyUrl: trimmed, reachable: null, enabled: true } });
       return true;
     },
-    clearFlaresolverrUrl: async () => set({ csrep: { hasProxy: false, proxyUrl: null, reachable: null } }),
+    clearFlaresolverrUrl: async () => set({ csrep: { ...state.csrep, hasProxy: false, proxyUrl: null, reachable: null } }),
+    setCsrepEnabled: async (on: boolean) => set({ csrep: { ...state.csrep, enabled: on } }),
     openCsrepPlayer: async () => {},
+    openCsstPlayer: async () => {},
+    verifySite: async (host: string) => {
+      set({ sitesNeedingCheck: state.sitesNeedingCheck.filter((h) => h !== host) });
+      return true;
+    },
     setFaceitApiKey: async (key) => {
       if (!key.trim()) return false;
       set({ faceit: { hasKey: true, reachable: null } });

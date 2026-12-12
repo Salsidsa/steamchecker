@@ -7,7 +7,7 @@
 import { MAX_LOOKUPS } from "../shared/lobby-size";
 import { isSameMatch } from "../shared/match-identity";
 import type { PlayerReputation } from "../shared/reputation-types";
-import type { CsrepSummary, EvidenceClass, FaceitRankInfo, LobbyRow, MatchState, PlayerDetail, RosterPlayer } from "../shared/types";
+import type { CsrepSummary, CsstSummary, EvidenceClass, FaceitRankInfo, LobbyRow, MatchState, PlayerDetail, RosterPlayer } from "../shared/types";
 import type { CachedPlayerEntry, PlayerCacheStore } from "./player-cache";
 import { groupPlayers } from "./steam/friends";
 
@@ -26,6 +26,8 @@ export interface LobbyAnswer {
   csrep?: CsrepSummary | null;
   /** Optional direct FACEIT fallback rank when Leetify lacks FACEIT data (including NO_DATA players). */
   faceit?: FaceitRankInfo | null;
+  /** What csst.at's player page says (Premier, FACEIT, the Steam account). */
+  csst?: CsstSummary | null;
   /** Why there's no class, or a problem to show. */
   note?: string | null;
   /** A temporary failure (rate limit, network): not remembered, asked again later. */
@@ -55,7 +57,7 @@ export class LookupBlocked extends Error {}
 
 type Cached = CachedPlayerEntry;
 
-const UNKNOWN_NAME = "Unknown player";
+const UNKNOWN_NAME = "Неизвестный игрок";
 
 /**
  * Friendship grouping that Steam couldn't answer in full (a rate limit, a network blip) is tried again after this long,
@@ -211,6 +213,23 @@ export class LobbyService {
   }
 
   /**
+   * Asks again for the players whose remembered answer matches `stale` (say, those without CSRep data once the person has
+   * passed csrep.gg's check). Everyone else keeps their answer.
+   */
+  forgetWhere(stale: (entry: Cached) => boolean): void {
+    if (this.disposed) return;
+    // Marked due now rather than dropped: the rows keep what they show until the new answer replaces it.
+    const due = [...this.cache].filter(([, entry]) => stale(entry));
+    if (due.length === 0) return;
+    const at = this.now - 1;
+    for (const [id, entry] of due) this.cache.set(id, { ...entry, at: Math.min(entry.at, at), recheckAfterMs: 0 });
+    this.scheduleCacheSave(0);
+    this.backingOff = false;
+    this.schedule();
+    this.onChange();
+  }
+
+  /**
    * Forgets the friendship groups, and with them any grouping still out or waiting to be retried, so the next
    * computeFriendshipGroups starts from nothing (with a full set of retries).
    */
@@ -232,7 +251,7 @@ export class LobbyService {
     return (this.match?.players ?? []).map((p, i) => {
       if (i >= this.limit && p.via !== "manual")
         return { ...p, classification: null, totalMatches: 0, status: "skipped", detail: null, reputation: null,
-                 note: `Not checked: only the first ${this.limit} players of a lobby are looked up`, groupId: null, groupName: null };
+                 note: `Не проверен: проверяются только первые ${this.limit} игроков лобби`, groupId: null, groupName: null };
       if (!p.steamId) return { ...p, classification: null, totalMatches: 0, status: "no-steam-id", detail: null, reputation: null, note: null, groupId: null, groupName: null };
       const c = this.cache.get(p.steamId);
       if (c)
@@ -240,7 +259,7 @@ export class LobbyService {
           ...p,
           // Steam sometimes doesn't know a stranger's name yet; the server's last known name fills in.
           name: p.name === UNKNOWN_NAME && c.name ? c.name : p.name,
-          classification: c.classification, totalMatches: c.totalMatches, status: "ok", detail: c.detail, reputation: c.reputation, csrep: c.csrep, faceit: c.faceit ?? null, note: c.note,
+          classification: c.classification, totalMatches: c.totalMatches, status: "ok", detail: c.detail, reputation: c.reputation, csrep: c.csrep, faceit: c.faceit ?? null, csst: c.csst ?? null, note: c.note,
           groupId: this.friendshipGroups.get(p.steamId!)?.groupId ?? null,
           groupName: this.friendshipGroups.get(p.steamId!)?.groupName ?? null,
         };
@@ -358,7 +377,7 @@ export class LobbyService {
 
   private toCached(a: LobbyAnswer, at: number): Cached {
     return { classification: a.classification, totalMatches: a.totalMatches,
-             name: a.name ?? null, detail: a.detail ?? null, reputation: a.reputation ?? null, csrep: a.csrep ?? null, faceit: a.faceit ?? null, note: a.note ?? null, at,
+             name: a.name ?? null, detail: a.detail ?? null, reputation: a.reputation ?? null, csrep: a.csrep ?? null, faceit: a.faceit ?? null, csst: a.csst ?? null, note: a.note ?? null, at,
              recheckAfterMs: a.recheckAfterMs ?? null };
   }
 

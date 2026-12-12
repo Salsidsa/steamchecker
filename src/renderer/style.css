@@ -1648,3 +1648,37 @@ html:has(.overlay-body), .overlay-body {
 .cs-rating.tier-5 .label-outer { background-color: #380606; border-color: #eb4b4b99; color: #ff8686; }
 .cs-rating.tier-6 .vertical-lines path { fill: gold; }
 .cs-rating.tier-6 .label-outer { background-color: #383006; border-color: #ffd70099; color: #ffdf35; }
+
+/* CSRep.GG and csst.at chips (renderer/sites.tsx) */
+.chips { display: flex; flex-wrap: wrap; gap: 3px 4px; }
+.chip {
+  font-size: 0.68em;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 4px;
+  line-height: 1.6;
+  white-space: nowrap;
+  color: var(--chip, #c3c9d4);
+  background: color-mix(in srgb, var(--chip, #9aa3b2) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--chip, #9aa3b2) 35%, transparent);
+}
+.chip.tone-good { --chip: #22c55e; }
+.chip.tone-warn { --chip: #eab308; }
+.chip.tone-bad { --chip: #ef4444; }
+.chip.tone-neutral { --chip: #9aa3b2; color: #c3c9d4; }
+.ov-player { display: flex; flex-direction: column; gap: 1px; padding: 3px 6px; border-radius: 6px; border-left: 3px solid transparent; }
+.ov-player.is-local { background: rgba(240, 161, 58, 0.12); }
+.ov-player .ov-row { padding: 0; border-left: 0; }
+.ov-player .chips { padding-left: 21px; }
+.ov-facts dd.tone-bad, .facts-grid dd.tone-bad { color: #ef4444; }
+.ov-facts dd.tone-warn, .facts-grid dd.tone-warn { color: #eab308; }
+.ov-sub-site { margin: 8px 0 3px; font: 700 0.72em var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #9aa3b2; }
+.ov-check { margin: 6px; padding: 7px 9px; border-radius: 6px; font-size: 0.78em; color: #eab308;
+  background: rgba(234, 179, 8, 0.08); border: 1px solid rgba(234, 179, 8, 0.3); }
+.detail-kv-grid dd.tone-bad { color: var(--high); font-weight: 700; }
+.detail-kv-grid dd.tone-warn { color: var(--elevated); font-weight: 700; }
+
+/* Match list: name, ranks and tags on the first line, CSRep / csst.at chips under them */
+.player-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.player-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.player-main .chips { font-size: 1.1em; }

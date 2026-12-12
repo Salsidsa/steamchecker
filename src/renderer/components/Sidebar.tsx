@@ -50,7 +50,7 @@ export function Sidebar({ s, activeTab, onSelectTab, themeMode, onCycleTheme }: 
   const hasHighPlayer = s.lobby.rows.some(
     (r) => !r.isLocal && (r.classification === "HIGH" || r.classification === "VERY_HIGH"),
   );
-  const keyCount = (s.leetify.hasKey ? 1 : 0) + (s.steam.hasKey ? 1 : 0) + (s.csrep.hasProxy ? 1 : 0);
+  const keyCount = (s.leetify.hasKey ? 1 : 0) + (s.steam.hasKey ? 1 : 0) + (s.faceit.hasKey ? 1 : 0);
 
   const navItems: Array<{
     id: NavTab;
@@ -61,33 +61,33 @@ export function Sidebar({ s, activeTab, onSelectTab, themeMode, onCycleTheme }: 
   }> = [
     {
       id: "match",
-      label: "Match",
+      label: "Матч",
       icon: Crosshair,
       badge: s.lobby.rows.length > 0 ? s.lobby.rows.length : undefined,
       alertDot: hasHighPlayer,
     },
     {
       id: "keys",
-      label: "Keys & APIs",
+      label: "Ключи API",
       icon: KeyRound,
       badge: `${keyCount}/3`,
     },
     {
       id: "keybinds",
-      label: "Keybinds & Overlay",
+      label: "Клавиши и оверлей",
       icon: Keyboard,
-      badge: s.overlay.mode !== "none" ? (s.overlay.visible ? "On" : "Off") : undefined,
+      badge: s.overlay.mode !== "none" ? (s.overlay.visible ? "Вкл" : "Выкл") : undefined,
     },
     {
       id: "settings",
-      label: "Settings",
+      label: "Настройки",
       icon: Settings,
-      alertDot: s.update.available,
+      alertDot: s.sitesNeedingCheck.length > 0,
     },
   ];
 
   const ThemeIcon = themeMode === "dark" ? Moon : themeMode === "light" ? Sun : Monitor;
-  const themeLabel = themeMode === "dark" ? "Theme: Dark" : themeMode === "light" ? "Theme: Light" : "Theme: System";
+  const themeLabel = themeMode === "dark" ? "Тема: тёмная" : themeMode === "light" ? "Тема: светлая" : "Тема: системная";
 
   return (
     <aside className={`sidebar${collapsed ? " collapsed" : ""}`}>
@@ -95,16 +95,15 @@ export function Sidebar({ s, activeTab, onSelectTab, themeMode, onCycleTheme }: 
         {!collapsed ? (
           <div className="sidebar-brand">
             <Logo size={22} />
-            <span className="sidebar-title">CS2Clean</span>
-            <span className="version-pill">{s.version}</span>
+            <span className="sidebar-title">SteamChecker</span>
           </div>
         ) : (
           <button
             type="button"
             className="icon-btn"
             onClick={toggleCollapsed}
-            title="Expand sidebar"
-            aria-label="Expand sidebar"
+            title="Развернуть панель"
+            aria-label="Развернуть панель"
           >
             <PanelLeftOpen size={16} />
           </button>
@@ -115,15 +114,15 @@ export function Sidebar({ s, activeTab, onSelectTab, themeMode, onCycleTheme }: 
             type="button"
             className="icon-btn"
             onClick={toggleCollapsed}
-            title="Collapse sidebar"
-            aria-label="Collapse sidebar"
+            title="Свернуть панель"
+            aria-label="Свернуть панель"
           >
             <PanelLeftClose size={16} />
           </button>
         )}
       </div>
 
-      <nav className="sidebar-nav" aria-label="Primary navigation">
+      <nav className="sidebar-nav" aria-label="Разделы">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -155,7 +154,7 @@ export function Sidebar({ s, activeTab, onSelectTab, themeMode, onCycleTheme }: 
           type="button"
           className="nav-item"
           onClick={onCycleTheme}
-          title={collapsed ? `${themeLabel} (click to cycle)` : "Cycle Dark / Light / System"}
+          title={collapsed ? `${themeLabel} (нажмите, чтобы сменить)` : "Тёмная / светлая / системная"}
         >
           <span className="nav-icon">
             <ThemeIcon size={16} />

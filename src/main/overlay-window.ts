@@ -5,7 +5,8 @@
 // Using X11 `_NET_WM_WINDOW_TYPE_NOTIFICATION` (`type: "notification"`) and re-applying bounds and
 // z-order after mapping keeps the overlay at top-left and above fullscreen windows.
 
-export const OVERLAY_SIZE = { width: 380, height: 640 };
+// Wide enough for a player's CSRep and csst.at line under their name.
+export const OVERLAY_SIZE = { width: 430, height: 680 };
 export const OVERLAY_OFFSET = { x: 24, y: 120 };
 
 /** Delays (in ms) after showInactive() to re-apply bounds and always-on-top while the WM maps the window. */
@@ -25,13 +26,15 @@ export interface OverlayWindowTarget {
   isDestroyed(): boolean;
 }
 
-/** Computes the top-left overlay bounds relative to the display work area. */
-export function overlayBounds(workArea: { x: number; y: number }): OverlayBounds {
-  return {
-    x: workArea.x + OVERLAY_OFFSET.x,
-    y: workArea.y + OVERLAY_OFFSET.y,
-    ...OVERLAY_SIZE,
-  };
+/**
+ * The overlay's bounds in the display's work area: near its top-left corner, or its top-right one (clear of CS2's
+ * radar and of the scoreboard in the middle) when `side` is "right" and the work area's width is known.
+ */
+export function overlayBounds(workArea: { x: number; y: number; width?: number }, side: "left" | "right" = "left"): OverlayBounds {
+  const x = side === "right" && workArea.width
+    ? workArea.x + workArea.width - OVERLAY_SIZE.width - OVERLAY_OFFSET.x
+    : workArea.x + OVERLAY_OFFSET.x;
+  return { x, y: workArea.y + OVERLAY_OFFSET.y, ...OVERLAY_SIZE };
 }
 
 /** Extra BrowserWindow options for Linux so KWin places the overlay in NotificationLayer and honors (x, y). */

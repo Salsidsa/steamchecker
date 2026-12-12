@@ -4,7 +4,7 @@ import { cleanHotkeys, duplicateHotkey, hotkeyFromEvent, hotkeyProblem } from ".
 const ev = (code: string, mods: Partial<{ ctrlKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) =>
   ({ code, ctrlKey: false, altKey: false, shiftKey: false, ...mods });
 
-const defaults = { lobby: "Shift+F2", detail: "F7", cycle: "F6", previous: "Shift+F6" };
+const defaults = { lobby: "F8", detail: "F7", cycle: "F6", previous: "Shift+F6" };
 
 describe("hotkeys", () => {
   it("turns key presses into accelerators", () => {
@@ -23,13 +23,13 @@ describe("hotkeys", () => {
 
   it("cleans stored hotkeys", () => {
     expect(cleanHotkeys(undefined)).toEqual(defaults);
-    expect(cleanHotkeys({ lobby: "F8", detail: "K" })).toEqual({ ...defaults, lobby: "F8" });
+    expect(cleanHotkeys({ lobby: "F9", detail: "K" })).toEqual({ ...defaults, lobby: "F9" });
     expect(cleanHotkeys({ lobby: "F7" })).toEqual(defaults);
     expect(cleanHotkeys({ lobby: "F7", detail: "F7" })).toEqual(defaults);
   });
 
   it("knows the cycle hotkey, and settings saved before it existed keep working", () => {
-    expect(cleanHotkeys({ lobby: "F8", detail: "F9" })).toEqual({ lobby: "F8", detail: "F9", cycle: "F6", previous: "Shift+F6" }); // old file
+    expect(cleanHotkeys({ lobby: "F10", detail: "F9" })).toEqual({ lobby: "F10", detail: "F9", cycle: "F6", previous: "Shift+F6" }); // old file
     expect(cleanHotkeys({ lobby: "F8", detail: "F9", cycle: "Ctrl+Alt+K" }).cycle).toBe("Ctrl+Alt+K");
     expect(cleanHotkeys({ lobby: "F8", detail: "F9", cycle: "F8" }).cycle).toBe("F6");   // taken by another hotkey
     expect(cleanHotkeys({ lobby: "F6" })).toEqual(defaults);                              // default cycle would clash: all defaults

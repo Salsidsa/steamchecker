@@ -54,7 +54,7 @@ describe("a csst.at profile in the app", () => {
   });
 
   it("shows headshot accuracy on the card, and keeps headshot kills for the scoring", () => {
-    expect(headshotFact(metricsOf(profile()))).toEqual({ label: "Headshot accuracy", value: "15.6%", level: "LOW" });
+    expect(headshotFact(metricsOf(profile()))).toEqual({ label: "Точность в голову", value: "15.6%", level: "LOW" });
   });
 
   it("gives the reputation the checks that need them: head accuracy, spotted accuracy and moving", () => {

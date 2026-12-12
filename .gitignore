@@ -60,3 +60,4 @@ desktop.ini
 
 # Ad-hoc patch files in the repo root
 /*.patch
+fixtures/live/

@@ -13,6 +13,7 @@ import {
 
 const ID_A = "76561198000000001";
 const ID_B = "76561198000000002";
+const S1MPLE = "76561198034202275";
 const SAMPLE_HTML = readFileSync(join(process.cwd(), "fixtures/csst-leetify-extra.html"), "utf8");
 
 describe("browserless csst.at fallback", () => {
@@ -32,25 +33,86 @@ describe("browserless csst.at fallback", () => {
     }
   });
 
-  it("fetches csst.at/<id>/leetify-extra with HTMX headers and parses profiles", async () => {
+  it("fetches the csst.at profile page and parses both the Leetify numbers and the summary", async () => {
+    const page = readFileSync(join(process.cwd(), "fixtures/csst-profile.html"), "utf8").replaceAll(S1MPLE, ID_A);
     const fetchSpy = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
-      const headers = init?.headers as Record<string, string>;
-      expect(headers["HX-Request"]).toBe("true");
-      if (url.endsWith(`/${ID_A}/leetify-extra`)) {
-        expect(headers["HX-Target"]).toBe(`leetify-extra-meta-${ID_A}`);
-        expect(headers["Referer"]).toBe(`https://csst.at/profile/${ID_A}`);
-        return new Response(SAMPLE_HTML, { status: 200 });
-      }
+      const headers = new Headers(init?.headers);
+      expect(headers.get("HX-Request")).toBeNull();
+      expect(headers.get("Accept")).toContain("text/html");
+      if (url === `https://csst.at/profile/${ID_A}`) return new Response(page, { status: 200 });
       return new Response("Not Found", { status: 404 });
     });
 
     configureHero({ fetchImpl: fetchSpy as unknown as typeof fetch });
     const res = await scrapeCsstAtProfiles([ID_A, ID_B], 0);
     expect(res.status).toEqual(HERO_READY);
-    expect(res.profiles.has(ID_A)).toBe(true);
+    expect(res.profiles.get(ID_A)?.rating?.aim).toBe(96.6);
+    expect(res.summaries?.get(ID_A)).toMatchObject({ premier: 26235, faceitElo: 3669, faceitLevel: 10 });
     expect(res.profiles.has(ID_B)).toBe(false);
+    expect(res.summaries?.has(ID_B)).toBe(false);
     expect(res.failed).toBeUndefined();
+  });
+
+  it("opens the page in a window for Premier when the fetched page doesn't have it yet", async () => {
+    const full = readFileSync(join(process.cwd(), "fixtures/csst-profile.html"), "utf8").replaceAll(S1MPLE, ID_A);
+    const withoutPremier = full.replace(/Premier rating over the last/g, "Premier pending");
+    const fetchSpy = vi.fn(async () => new Response(withoutPremier, { status: 200 }));
+    const render = vi.fn(async () => full);
+    configureHero({ fetchImpl: fetchSpy as unknown as typeof fetch, renderImpl: render });
+    try {
+      const res = await scrapeCsstAtProfiles([ID_A], 0);
+      expect(render).toHaveBeenCalledWith(`https://csst.at/profile/${ID_A}`);
+      expect(res.summaries?.get(ID_A)?.premier).toBe(26235);
+    } finally {
+      configureHero({ renderImpl: null });
+    }
+  });
+
+  it("doesn't open a window when the fetched page already has Premier", async () => {
+    const full = readFileSync(join(process.cwd(), "fixtures/csst-profile.html"), "utf8").replaceAll(S1MPLE, ID_A);
+    const render = vi.fn(async () => full);
+    configureHero({ fetchImpl: (async () => new Response(full, { status: 200 })) as unknown as typeof fetch, renderImpl: render });
+    try {
+      await scrapeCsstAtProfiles([ID_A], 0);
+      expect(render).not.toHaveBeenCalled();
+    } finally {
+      configureHero({ renderImpl: null });
+    }
+  });
+
+  it("doesn't open the window again for a player whose page had no Premier even after rendering", async () => {
+    const ID_C = "76561198000000003";
+    const full = readFileSync(join(process.cwd(), "fixtures/csst-profile.html"), "utf8").replaceAll(S1MPLE, ID_C);
+    const withoutPremier = full.replace(/Premier rating over the last/g, "Premier pending");
+    const render = vi.fn(async () => withoutPremier); // unranked: the window has no Premier either
+    configureHero({ fetchImpl: (async () => new Response(withoutPremier, { status: 200 })) as unknown as typeof fetch, renderImpl: render });
+    try {
+      await scrapeCsstAtProfiles([ID_C], 0);
+      await scrapeCsstAtProfiles([ID_C], 0);
+      expect(render).toHaveBeenCalledTimes(1);
+    } finally {
+      configureHero({ renderImpl: null });
+    }
+  });
+
+  it("keeps the fetched data when the window can't show the page", async () => {
+    const full = readFileSync(join(process.cwd(), "fixtures/csst-profile.html"), "utf8").replaceAll(S1MPLE, ID_A);
+    const withoutPremier = full.replace(/Premier rating over the last/g, "Premier pending");
+    configureHero({ fetchImpl: (async () => new Response(withoutPremier, { status: 200 })) as unknown as typeof fetch, renderImpl: async () => null });
+    try {
+      const res = await scrapeCsstAtProfiles([ID_A], 0);
+      expect(res.summaries?.get(ID_A)).toMatchObject({ premier: null, faceitElo: 3669 });
+    } finally {
+      configureHero({ renderImpl: null });
+    }
+  });
+
+  it("still parses the older leetify-extra fragment when that is what came back", async () => {
+    const fetchSpy = vi.fn(async () => new Response(SAMPLE_HTML, { status: 200 }));
+    configureHero({ fetchImpl: fetchSpy as unknown as typeof fetch });
+    const res = await scrapeCsstAtProfiles([ID_A], 0);
+    expect(res.profiles.has(ID_A)).toBe(true);
   });
 
   it("marks fallback unavailable when all players hit a Cloudflare 403 challenge", async () => {

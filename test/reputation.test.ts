@@ -137,7 +137,7 @@ describe("assessReputation", () => {
     expect(r.tier).toBe("VERY_SUSPICIOUS");
     expect(r.score).toBeLessThan(25);
     expect(r.reasons.length).toBe(3);
-    expect(r.reasons.join(" ")).toMatch(/preaim|Reaction|Headshot/);
+    expect(r.reasons.join(" ")).toMatch(/префайр|реакция|в голову/);
   });
 
   it("caps a single odd family at WATCH", () => {
@@ -189,7 +189,7 @@ describe("assessReputation", () => {
     const r = assessReputation(BANNED);
     expect(r.tier).toBe("NORMAL");
     expect(r.score).toBe(85);
-    expect(r.reasons[0]).toMatch(/Ban on record \(steam\) since 2026-08-14 \(-15\)/);
+    expect(r.reasons[0]).toMatch(/Бан на аккаунте \(steam\) с 2026-08-14 \(-15\)/);
 
     const multiBanned = assessReputation({
       ...BANNED,
@@ -215,13 +215,13 @@ describe("lopsided with one rating", () => {
   it("compares the aim rating with utility alone when positioning is missing", () => {
     const s = lopsided({ aim: 98.8, utility: 10.7 })!;
     expect(s.value).toBe(1);
-    expect(s.text).toBe("Aim rating 98.8 but utility 10.7");
+    expect(s.text).toBe("Aim 98.8, но гранаты 10.7");
   });
 
   it("does the same the other way round, with positioning alone", () => {
     const s = lopsided({ aim: 98.8, positioning: 12 })!;
     expect(s.value).toBe(1);
-    expect(s.text).toBe("Aim rating 98.8 but positioning 12");
+    expect(s.text).toBe("Aim 98.8, но позиционка 12");
   });
 
   it("asks for a bigger gap than with both ratings, because one rating varies more than their mean", () => {
@@ -269,7 +269,7 @@ describe("lookupLobby and LobbyService", () => {
     expect(banned.classification).toBe("NORMAL");
     expect(banned.reputation?.tier).toBe("NORMAL");
     expect(banned.reputation?.score).toBe(85);
-    expect(banned.reputation?.reasons[0]).toMatch(/Ban on record/);
+    expect(banned.reputation?.reasons[0]).toMatch(/Бан на аккаунте/);
   });
 
   it("gives a player flagged by reputation the performance card too, but a banned private profile only the ban", async () => {
@@ -277,7 +277,7 @@ describe("lookupLobby and LobbyService", () => {
     expect(ok.detail).not.toBeNull();     // everyone with enough matches has a card (F6 shows any player)
     expect(rager.detail).not.toBeNull();
     expect(banned.detail).toBeNull();     // nothing to show but the ban
-    expect(banned.reputation?.reasons[0]).toMatch(/Ban on record/);
+    expect(banned.reputation?.reasons[0]).toMatch(/Бан на аккаунте/);
   });
 
   it("carries the reputation into the lobby rows", async () => {

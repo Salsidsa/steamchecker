@@ -254,7 +254,7 @@ export class SteamSource extends GameSource {
     for (const f of [...this.statusFriends.values(), ...this.uiFriends]) {
       if (seen.has(f.steamId)) continue;
       seen.add(f.steamId);
-      friends.push({ slot: 0, name: f.name ?? "Unknown player", steamId: f.steamId, side: null, isLocal: false });
+      friends.push({ slot: 0, name: f.name ?? "Неизвестный игрок", steamId: f.steamId, side: null, isLocal: false });
     }
     return [...this.players, ...friends].slice(0, this.others).map((p, i) => ({ ...p, slot: i + 1 }));
   }
@@ -276,7 +276,7 @@ export class SteamSource extends GameSource {
   addPlayer(steamId: string): AddPlayerResult {
     if (this.currentMatch().players.some((p) => p.steamId === steamId)) return "duplicate";
     if (this.manual.length >= MAX_MANUAL) return "full";
-    this.manual.push({ slot: 0, name: "Unknown player", steamId, side: null, isLocal: false, via: "manual" });
+    this.manual.push({ slot: 0, name: "Неизвестный игрок", steamId, side: null, isLocal: false, via: "manual" });
     this.scheduleMatch();
     return "added";
   }
@@ -307,7 +307,7 @@ export class SteamSource extends GameSource {
     const seen = new Set(base.map((p) => p.steamId));
     const guesses: RosterPlayer[] = this.profileFriends
       .filter((f) => !seen.has(f.steamId))
-      .map((f) => ({ slot: 0, name: f.name ?? "Unknown player", steamId: f.steamId, side: null, isLocal: false, via: "profile" as const }));
+      .map((f) => ({ slot: 0, name: f.name ?? "Неизвестный игрок", steamId: f.steamId, side: null, isLocal: false, via: "profile" as const }));
     return [...base, ...guesses].slice(0, this.others).map((p, i) => ({ ...p, slot: i + 1 }));
   }
 
@@ -454,14 +454,14 @@ export class SteamSource extends GameSource {
           ? new Map<string | null, RosterPlayer>()
           : new Map(this.players.map((p) => [p.steamId, p]));
         for (const e of picked.players)
-          byId.set(e.steamId, { slot: 0, name: e.name ?? prevNames.get(e.steamId) ?? "Unknown player", steamId: e.steamId, side: null, isLocal: false });
+          byId.set(e.steamId, { slot: 0, name: e.name ?? prevNames.get(e.steamId) ?? "Неизвестный игрок", steamId: e.steamId, side: null, isLocal: false });
         // Steam leaves friends out of its players list: top up a short list with friends in this match.
         const friends = pickFriends(res.friends ?? [], {
           map: this.game?.map ?? null, localPresence: res.localPresence,
           exclude: new Set([...byId.keys(), local].filter((x): x is string => !!x)), max: others - byId.size,
         });
         for (const f of friends)
-          byId.set(f.steamId, { slot: 0, name: f.name ?? "Unknown player", steamId: f.steamId, side: null, isLocal: false });
+          byId.set(f.steamId, { slot: 0, name: f.name ?? "Неизвестный игрок", steamId: f.steamId, side: null, isLocal: false });
         this.players = [...byId.values()].slice(0, others).map((p, i) => ({ ...p, slot: i + 1 }));
         await this.updateStatusFriends(res.friends ?? [], local, others);
         this.openFriendsWindowInWarmup(res.friends ?? [], others);

@@ -16,13 +16,13 @@ describe("the matches row of a card", () => {
   it("is the matches and the win rate for a player from csst.at", () => {
     const d = detailOf(csst());
     expect(d.source).toBe("csst.at");
-    expect(matchesFact(d)).toEqual({ label: "Matches/Win rate", value: "30 / 43%" });
+    expect(matchesFact(d)).toEqual({ label: "Матчи / винрейт", value: "30 / 43%" });
   });
 
   it("is the Leetify matches for a player from the API, with no win rate in it", () => {
     const d = detailOf({ ...AVERAGE(), total_matches: 420, winrate: 0.55 });
     expect(d.source).toBe("leetify");
-    expect(matchesFact(d)).toEqual({ label: "Leetify matches", value: "420" });
+    expect(matchesFact(d)).toEqual({ label: "Матчей на Leetify", value: "420" });
   });
 
   it("shows a dash for what csst.at didn't give", () => {

@@ -1,13 +1,14 @@
 import type { LobbyRow, PlayerDetail, PlayerMetrics } from "../shared/types";
 import { ClassBadge } from "./brand";
+import { plural } from "./site-facts";
 
 /** A player's class and reputation score, or why there is none. */
 export function PlayerClass({ r, compact }: { r: LobbyRow; compact?: boolean }) {
-  if (r.status === "no-steam-id") return <span className="muted small" title="The game didn't report this player's Steam ID">No Steam ID</span>;
-  if (r.status === "skipped") return <span className="muted small" title={r.note ?? undefined}>Not checked</span>;
-  if (r.status === "loading") return <span className="skeleton" aria-label="Looking up" />;
+  if (r.status === "no-steam-id") return <span className="muted small" title="Игра не сообщила Steam ID этого игрока">Нет Steam ID</span>;
+  if (r.status === "skipped") return <span className="muted small" title={r.note ?? undefined}>Не проверен</span>;
+  if (r.status === "loading") return <span className="skeleton" aria-label="Ищем" />;
   if (r.status === "error" || !r.classification)
-    return <span className="muted small" title={r.note ?? "No answer from Leetify yet, trying again"}>–</span>;
+    return <span className="muted small" title={r.note ?? "Ответа пока нет, пробуем снова"}>–</span>;
   const score = r.reputation?.score;
   const thin = (r.reputation?.confidence ?? 1) < 0.5;
   return (
@@ -15,7 +16,7 @@ export function PlayerClass({ r, compact }: { r: LobbyRow; compact?: boolean }) 
       <ClassBadge value={r.classification} compact={compact} />
       {score != null && (
         <span className={`matches${thin ? " low" : ""}`}
-          title={`Reputation ${score} / 100: how plausible the stats look for this player (100 = nothing unusual).${thin ? " Little data behind it." : ""} Statistics, not proof of anything.`}>{score}</span>
+          title={`Репутация ${score} / 100: насколько правдоподобна статистика игрока (100 — ничего необычного).${thin ? " Данных мало." : ""} Это статистика, а не доказательство.`}>{score}</span>
       )}
     </span>
   );
@@ -38,14 +39,15 @@ export function flagged(rows: LobbyRow[]): LobbyRow[] {
     .sort((a, b) => (RANK[a.classification!] - RANK[b.classification!]) || strength(b) - strength(a));
 }
 
-/** "3 days ago" for a match date. */
+/** "3 дня назад" for a match date. */
 export function ago(iso: string | null, now = Date.now()): string {
-  if (!iso) return "date unknown";
+  if (!iso) return "дата неизвестна";
   const days = Math.floor((now - new Date(iso).getTime()) / 86_400_000);
-  if (days <= 0) return "today";
-  if (days === 1) return "yesterday";
-  if (days < 60) return `${days} days ago`;
-  return `${Math.round(days / 30)} months ago`;
+  if (days <= 0) return "сегодня";
+  if (days === 1) return "вчера";
+  if (days < 60) return `${days} ${plural(days, ["день", "дня", "дней"])} назад`;
+  const months = Math.round(days / 30);
+  return `${months} ${plural(months, ["месяц", "месяца", "месяцев"])} назад`;
 }
 
 
@@ -110,8 +112,8 @@ export function hsKillsLevel(pct: number | null | undefined): string {
  */
 export function headshotFact(m: PlayerMetrics): { label: string; value: string; level: string } {
   if (m.headAccuracy == null && m.headshotKills != null)
-    return { label: "Headshot kills", value: show(m.headshotKills, 1, "%"), level: hsKillsLevel(m.headshotKills) };
-  return { label: "Headshot accuracy", value: show(m.headAccuracy, 1, "%"), level: hsAccuracyLevel(m.headAccuracy) };
+    return { label: "Убийства в голову", value: show(m.headshotKills, 1, "%"), level: hsKillsLevel(m.headshotKills) };
+  return { label: "Точность в голову", value: show(m.headAccuracy, 1, "%"), level: hsAccuracyLevel(m.headAccuracy) };
 }
 
 /** Axis level for Spray Accuracy (%). */
@@ -136,8 +138,8 @@ export function spottedAccuracyLevel(pct: number | null | undefined): string {
  */
 export function matchesFact(d: PlayerDetail): { label: string; value: string } {
   const m = d.metrics;
-  if (d.source === "csst.at") return { label: "Matches/Win rate", value: `${show(m.totalMatches)} / ${winrateDisplay(m.winrate)}` };
-  return { label: "Leetify matches", value: show(m.totalMatches) };
+  if (d.source === "csst.at") return { label: "Матчи / винрейт", value: `${show(m.totalMatches)} / ${winrateDisplay(m.winrate)}` };
+  return { label: "Матчей на Leetify", value: show(m.totalMatches) };
 }
 
 /** Win rate for display: multiply by 100, round to nearest integer, show as "XX%". */

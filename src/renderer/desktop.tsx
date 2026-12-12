@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { AlertTriangle, Download, Info } from "lucide-react";
 import { bridge } from "./bridge";
 import { KeybindsOverlayView } from "./components/KeybindsOverlayView";
+import { SiteCheckBanner } from "./components/SiteCheckBanner";
 import { KeysView } from "./components/KeysView";
 import { MatchView } from "./components/MatchView";
 import { Sidebar, type NavTab } from "./components/Sidebar";
@@ -40,14 +41,16 @@ function App() {
                 <div className="banner-body">
                   <Download size={15} style={{ flexShrink: 0, marginTop: 2 }} />
                   <span>
-                    A new version of CS2Clean (<strong>{s.update.remoteVersion}</strong>) is available.
+                    Вышла новая версия оригинального CS2Clean (<strong>{s.update.remoteVersion}</strong>).
                   </span>
                 </div>
                 <button type="button" className="btn btn-xs btn-primary" onClick={() => void bridge.openReleases()}>
-                  Download
+                  Релиз
                 </button>
               </div>
             )}
+
+            <SiteCheckBanner hosts={s.sitesNeedingCheck} />
 
             {s.notice && (
               <div className="banner warn">
@@ -63,8 +66,8 @@ function App() {
                 <div className="banner-body">
                   <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
                   <span>
-                    <strong>csst.at fallback unavailable.</strong> Players Leetify has no profile for cannot be looked
-                    up there.{s.leetify.fallback.reason ? ` ${s.leetify.fallback.reason}` : ""}
+                    <strong>csst.at недоступен.</strong> Premier, FACEIT и данные аккаунта Steam сейчас не загружаются.
+                    {s.leetify.fallback.reason ? ` ${s.leetify.fallback.reason}` : ""}
                   </span>
                 </div>
               </div>

@@ -56,7 +56,7 @@ describe("csst.at's headshot kills", () => {
 
   it("show up as headshot kills in the working and in the mechanics score", () => {
     const high = assessReputation(fromCsst(75));
-    expect(signal(high, "headKills")?.text).toMatch(/^Headshot kills of 75% is unusually high/);
+    expect(signal(high, "headKills")?.text).toMatch(/^Необычно много убийств в голову: 75%/);
     // A lone signal never changes the tier, so the family score is what shows it.
     expect(high.trace!.families.mechanics).toBeGreaterThan(assessReputation(fromCsst(40)).trace!.families.mechanics);
   });
@@ -75,7 +75,7 @@ describe("headshot accuracy", () => {
 
   it("keeps its own wording, and the API's data is not read as headshot kills", () => {
     const r = assessReputation(fromApi(55));
-    expect(signal(r, "headAcc")?.text).toMatch(/^Headshot accuracy of 55% is unusually high/);
+    expect(signal(r, "headAcc")?.text).toMatch(/^Необычно высокая точность в голову: 55%/);
     expect(signal(r, "headKills")).toBeUndefined();
   });
 });
@@ -90,19 +90,19 @@ describe("the headshot row of a card", () => {
   });
 
   it("is labeled Headshot kills, with its own tier, on a card with csst.at data", () => {
-    expect(headshotFact(metricsOf(fromCsst(52.4)))).toEqual({ label: "Headshot kills", value: "52.4%", level: "MEDIUM" });
-    expect(headshotFact(metricsOf(fromCsst(61)))).toEqual({ label: "Headshot kills", value: "61.0%", level: "HIGH" });
+    expect(headshotFact(metricsOf(fromCsst(52.4)))).toEqual({ label: "Убийства в голову", value: "52.4%", level: "MEDIUM" });
+    expect(headshotFact(metricsOf(fromCsst(61)))).toEqual({ label: "Убийства в голову", value: "61.0%", level: "HIGH" });
   });
 
   it("stays Headshot accuracy, with its own tier, on a card with Leetify data", () => {
     // The card's tiers: HIGH from the median pro (23%), MEDIUM from the average FACEIT Level 7 player (19%).
-    expect(headshotFact(metricsOf({ stats: { accuracy_head: 18 } }))).toEqual({ label: "Headshot accuracy", value: "18.0%", level: "LOW" });
-    expect(headshotFact(metricsOf({ stats: { accuracy_head: 19 } }))).toEqual({ label: "Headshot accuracy", value: "19.0%", level: "MEDIUM" });
-    expect(headshotFact(metricsOf({ stats: { accuracy_head: 22 } }))).toEqual({ label: "Headshot accuracy", value: "22.0%", level: "MEDIUM" });
-    expect(headshotFact(metricsOf({ stats: { accuracy_head: 23 } }))).toEqual({ label: "Headshot accuracy", value: "23.0%", level: "HIGH" });
+    expect(headshotFact(metricsOf({ stats: { accuracy_head: 18 } }))).toEqual({ label: "Точность в голову", value: "18.0%", level: "LOW" });
+    expect(headshotFact(metricsOf({ stats: { accuracy_head: 19 } }))).toEqual({ label: "Точность в голову", value: "19.0%", level: "MEDIUM" });
+    expect(headshotFact(metricsOf({ stats: { accuracy_head: 22 } }))).toEqual({ label: "Точность в голову", value: "22.0%", level: "MEDIUM" });
+    expect(headshotFact(metricsOf({ stats: { accuracy_head: 23 } }))).toEqual({ label: "Точность в голову", value: "23.0%", level: "HIGH" });
   });
 
   it("shows an empty Headshot accuracy when there is neither", () => {
-    expect(headshotFact(metricsOf({}))).toEqual({ label: "Headshot accuracy", value: "–", level: "" });
+    expect(headshotFact(metricsOf({}))).toEqual({ label: "Точность в голову", value: "–", level: "" });
   });
 });

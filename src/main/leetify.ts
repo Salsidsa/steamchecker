@@ -114,7 +114,7 @@ export class LeetifyClient {
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("not an object");
       return body as LeetifyProfile;
     } catch {
-      throw new LeetifyError("bad-response", "Leetify sent an answer the app couldn't read", res.status);
+      throw new LeetifyError("bad-response", "Leetify прислал ответ, который приложение не смогло прочитать", res.status);
     }
   }
 
@@ -144,14 +144,14 @@ export class LeetifyClient {
       });
     } catch (e) {
       if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError"))
-        throw new LeetifyError("timeout", "Leetify didn't answer");
-      throw new LeetifyError("network", "Leetify can't be reached");
+        throw new LeetifyError("timeout", "Leetify не ответил");
+      throw new LeetifyError("network", "Leetify недоступен");
     }
     if (res.ok) return res;
-    if (res.status === 401) throw new LeetifyError("invalid-key", this.apiKey ? "Leetify rejected the API key. Check it under Settings." : "Leetify wants an API key. Add one under Settings.", 401);
-    if (res.status === 403 || res.status === 404) throw new LeetifyError("not-found", "No public Leetify profile", res.status);
-    if (res.status === 429) throw new LeetifyError("rate-limited", "Leetify's request limit was hit", 429, retryAfterMs(res));
-    throw new LeetifyError("server", `Leetify answered HTTP ${res.status}`, res.status);
+    if (res.status === 401) throw new LeetifyError("invalid-key", this.apiKey ? "Leetify не принял ключ API. Проверьте его в разделе «Ключи API»." : "Leetify требует ключ API. Добавьте его в разделе «Ключи API».", 401);
+    if (res.status === 403 || res.status === 404) throw new LeetifyError("not-found", "Нет публичного профиля Leetify", res.status);
+    if (res.status === 429) throw new LeetifyError("rate-limited", "Достигнут лимит запросов к Leetify", 429, retryAfterMs(res));
+    throw new LeetifyError("server", `Leetify ответил HTTP ${res.status}`, res.status);
   }
 }
 
@@ -213,7 +213,16 @@ export interface LookupOptions {
    * players waiting for the fallback are not in this list; the list lookupLobby returns still holds everybody.
    */
   onEarly?: (answers: LobbyAnswer[]) => void;
+  /**
+   * Leetify answered 401 to a lookup without an API key: it wants one. The lookup doesn't stop for that; every player goes
+   * to csst.at instead, and this tells the caller (who can skip Leetify next time, see skipLeetify).
+   */
+  onKeyRequired?: () => void;
+  /** Don't ask Leetify at all (it wants a key and there is none): csst.at answers for everybody. */
+  skipLeetify?: boolean;
 }
+
+const KEYLESS_NOTE = "Leetify без ключа API не отвечает";
 
 /** Fallback problems that can clear up by themselves: the lobby asks again later instead of settling on "no data". */
 const FALLBACK_RETRYABLE: readonly HeroProblem[] = ["site-unreachable", "timeout"];
@@ -246,6 +255,8 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
   let fatal: LeetifyError | null = null;
   const notFound: number[] = [];
   let forbidden = 0;
+  /** Leetify was left out (no key): the final "nothing found" note says so instead of guessing a private profile. */
+  let keyless = o.skipLeetify === true;
 
   debug("leetify", "lookupLobby:", steamIds.join(", "));
 
@@ -260,7 +271,7 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
   };
   // Settled, not transient: the same data would fail the same way on the next try, and a retry waits for the whole lobby.
   const unreadable = (steamId: string, from: string): LobbyAnswer =>
-    ({ steamId, classification: "INSUFFICIENT_DATA", totalMatches: 0, note: `${from} sent a profile the app couldn't read` });
+    ({ steamId, classification: "INSUFFICIENT_DATA", totalMatches: 0, note: `${from} прислал профиль, который приложение не смогло прочитать` });
 
   const one = async (steamId: string): Promise<LobbyAnswer> => {
     let profile: LeetifyProfile;
@@ -272,9 +283,17 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
       if (!(e instanceof LeetifyError)) {
         // Not a failure the client knows. Ask again later, but only about this player.
         debug("leetify", "Unexpected error while fetching", steamId, e);
-        return { steamId, classification: null, totalMatches: 0, note: `Leetify lookup failed unexpectedly: ${e instanceof Error ? e.message : String(e)}`, transient: true };
+        return { steamId, classification: null, totalMatches: 0, note: `Запрос к Leetify неожиданно не удался: ${e instanceof Error ? e.message : String(e)}`, transient: true };
       }
       o.onReach?.(e.kind !== "network" && e.kind !== "timeout");
+      if (e.kind === "invalid-key" && !client.apiKey) {
+        // No key, and Leetify wants one: not this lobby's fault. csst.at answers for the player instead.
+        keyless = true;
+        o.onKeyRequired?.();
+        const idx = steamIds.indexOf(steamId);
+        if (idx !== -1) notFound.push(idx);
+        return { steamId, classification: null, totalMatches: 0, note: KEYLESS_NOTE };
+      }
       if (e.kind === "invalid-key") {
         fatal = e;
         return { steamId, classification: null, totalMatches: 0, note: e.message, transient: true };
@@ -284,7 +303,7 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
         if (e.status === 403) forbidden++;
         const idx = steamIds.indexOf(steamId);
         if (idx !== -1) notFound.push(idx);
-        return { steamId, classification: null, totalMatches: 0, note: "Not on Leetify, or the profile isn't public" };
+        return { steamId, classification: null, totalMatches: 0, note: "Нет на Leetify или профиль скрыт" };
       }
       if (e.kind === "rate-limited")
         return { steamId, classification: null, totalMatches: 0, note: e.message, transient: true, retryAfterMs: e.retryAfterMs ?? undefined };
@@ -301,11 +320,18 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
       out[i] = await one(steamIds[i]);
     }
   };
-  // Concurrency tuned up to 10 to speed up lobby lookups.
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(o.concurrency ?? 10, steamIds.length)) }, worker));
+  if (o.skipLeetify) {
+    steamIds.forEach((steamId, i) => {
+      out[i] = { steamId, classification: null, totalMatches: 0, note: KEYLESS_NOTE };
+      notFound.push(i);
+    });
+  } else {
+    // Concurrency tuned up to 10 to speed up lobby lookups.
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(o.concurrency ?? 10, steamIds.length)) }, worker));
+  }
   if (fatal) throw fatal;
   if (steamIds.length >= FORBIDDEN_MIN_PLAYERS && forbidden === steamIds.length)
-    throw new LeetifyError("invalid-key", "Leetify refused every request (HTTP 403). Check the API key and its access under Settings.", 403);
+    throw new LeetifyError("invalid-key", "Leetify отклонил все запросы (HTTP 403). Проверьте ключ API и его доступ в разделе «Ключи API».", 403);
 
   // Fallback: scrape not-found players from csst.at using Hero.
   if (notFound.length > 0) {
@@ -336,7 +362,7 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
       const steamId = steamIds[idx];
       const profile = heroProfiles.get(steamId);
       if (profile) {
-        const answer = analyse(steamId, profile, "Data from csst.at (Leetify API returned not found)");
+        const answer = analyse(steamId, profile, "Данные с csst.at (у Leetify нет профиля)");
         o.onSource?.(steamId, answer ? "scrape" : null);
         out[idx] = answer ?? unreadable(steamId, "csst.at");
         debug("leetify", "Hero profile for", steamId, "→", out[idx].classification, "(", out[idx].totalMatches, "matches)",
@@ -349,7 +375,7 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
           steamId,
           classification: null,
           totalMatches: 0,
-          note: `Not on Leetify, and csst.at couldn't answer for this player${why ? `: ${why}` : ""}`,
+          note: `Нет на Leetify, и csst.at не ответил по этому игроку${why ? `: ${why}` : ""}`,
           transient: true,
           retryAfterMs: FALLBACK_RETRY_MS,
         };
@@ -360,7 +386,7 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
           steamId,
           classification: null,
           totalMatches: 0,
-          note: `Not on Leetify, and the csst.at fallback isn't available right now: ${status.reason}`,
+          note: `Нет на Leetify, а csst.at сейчас недоступен: ${status.reason}`,
           transient: true,
           retryAfterMs: FALLBACK_RETRY_MS,
         };
@@ -373,8 +399,8 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
           totalMatches: 0,
           // When the fallback itself is broken, "not public" would be a guess: say what actually happened.
           note: status.state === "unavailable"
-            ? `Not on Leetify, or the profile isn't public. The csst.at fallback couldn't check: ${status.reason}`
-            : "Not on Leetify, or the profile isn't public",
+            ? `Нет на Leetify или профиль скрыт. csst.at проверить не смог: ${status.reason}`
+            : keyless ? "Нет статистики на csst.at (Leetify без ключа не проверялся)" : "Нет на Leetify или профиль скрыт",
           // Only a real "csst.at has nothing" is remembered for good; a broken fallback is looked at again.
           ...(status.state === "unavailable" ? { recheckAfterMs: FALLBACK_RECHECK_MS } : {}),
         };

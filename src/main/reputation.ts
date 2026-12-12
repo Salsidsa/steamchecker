@@ -245,8 +245,8 @@ export function scoreToTier(score: number): ReputationTier {
 function formatLeetifyBanReason(bans: LeetifyBan[], penalty: number): string {
   const since = bans.map((b) => Date.parse(b.banned_since ?? "")).filter(num);
   const platforms = Array.from(new Set(bans.map((b) => b.platform).filter((x): x is string => !!x)));
-  return "Ban on record" + (platforms.length ? ` (${platforms.join(", ")})` : "") +
-    (since.length ? ` since ${new Date(Math.min(...since)).toISOString().slice(0, 10)}` : "") +
+  return "Бан на аккаунте" + (platforms.length ? ` (${platforms.join(", ")})` : "") +
+    (since.length ? ` с ${new Date(Math.min(...since)).toISOString().slice(0, 10)}` : "") +
     ` (-${penalty})`;
 }
 
@@ -287,7 +287,7 @@ export function assessReputation(p: LeetifyProfile): Reputation {
   const aggregateOnly = ratedAll.length < T.minMatches;
   const rated = aggregateOnly ? [] : ratedAll;
   const sample = aggregateOnly ? (num(p.total_matches) ? p.total_matches : 0) : rated.length;
-  if (aggregateOnly && sample < T.minMatches) return applyBanPenalty(unknown(`Only ${sample} matches on this profile`, ratedAll.length));
+  if (aggregateOnly && sample < T.minMatches) return applyBanPenalty(unknown(`В профиле всего ${sample} матч(ей)`, ratedAll.length));
 
   // Units. The API's scales are unverified (see assess.ts): rating-type values may be fractions or website units,
   // percent-type values fractions or percentages, reaction time milliseconds or seconds. Each is decided from the
@@ -337,7 +337,7 @@ export function assessReputation(p: LeetifyProfile): Reputation {
   // The rank's average player (null: no rank known, so the ranges apply as they are) and how far each range slides.
   const rank = expectedMeans(p.ranks);
   const band = rank ? rankGap(rank) : 0;
-  const forBand = rank ? " for this rank" : "";
+  const forBand = rank ? " для этого ранга" : "";
   const slide = (k: MeanKey) => (rank ? T.rank.slide * (rank[k] - TOP_MEANS[k]) : 0);
 
   const aim = opt(p.rating?.aim), pos = opt(p.rating?.positioning), util = opt(p.rating?.utility);
@@ -351,22 +351,22 @@ export function assessReputation(p: LeetifyProfile): Reputation {
   // Mechanics: values in the extreme tail of what a human does at this rank.
   const M_ = T.mechanics;
   if (aim !== null)
-    add("aim", "mechanics", ramp(aim, move(M_.aim, -T.rank.slide * T.rank.aimSpan * band)), `Aim rating of ${f1(aim)} is unusually high${forBand}`);
+    add("aim", "mechanics", ramp(aim, move(M_.aim, -T.rank.slide * T.rank.aimSpan * band)), `Необычно высокий aim: ${f1(aim)}${forBand}`);
   if (preaim !== null)
-    add("preaim", "mechanics", ramp(preaim, move(M_.preaim, slide("preaim"))), `Crosshair placement (preaim ${f1(preaim)}°) is unusually tight${forBand}`);
+    add("preaim", "mechanics", ramp(preaim, move(M_.preaim, slide("preaim"))), `Необычно точный префайр (preaim ${f1(preaim)}°)${forBand}`);
   if (reaction !== null)
-    add("reaction", "mechanics", ramp(reaction, move(M_.reaction, slide("reaction"))), `Reaction time of ${Math.round(reaction)} ms is unusually fast${forBand}`);
+    add("reaction", "mechanics", ramp(reaction, move(M_.reaction, slide("reaction"))), `Необычно быстрая реакция: ${Math.round(reaction)} мс${forBand}`);
   if (head !== null)
-    add("headAcc", "mechanics", ramp(head, move(M_.headAcc, slide("headAcc"))), `Headshot accuracy of ${f1(head)}% is unusually high${forBand}`);
+    add("headAcc", "mechanics", ramp(head, move(M_.headAcc, slide("headAcc"))), `Необычно высокая точность в голову: ${f1(head)}%${forBand}`);
   if (headKills !== null)
-    add("headKills", "mechanics", ramp(headKills, M_.headKills), `Headshot kills of ${f1(headKills)}% is unusually high`);
+    add("headKills", "mechanics", ramp(headKills, M_.headKills), `Необычно много убийств в голову: ${f1(headKills)}%`);
   if (spray !== null)
-    add("sprayAcc", "mechanics", ramp(spray, move(M_.sprayAcc, slide("sprayAcc"))), `Spray accuracy of ${f1(spray)}% is unusually high${forBand}`);
+    add("sprayAcc", "mechanics", ramp(spray, move(M_.sprayAcc, slide("sprayAcc"))), `Необычно высокая точность спрея: ${f1(spray)}%${forBand}`);
   if (spotted !== null)
-    add("spottedAcc", "mechanics", ramp(spotted, move(M_.spottedAcc, slide("spottedAcc"))), `Spotted accuracy of ${f1(spotted)}% is unusually high${forBand}`);
+    add("spottedAcc", "mechanics", ramp(spotted, move(M_.spottedAcc, slide("spottedAcc"))), `Необычно высокая точность по видимым: ${f1(spotted)}%${forBand}`);
   if (openCt !== null && openT !== null)
     add("opening", "mechanics", ramp(Math.min(openCt, openT), M_.opening),
-      `Wins ${f1(Math.min(openCt, openT))}% of opening duels or more on both sides`);
+      `Выигрывает ${f1(Math.min(openCt, openT))}% первых дуэлей и больше за обе стороны`);
   if (stopping !== null)
     add("stopping", "mechanics", ramp(stopping, move(M_.stopping, slide("stopping"))), `${f1(stopping)}% of shots are taken perfectly stopped${forBand}`);
 
@@ -377,12 +377,12 @@ export function assessReputation(p: LeetifyProfile): Reputation {
     const lead = aim - others.reduce((a, b) => a + b, 0) / others.length;
     const range = others.length === 2 ? C.aimLead : move(C.aimLead, C.aimLeadOneRating);
     add("lopsided", "coherence", ramp(lead, range) * ramp(aim, C.aimGate),
-      pos !== null && util !== null ? `Aim rating ${f1(aim)} but positioning ${f1(pos)} and utility ${f1(util)}`
-        : `Aim rating ${f1(aim)} but ${pos !== null ? `positioning ${f1(pos)}` : `utility ${f1(util!)}`}`);
+      pos !== null && util !== null ? `Aim ${f1(aim)}, но позиционка ${f1(pos)} и гранаты ${f1(util)}`
+        : `Aim ${f1(aim)}, но ${pos !== null ? `позиционка ${f1(pos)}` : `гранаты ${f1(util!)}`}`);
   }
   if (head !== null && stopping !== null)
     add("moving", "coherence", ramp(head, move(C.movingHeadAcc, slide("headAcc"))) * ramp(100 - stopping, C.notStopped),
-      `Headshot accuracy ${f1(head)}% although only ${f1(stopping)}% of shots are taken standing still`);
+      `Точность в голову ${f1(head)}%, хотя только ${f1(stopping)}% выстрелов сделано с остановки`);
 
   // Trajectory: what the recent matches do over time. `ms` is newest first.
   const Tr = T.trajectory;
@@ -390,7 +390,7 @@ export function assessReputation(p: LeetifyProfile): Reputation {
   const older = ms.slice(Tr.newest);
   const step = older.length >= Tr.minGroup ? shiftEffect(newest, older) : null;
   if (step !== null)
-    add("step", "trajectory", ramp(step, Tr.step), `The newest ${newest.length} matches are ${f1(step)} standard deviations better than the ${older.length} before`);
+    add("step", "trajectory", ramp(step, Tr.step), `Последние ${newest.length} матчей на ${f1(step)} стандартных отклонения лучше предыдущих ${older.length}`);
 
   if (ms.length >= Tr.minFloorMatches) {
     const meanRating = mean(ms.map((m) => m.rating));
@@ -409,9 +409,9 @@ export function assessReputation(p: LeetifyProfile): Reputation {
   const onFaceit = ms.filter((m) => m.faceit);
   const gap = offFaceit.length >= Tr.minGroup && onFaceit.length >= Tr.minGroup ? shiftEffect(offFaceit, onFaceit) : null;
   if (gap !== null)
-    add("divergence", "trajectory", ramp(gap, Tr.divergence), `Far better outside FACEIT than in FACEIT matches (${f1(gap)} standard deviations)`);
+    add("divergence", "trajectory", ramp(gap, Tr.divergence), `Вне FACEIT играет намного лучше, чем на FACEIT (${f1(gap)} стандартных отклонения)`);
 
-  if (aggregateOnly && signals.length === 0) return applyBanPenalty(unknown("Leetify sent no usable stats for this player", sample));
+  if (aggregateOnly && signals.length === 0) return applyBanPenalty(unknown("Leetify не прислал пригодной статистики по этому игроку", sample));
 
   // Families, then the combined score.
   const families = {} as Record<Family, number>;
@@ -451,7 +451,7 @@ export function assessReputation(p: LeetifyProfile): Reputation {
     .map((s) => s.text);
 
   const trace: ReputationTrace = { scales: { rating: ratingS, percent: { head: headS, spray: sprayS, stopping: stopS, opening: openS }, ms: msS }, band, families, adjusted, signals, thin, suspicion };
-  return applyBanPenalty({ score, tier, confidence, matchesAnalyzed: ms.length, reasons, note: aggregateOnly ? "Scored from lifetime stats only (no match history)" : null, trace });
+  return applyBanPenalty({ score, tier, confidence, matchesAnalyzed: ms.length, reasons, note: aggregateOnly ? "Оценка только по общей статистике (истории матчей нет)" : null, trace });
 }
 
 /** Maps a reputation onto the app's existing class so lobby answers and the overlay work unchanged. */
@@ -497,15 +497,15 @@ export function mergeCsrepReputation(base: PlayerReputation | null, csrep: Csrep
     tier = scoreToTier(score);
     if (tier === "TRUSTED") tier = "NORMAL";
     if (base?.score === null || base === null) confidence = Math.max(confidence, 0.5);
-    extra.push(`Ban on record (CSRep: ${csrep.bansCount} ban${csrep.bansCount === 1 ? "" : "s"}, -${penalty})`);
+    extra.push(`Бан на аккаунте (CSRep: ${csrep.bansCount}, -${penalty})`);
   }
 
-  if (csrep.flagsCount > 0) extra.push(`CSRep flagged (${csrep.flagsCount})`);
+  if (csrep.flagsCount > 0) extra.push(`Флаги CSRep (${csrep.flagsCount})`);
   if (csrep.cs2Hours !== null && csrep.cs2Hours > 0 && csrep.cs2Hours < 200) {
-    extra.push(`Low CS2 hours (${Math.round(csrep.cs2Hours)}h on CSRep)`);
+    extra.push(`Мало часов в CS2 (${Math.round(csrep.cs2Hours)} ч по CSRep)`);
   }
   if (csrep.trustScore !== null && csrep.trustScore < 50) {
-    extra.push(`Low CSRep trust (${Math.round(csrep.trustScore)}%)`);
+    extra.push(`Низкий trust на CSRep (${Math.round(csrep.trustScore)}%)`);
   }
   if (extra.length === 0 && !seededFromCsrep) return base;
 

@@ -1,4 +1,4 @@
-// CS2Clean brand pieces.
+// SteamChecker brand pieces (the app is a fork of CS2Clean, see README).
 
 import type { ReputationTier } from "../shared/reputation-types";
 import type { EvidenceClass, Side } from "../shared/types";
@@ -36,7 +36,7 @@ export function ChevronIcon({ open, size = 18 }: { open: boolean; size?: number 
   );
 }
 
-/** The brand wordmark: "CS2" in accent colour, "Clean" in the default colour. */
+/** The brand wordmark: "Steam" in accent colour, "Checker" in the default colour. */
 export function Wordmark({ domain }: { domain?: string | null }) {
   if (domain && domain.trim()) {
     const [name, tld] = splitDomain(domain);
@@ -49,7 +49,7 @@ export function Wordmark({ domain }: { domain?: string | null }) {
   }
   return (
     <span className="wordmark">
-      <span className="wordmark-accent">CS2</span>Clean
+      <span className="wordmark-accent">Steam</span>Checker
     </span>
   );
 }
@@ -61,34 +61,34 @@ function splitDomain(domain?: string | null): [string, string | null] {
 }
 
 const LABELS: Record<EvidenceClass, string> = {
-  NORMAL: "Normal",
-  ELEVATED: "Elevated",
-  HIGH: "High",
-  VERY_HIGH: "Very high",
-  INSUFFICIENT_DATA: "Not enough data",
+  NORMAL: "Норма",
+  ELEVATED: "Повышенный",
+  HIGH: "Высокий",
+  VERY_HIGH: "Очень высокий",
+  INSUFFICIENT_DATA: "Мало данных",
 };
 
 const HINTS: Record<EvidenceClass, string> = {
-  NORMAL: "Nothing unusual in the Leetify ratings or stats.",
-  ELEVATED: "Ratings above average or a few unusual stats. Good players produce these.",
-  HIGH: "Ratings well above average, or stats that look unlikely for the rank. Top players and smurfs look like this too.",
-  VERY_HIGH: "Exceptional ratings, stats that look implausible together, or a ban on record. Statistics, not proof of cheating.",
-  INSUFFICIENT_DATA: "No public Leetify profile, or too few recent matches.",
+  NORMAL: "Ничего необычного в рейтингах и статистике Leetify.",
+  ELEVATED: "Рейтинги выше среднего или несколько необычных показателей. У хороших игроков так бывает.",
+  HIGH: "Рейтинги сильно выше среднего или статистика, маловероятная для ранга. Топ-игроки и смурфы тоже так выглядят.",
+  VERY_HIGH: "Исключительные рейтинги, неправдоподобное сочетание показателей или бан на аккаунте. Это статистика, а не доказательство читов.",
+  INSUFFICIENT_DATA: "Нет публичного профиля Leetify или слишком мало недавних матчей.",
 };
 
 /** Names for the reputation tiers shown on the player cards. */
 export const TIER_LABELS: Record<ReputationTier, string> = {
-  TRUSTED: "Trusted",
-  NORMAL: "Normal",
-  WATCH: "Watch",
-  SUSPICIOUS: "Suspicious",
-  VERY_SUSPICIOUS: "Very suspicious",
-  BANNED: "Banned",
-  UNKNOWN: "Unknown",
+  TRUSTED: "Доверенный",
+  NORMAL: "Норма",
+  WATCH: "Присмотреться",
+  SUSPICIOUS: "Подозрительный",
+  VERY_SUSPICIOUS: "Очень подозрительный",
+  BANNED: "Забанен",
+  UNKNOWN: "Неизвестно",
 };
 
 export function ClassBadge({ value, compact }: { value: EvidenceClass; compact?: boolean }) {
-  const label = compact && value === "INSUFFICIENT_DATA" ? "No data" : LABELS[value];
+  const label = compact && value === "INSUFFICIENT_DATA" ? "Нет данных" : LABELS[value];
   return (
     <span className={`badge badge-${value.toLowerCase()}`} title={`${LABELS[value]}. ${HINTS[value]}`}>
       <span className="badge-dot" />
@@ -124,4 +124,4 @@ export const mapName = (m: string | null | undefined) =>
   m ? (MAPS[m] ?? m.replace(/^de_|^cs_/, "").replace(/(^|_)\w/g, (c) => c.replace("_", " ").toUpperCase())) : null;
 
 export const DISCLAIMER =
-  "Player data is retrieved from Leetify’s public API, or from csst.at when Leetify has no profile for a player. The app rates each stat Low, Medium or High using Leetify’s Data Library and the stats of professional players: High is the level of a median pro (3670 elo) or better, and Medium roughly the level of an average FACEIT Level 7 player or better. Players with a private profile are shown from their lifetime stats only, and players with no data on Leetify or csst.at can’t be shown.";
+  "Данные об игроках берутся из публичного API Leetify, с csst.at (Premier, FACEIT, аккаунт Steam, а также статистика, если у Leetify нет профиля) и с CSRep.GG (trust score, баны, флаги, часы). Каждый показатель оценивается как низкий, средний или высокий по Data Library Leetify и статистике профессионалов: высокий — уровень медианного про-игрока (3670 elo) и выше, средний — примерно средний игрок FACEIT 7 уровня и выше. Игроки с приватным профилем показываются только по общей статистике; игроков без данных ни на одном сайте показать нельзя.";

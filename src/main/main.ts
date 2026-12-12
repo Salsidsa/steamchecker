@@ -7,27 +7,31 @@
 //   ... --record                   with --overwolf: saves Overwolf's CS2 data to <userData>/recordings
 //   ... --minimized                start minimized to the taskbar (used when starting with Windows)
 //
-// Player data comes from Leetify's Public API (main/leetify.ts). An API key is saved in Settings, or taken
-// from the LEETIFY_API_KEY environment variable.
+// Player data comes from Leetify's Public API (main/leetify.ts), csrep.gg (main/csrep.ts) and csst.at
+// (main/leetify-hero.ts). The two websites sit behind Cloudflare and are read through Electron's own Chromium
+// (main/browser-fetch.ts); when one wants the person to pass its check, the window offers a button for it.
 //
 // Hard rule: nothing here reads or changes CS2's memory, injects into it or hooks its drawing. The
 // default overlay is an ordinary see-through, click-through window kept on top of the game, which works
 // when CS2 runs in "Fullscreen Windowed" mode.
 
-import { app, BrowserWindow, globalShortcut, ipcMain, net, safeStorage, screen, session, shell, utilityProcess, type UtilityProcess } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, safeStorage, screen, session, shell, utilityProcess, type UtilityProcess } from "electron";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Hotkeys } from "../shared/hotkeys";
+import { overlayShown } from "../shared/overlay-keys";
 import { OVERWOLF_HOTKEYS } from "../shared/overwolf-hotkeys";
 import type { AppState } from "../shared/types";
-import { Controller, type SettingsStore } from "./controller";
-import { checkHeroRuntime, configureHero, onHeroStatus } from "./leetify-hero";
+import { BrowserFetcher } from "./browser-fetch";
+import { Controller, CSREP_HOST, CSST_HOST, type SettingsStore } from "./controller";
+import { checkHeroRuntime, configureHero, CSST_READY, onHeroStatus, scrapeCsstAtProfiles } from "./leetify-hero";
 import { keepClickThrough } from "./click-through";
 import { keepOverlayPositionedAndOnTop, linuxOverlayWindowOptions, overlayBounds, OVERLAY_SIZE } from "./overlay-window";
 import { playerCacheFileStore } from "./player-cache";
+import { TabWatcher } from "./tab-watch";
 import { shouldUseWaylandLayerShell, WaylandLayerOverlay } from "./wayland-overlay";
 import { ensurePortableDataDir, portableDataDir } from "./portable";
-import { noteUpdateCheck, readLastUpdateCheck, settingsFileStore, type KeyCrypto } from "./settings-file";
+import { noteUpdateCheck, settingsFileStore, type KeyCrypto } from "./settings-file";
 import { checkForUpdate, OWNER, REPO } from "./update-checker";
 import type { UpdateResult } from "./update-checker";
 import { OverwolfSource, type OverwolfPackages } from "./game/overwolf";
@@ -139,11 +143,11 @@ function steamSource(): SteamSource {
   try {
     const r = installGsiConfig(token);
     if (r.status === "not-found")
-      gsiProblem = "Couldn't find CS2's folder, so the app can't tell when a match starts. It still reads Steam's players list.";
+      gsiProblem = "Не найдена папка CS2, поэтому приложение не узнает о начале матча. Список игроков Steam при этом читается.";
     else if (r.status === "installed")
-      gsiProblem = "If CS2 is already running, restart it once so it loads CS2Clean's game-state file.";
+      gsiProblem = "Если CS2 уже запущена, перезапустите её один раз, чтобы она подхватила файл game-state приложения.";
   } catch (e) {
-    gsiProblem = `Couldn't write CS2's game-state file: ${e instanceof Error ? e.message : e}`;
+    gsiProblem = `Не удалось записать файл game-state для CS2: ${e instanceof Error ? e.message : e}`;
   }
   return new SteamSource({
     scan: scanCoplay,
@@ -214,7 +218,7 @@ function ensureCoplayWorker(): UtilityProcess {
     for (const [id, entry] of coplayPending) {
       coplayPending.delete(id);
       clearTimeout(entry.timer);
-      entry.reject(new Error(`Reading Steam's players list failed (code ${code}).`));
+      entry.reject(new Error(`Не удалось прочитать список игроков Steam (код ${code}).`));
     }
   });
   coplayWorker = child;
@@ -236,7 +240,7 @@ function scanCoplay(localSteamId: string | null): Promise<CoplayResult> {
     const timer = setTimeout(() => {
       coplayPending.delete(id);
       stopCoplayWorker(); // reset wedged worker
-      reject(new Error("Steam didn't answer. Is Steam running and signed in?"));
+      reject(new Error("Steam не ответил. Steam запущен и вход выполнен?"));
     }, 10_000);
     coplayPending.set(id, { resolve, reject, timer });
     child.postMessage({ id, localSteamId });
@@ -247,6 +251,10 @@ let desktop: BrowserWindow | null = null;
 let overlayWin: BrowserWindow | null = null;
 let waylandOverlay: WaylandLayerOverlay | null = null;
 let controller: Controller;
+/** TAB held in CS2 shows the lobby next to the scoreboard (main/tab-watch.ts); Windows and the app's own overlay only. */
+let tabWatcher: TabWatcher | null = null;
+/** The screen edge the overlay was last put at, to move it when the setting changes while it shows. */
+let overlaySide: "left" | "right" | null = null;
 /** The siren ignore list in the app's data folder (main/siren-ignore.ts); made when the app starts. */
 let sirenIgnore: SirenIgnoreList | null = null;
 
@@ -263,7 +271,7 @@ function load(win: BrowserWindow, page: "index" | "overlay") {
 function createDesktopWindow() {
   desktop = new BrowserWindow({
     width: 880, height: 680, minWidth: 640, minHeight: 520,
-    title: "CS2Clean", backgroundColor: "#0d1014", show: false,
+    title: "SteamChecker", backgroundColor: "#0d1014", show: false,
     icon: join(root, "assets", "icon.png"),
     autoHideMenuBar: true,
     webPreferences: webPreferences(),
@@ -307,6 +315,7 @@ function setupOverlay(): AppState["overlay"] {
     hotkey: HOTKEY.label, detailHotkey: DETAIL_HOTKEY.label, cycleHotkey: CYCLE_HOTKEY.label, previousHotkey: PREVIOUS_HOTKEY.label,
     visible: false, view: "lobby" as const, focusSlot: null, siren: true,
     sirenVolume: 0.22, sirenThreshold: "high" as const, opacity: 0.92, scale: 1, autoHideOnLive: true,
+    tabHeld: false, showOnTab: true, side: "right" as const,
   };
   const packages = overwolfPackages() as any;
   if (useOverwolf && packages) {
@@ -335,7 +344,7 @@ function applyHotkeys(h: Hotkeys): string | null {
   const taken = keys.filter((_, i) => !ok[i]);
   if (taken.length === 0) return null;
   globalShortcut.unregisterAll();
-  return `${taken.join(" and ")} ${taken.length > 1 ? "are" : "is"} already used by another program. Pick another key.`;
+  return `${taken.join(" и ")}: уже занято другой программой. Выберите другую клавишу.`;
 }
 
 function startOverwolfOverlay(overlayApi: any) {
@@ -437,20 +446,44 @@ function syncOverlay() {
   if (!controller) return;
   const win = overlayWin && !overlayWin.isDestroyed() ? overlayWin : null;
   if (!win) return;
-  const want = controller.state.overlay.visible;
+  const want = overlayShown(controller.state.overlay);
   if (waylandOverlay) {
     if (want && !waylandOverlay.visible) waylandOverlay.show();
     else if (!want && waylandOverlay.visible) waylandOverlay.hide();
     return;
   }
+  const side = controller.state.overlay.side;
+  const bounds = () => overlayBounds(screen.getPrimaryDisplay().workArea, side);
   if (want && !win.isVisible()) {
     win.showInactive();
-    keepOverlayPositionedAndOnTop(win, overlayBounds(screen.getPrimaryDisplay().workArea));
+    keepOverlayPositionedAndOnTop(win, bounds());
     keepClickThrough(win); // the window manager can undo it while it maps the window (main/click-through.ts)
   } else if (!want && win.isVisible()) win.hide();
+  else if (want && side !== overlaySide) win.setBounds(bounds());
+  overlaySide = side;
 }
 
 // ------------------------------------------------------------------ app
+
+/**
+ * Development aid: with SC_SNAPSHOT_DIR set, the window and the overlay are saved as PNGs there every 10 seconds, so a
+ * change can be looked at without sitting in front of the screen. Off unless the variable is set.
+ */
+function snapshotWindows(dir: string | undefined): void {
+  if (!dir) return;
+  const shoot = async (win: BrowserWindow | null, name: string) => {
+    if (!win || win.isDestroyed()) return;
+    try {
+      writeFileSync(join(dir, `${name}.png`), (await win.webContents.capturePage()).toPNG());
+    } catch {
+      /* a window that is closing has nothing to capture */
+    }
+  };
+  setInterval(() => {
+    void shoot(desktop, "desktop");
+    if (overlayWin?.isVisible()) void shoot(overlayWin, "overlay");
+  }, 10_000);
+}
 
 /** Starting with Windows, minimized: a login item for the installed app or the extracted portable folder (Windows
  *  matches it by path and args, so a moved portable folder needs it switched off and on again). */
@@ -474,14 +507,6 @@ async function checkUpdate(ctrl: Controller): Promise<UpdateResult> {
     } catch { /* ignore */ }
   }
   return result;
-}
-
-/** The check at start-up: at most once per day (stored in settings.json). */
-async function checkUpdateOncePerDay(ctrl: Controller): Promise<void> {
-  const lastCheck = readLastUpdateCheck(settingsPath());
-  const COOLDOWN_MS = 24 * 60 * 60 * 1000;
-  if (lastCheck && Date.now() - lastCheck < COOLDOWN_MS) return;
-  await checkUpdate(ctrl);
 }
 
 // The portable zip keeps its data beside the exe (main/portable.ts). Electron wants the folders set before anything
@@ -508,8 +533,19 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
     const source = gameSource();
     if (arg("record")) console.log("recording to", record(source, join(app.getPath("userData"), "recordings")));
-    // The csst.at fallback uses Electron's net.fetch (Chromium's network stack) in-process.
-    configureHero({ fetchImpl: net.fetch.bind(net) as typeof fetch });
+    // csrep.gg and csst.at: Chromium's network stack with the cookies of a session that has passed Cloudflare's check.
+    const sites = new BrowserFetcher({
+      onStatus: (host, status) => {
+        if (!controller) return;
+        if (status === "needs-check") controller.siteNeedsVerification(host);
+        else controller.siteVerified(host);
+      },
+    });
+    configureHero({
+      fetchImpl: sites.fetch,
+      // Premier on csst.at loads in the browser: such a page is opened in a hidden window of the same session.
+      renderImpl: async (url) => (await sites.renderPage(url, CSST_READY, 12_000))?.html ?? null,
+    });
     sirenIgnore = new SirenIgnoreList(join(app.getPath("userData"), SIREN_IGNORE_FILE));
     sirenIgnore.ensureFile();
     controller = new Controller({
@@ -523,7 +559,8 @@ if (!app.requestSingleInstanceLock()) {
       steamApiKey: process.env.STEAM_API_KEY?.trim() || null,
       flaresolverrUrl: process.env.FLARESOLVERR_URL?.trim() || null,
       faceitKey: process.env.FACEIT_API_KEY?.trim() || null,
-      csrepFetchImpl: net.fetch.bind(net) as typeof fetch,
+      csrepFetchImpl: sites.fetch as typeof fetch,
+      csst: (steamIds) => scrapeCsstAtProfiles(steamIds),
       overlay,
       applyHotkeys: overlay.mode === "window" ? applyHotkeys : undefined,
       // Store (MSIX) installs can't add a plain login item, so they don't offer it.
@@ -569,6 +606,10 @@ if (!app.requestSingleInstanceLock()) {
       if (typeof scale === "number") controller.setOverlayScale(scale);
     });
     ipcMain.handle("overlay:set-auto-hide", (_e, on: unknown) => controller.setAutoHideOnLive(on === true));
+    ipcMain.handle("overlay:set-show-on-tab", (_e, on: unknown) => controller.setShowOnTab(on === true));
+    ipcMain.handle("overlay:set-side", (_e, side: unknown) => {
+      if (side === "left" || side === "right") controller.setOverlaySide(side);
+    });
     ipcMain.handle("siren:test", () => controller.testSiren());
     ipcMain.handle("siren:open-ignore-list", async () => {
       if (!sirenIgnore) return;
@@ -597,9 +638,22 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle("csrep:set-proxy", (_e, url: unknown) =>
       (typeof url === "string" ? controller.setFlaresolverrUrl(url) : false));
     ipcMain.handle("csrep:clear-proxy", () => controller.clearFlaresolverrUrl());
+    ipcMain.handle("csrep:set-enabled", (_e, on: unknown) => controller.setCsrepEnabled(on === true));
     ipcMain.handle("csrep:open-player", (_e, steamId: unknown) => {
       const url = controller.csrepPlayerUrl(String(steamId ?? ""));
       if (url) openSafeExternal(url);
+    });
+    ipcMain.handle("csst:open-player", (_e, steamId: unknown) => {
+      const url = controller.csstPlayerUrl(String(steamId ?? ""));
+      if (url) openSafeExternal(url);
+    });
+    // Only these two sites: the window can't make the app open anything else in its browser session.
+    ipcMain.handle("site:verify", async (e, host: unknown) => {
+      if (e.sender !== desktop?.webContents) return false; // the app's window asks, never the overlay
+      if (host !== CSREP_HOST && host !== CSST_HOST) return false;
+      const passed = await sites.verify(`https://${host}/`);
+      if (passed) controller.siteVerified(host);
+      return passed;
     });
     ipcMain.handle("faceit:set-key", (_e, key: unknown) =>
       (typeof key === "string" ? controller.setFaceitApiKey(key) : false));
@@ -616,13 +670,25 @@ if (!app.requestSingleInstanceLock()) {
     onHeroStatus((s) => controller.setFallback(s));
     createDesktopWindow();
     controller.start();
+    if (overlay.mode === "window") {
+      tabWatcher = new TabWatcher(
+        (held) => controller.setTabHeld(held),
+        () => controller.state.game.running && controller.state.overlay.showOnTab,
+      );
+      tabWatcher.start();
+    }
     void checkHeroRuntime();
-    // Check for updates: only once per day (stored in settings.json).
-    void checkUpdateOncePerDay(controller);
+    // Find out now, on the desktop, whether csrep.gg wants its check passed, rather than in the first match.
+    if (controller.csrep.enabled)
+      void sites.fetch(`https://${CSREP_HOST}/`, { headers: { Accept: "text/html" } }).then((r) => r.body?.cancel()).catch(() => {});
+    // No automatic update check: it asks the original CS2Clean's releases, which this fork doesn't follow by itself.
+    // Settings has a button for it.
+    snapshotWindows(process.env.SC_SNAPSHOT_DIR);
   });
 
   app.on("will-quit", () => {
     globalShortcut.unregisterAll();
+    tabWatcher?.stop();
     waylandOverlay?.dispose();
     waylandOverlay = null;
     stopCoplayWorker();

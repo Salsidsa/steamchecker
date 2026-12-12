@@ -12,7 +12,7 @@ import { parseSteamInput } from "../shared/steam-id";
 export const SIREN_IGNORE_FILE = "siren-ignore.txt";
 
 /** What a new file says, so a person who opens it knows what to put in it. */
-export const SIREN_IGNORE_TEMPLATE = `# CS2Clean siren ignore list
+export const SIREN_IGNORE_TEMPLATE = `# SteamChecker siren ignore list
 #
 # A player listed here never sets the siren off. They still show up in the lobby with their usual rating.
 #
@@ -23,7 +23,7 @@ export const SIREN_IGNORE_TEMPLATE = `# CS2Clean siren ignore list
 #
 # 76561198000000001   # my friend with the strong aim
 #
-# A change takes effect the next time the siren would go off; CS2Clean doesn't need a restart.
+# A change takes effect the next time the siren would go off; SteamChecker doesn't need a restart.
 # A player the siren already went off for in this match stays announced.
 `;
 

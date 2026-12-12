@@ -7,10 +7,15 @@ import { groupColor } from "../group-color";
 import { GroupStack } from "../group-stack";
 import { PlayerClass } from "../parts";
 import { PlayerRanks } from "../ranks";
+import { SiteChips } from "../sites";
 import { PlayerDetailsModal } from "./PlayerDetailsModal";
 
+const MODES: Record<string, string> = {
+  premier: "Premier", competitive: "Соревновательный", wingman: "Напарники", casual: "Обычный", deathmatch: "Бой насмерть",
+  warmup: "Разминка", live: "Идёт игра", intermission: "Перерыв", gameover: "Матч окончен",
+};
 const modeName = (m: string | null) =>
-  m ? m.charAt(0).toUpperCase() + m.slice(1).replace(/_/g, " ") : null;
+  m ? MODES[m] ?? m.charAt(0).toUpperCase() + m.slice(1).replace(/_/g, " ") : null;
 
 export function MatchView({ s }: { s: AppState }) {
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
@@ -21,10 +26,10 @@ export function MatchView({ s }: { s: AppState }) {
   );
   const checkedOnly = !s.match && rows.length > 0;
   const title = checkedOnly
-    ? "Checked players"
+    ? "Проверенные игроки"
     : s.match
-      ? [mapName(s.match.map), modeName(s.match.mode)].filter(Boolean).join(" · ") || "Current match"
-      : "Current match";
+      ? [mapName(s.match.map), modeName(s.match.mode)].filter(Boolean).join(" · ") || "Текущий матч"
+      : "Текущий матч";
 
   const loadingCount = rows.filter((r) => r.status === "loading").length;
   const settledCount = rows.length - loadingCount;
@@ -38,22 +43,22 @@ export function MatchView({ s }: { s: AppState }) {
             <h2 className="match-title">{title}</h2>
             {s.match?.phase && <span className="pill-tag accent">{modeName(s.match.phase)}</span>}
             {s.game.source === "replay" && (
-              <span className="pill-tag" title="Playing a recorded session, not live data">
-                Replay
+              <span className="pill-tag" title="Воспроизводится запись, а не живые данные">
+                Запись
               </span>
             )}
           </div>
 
           {rows.length > 0 && (
             <span className="xs muted tabular-nums">
-              {settledCount}/{rows.length} checked
-              {loadingCount > 0 ? ` (${loadingCount} loading…)` : ""}
+              проверено {settledCount}/{rows.length}
+              {loadingCount > 0 ? ` (загружается ${loadingCount}…)` : ""}
             </span>
           )}
         </div>
 
         {rows.length > 0 && loadingCount > 0 && (
-          <div className="lookup-progress" aria-label="Player lookup progress">
+          <div className="lookup-progress" aria-label="Прогресс проверки игроков">
             <div className="progress-track">
               <div className="progress-fill" style={{ width: `${progressPct}%` }} />
             </div>
@@ -74,8 +79,8 @@ export function MatchView({ s }: { s: AppState }) {
           <div className="banner info" style={{ marginTop: 12 }}>
             <div className="banner-body">
               <span>
-                <strong>Community server or offline match:</strong> Steam doesn't list players for these, so CS2Clean
-                can't discover them automatically. Add players manually below.
+                <strong>Community-сервер или оффлайн-матч:</strong> Steam не сообщает игроков таких матчей, поэтому
+                приложение не найдёт их само. Добавьте игроков вручную ниже.
               </span>
             </div>
           </div>
@@ -95,11 +100,11 @@ export function MatchView({ s }: { s: AppState }) {
 
         {rows.length > 0 ? (
           <div style={{ marginTop: 14 }}>
-            <LobbyTable rows={rows} onInspect={setSelectedSlot} />
+            <LobbyTable rows={rows} checks={s.sitesNeedingCheck} onInspect={setSelectedSlot} />
             {s.game.source === "steam" && !checkedOnly && (
               <p className="xs muted" style={{ margin: "12px 0 0", lineHeight: 1.45 }}>
-                Players come from Steam's recently played list, so teams aren't known. Only the first 10 players of a
-                lobby are looked up automatically; manually added players are always checked.
+                Игроки берутся из списка «Недавние игроки» Steam, поэтому команды неизвестны. Автоматически проверяются
+                первые 10 игроков лобби; добавленные вручную проверяются всегда.
               </p>
             )}
           </div>
@@ -110,15 +115,15 @@ export function MatchView({ s }: { s: AppState }) {
             </div>
             <div style={{ fontWeight: 500, color: "var(--theme-text-main)" }}>
               {s.game.rosterUnavailable
-                ? "No players added yet"
+                ? "Игроки ещё не добавлены"
                 : s.game.running
-                  ? "CS2 is running — waiting for a match"
-                  : "Waiting for CS2 to start"}
+                  ? "CS2 запущена — ждём матч"
+                  : "Ждём запуска CS2"}
             </div>
             <div className="small muted">
               {s.game.source === "steam"
-                ? "Players appear automatically when a match loads, or you can look up a player manually below."
-                : "Players appear automatically when a match loads."}
+                ? "Игроки появятся сами, когда загрузится матч. Или проверьте игрока вручную ниже."
+                : "Игроки появятся сами, когда загрузится матч."}
             </div>
           </div>
         ) : null}
@@ -162,7 +167,7 @@ function AddPlayerForm() {
           type="text"
           autoComplete="off"
           spellCheck={false}
-          placeholder="Check a player: SteamID64, SteamID2/3, or Steam / Leetify profile URL"
+          placeholder="Проверить игрока: SteamID64, SteamID2/3 или ссылка на профиль Steam / Leetify"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && void add()}
@@ -170,13 +175,13 @@ function AddPlayerForm() {
       </div>
       <button type="button" className="btn btn-primary" disabled={!text.trim() || busy} onClick={() => void add()}>
         {busy ? <Loader2 size={14} /> : <UserPlus size={14} />}
-        <span>{busy ? "Adding…" : "Add player"}</span>
+        <span>{busy ? "Добавляем…" : "Добавить"}</span>
       </button>
     </div>
   );
 }
 
-function LobbyTable({ rows, onInspect }: { rows: LobbyRow[]; onInspect: (slot: number) => void }) {
+function LobbyTable({ rows, checks, onInspect }: { rows: LobbyRow[]; checks: string[]; onInspect: (slot: number) => void }) {
   const { groupSizes, teams } = useMemo(() => {
     const sizes = new Map<string, number>();
     const ct: LobbyRow[] = [];
@@ -196,9 +201,9 @@ function LobbyTable({ rows, onInspect }: { rows: LobbyRow[]; onInspect: (slot: n
       }
     }
     const grouped: [string, LobbyRow[]][] = [
-      ["Counter-Terrorists", ct],
-      ["Terrorists", t],
-      [hasSide ? "Other" : "Players", other],
+      ["Спецназ (CT)", ct],
+      ["Террористы (T)", t],
+      [hasSide ? "Остальные" : "Игроки", other],
     ];
     return { groupSizes: sizes, teams: grouped.filter(([, list]) => list.length > 0) };
   }, [rows]);
@@ -216,6 +221,7 @@ function LobbyTable({ rows, onInspect }: { rows: LobbyRow[]; onInspect: (slot: n
               key={r.slot}
               r={r}
               groupSize={r.groupId ? (groupSizes.get(r.groupId) ?? 0) : 0}
+              checks={checks}
               onInspect={onInspect}
             />
           ))}
@@ -228,10 +234,12 @@ function LobbyTable({ rows, onInspect }: { rows: LobbyRow[]; onInspect: (slot: n
 const LobbyLine = memo(function LobbyLine({
   r,
   groupSize,
+  checks,
   onInspect,
 }: {
   r: LobbyRow;
   groupSize: number;
+  checks: string[];
   onInspect: (slot: number) => void;
 }) {
   const groupStyle = r.groupId ? { borderLeftColor: groupColor(r.groupId) } : undefined;
@@ -239,60 +247,28 @@ const LobbyLine = memo(function LobbyLine({
     <div className={`player${r.isLocal ? " is-local" : ""}`} style={groupStyle}>
       {r.side && <SideEmblem side={r.side} />}
       <GroupStack size={groupSize} label={r.groupName} />
-      <button
-        type="button"
-        className="player-name"
-        title="View player details & data sources"
-        onClick={() => onInspect(r.slot)}
-      >
-        {r.name}
-      </button>
-      <PlayerRanks m={r.detail?.metrics} faceit={r.faceit} />
-      {(r.isLocal || r.via) && (
-        <span className="player-tags">
-          {r.isLocal && <span className="you">you</span>}
-          {r.via === "profile" && (
-            <span
-              className="group-badge"
-              title="Found from Steam's profile page, which can be ten minutes out of date: this friend may not be in your match"
-            >
-              maybe
-            </span>
-          )}
-          {r.via === "manual" && (
-            <span className="group-badge" title="Added manually">
-              added
-            </span>
-          )}
-        </span>
-      )}
-      <span className="row-spacer" />
+      <div className="player-main">
+        <div className="player-line">
+          <button
+            type="button"
+            className="player-name"
+            title="Подробности об игроке и источники данных"
+            onClick={() => onInspect(r.slot)}
+          >
+            {r.name}
+          </button>
+          <PlayerRanks m={r.detail?.metrics} faceit={r.faceit} csst={r.csst} />
+          {(r.isLocal || r.via) && <PlayerTags r={r} />}
+        </div>
+        <SiteChips r={r} sitesNeedingCheck={checks} />
+      </div>
       <PlayerClass r={r} />
-      {r.csrep && (
-        <span className="player-tags">
-          {r.csrep.trustScore !== null && (
-            <span className="group-badge tabular-nums" title="CSRep.GG Trust Score">
-              {Math.round(r.csrep.trustScore)}% trust
-            </span>
-          )}
-          {r.csrep.flagsCount > 0 && (
-            <span className="group-badge tabular-nums" title="Account flags on CSRep.GG">
-              {r.csrep.flagsCount} flag{r.csrep.flagsCount === 1 ? "" : "s"}
-            </span>
-          )}
-          {r.csrep.cs2Hours !== null && (
-            <span className="group-badge tabular-nums" title="CS2 hours reported by CSRep.GG">
-              {Math.round(r.csrep.cs2Hours)}h
-            </span>
-          )}
-        </span>
-      )}
       <button
         type="button"
         className="icon-btn"
         onClick={() => onInspect(r.slot)}
-        title="View detailed stats & data sources"
-        aria-label="View detailed stats & data sources"
+        title="Подробная статистика и источники"
+        aria-label="Подробная статистика и источники"
       >
         <Info size={14} />
       </button>
@@ -302,16 +278,24 @@ const LobbyLine = memo(function LobbyLine({
             type="button"
             className="leetify-link"
             onClick={() => bridge.openPlayer(r.steamId!)}
-            title="View on Leetify"
+            title="Открыть на Leetify"
           >
             Leetify
           </button>
           <button
             type="button"
-            className="icon-btn"
+            className="leetify-link"
             onClick={() => bridge.openCsrepPlayer(r.steamId!)}
-            title="View on CSRep.GG"
-            aria-label="View on CSRep.GG"
+            title="Открыть на CSRep.GG"
+          >
+            CSRep
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => bridge.openCsstPlayer(r.steamId!)}
+            title="Открыть на csst.at"
+            aria-label="Открыть на csst.at"
           >
             <ExternalLink size={13} />
           </button>
@@ -321,18 +305,40 @@ const LobbyLine = memo(function LobbyLine({
         <button
           type="button"
           className="icon-btn danger"
-          title="Remove player from list"
-          aria-label="Remove player"
+          title="Убрать игрока из списка"
+          aria-label="Убрать игрока"
           onClick={() => void bridge.removePlayer(r.steamId!)}
         >
           <Trash2 size={14} />
         </button>
       )}
       {!r.steamId && r.status === "no-steam-id" && (
-        <span title="No SteamID available">
+        <span title="SteamID неизвестен">
           <Search size={13} className="dim" />
         </span>
       )}
     </div>
   );
 });
+
+/** "you", and how a player not from Steam's list was found. */
+function PlayerTags({ r }: { r: LobbyRow }) {
+  return (
+    <span className="player-tags">
+      {r.isLocal && <span className="you">вы</span>}
+      {r.via === "profile" && (
+        <span
+          className="group-badge"
+          title="Найден по странице профиля Steam, которая может отставать на десять минут: этот друг может быть не в вашем матче"
+        >
+          возможно
+        </span>
+      )}
+      {r.via === "manual" && (
+        <span className="group-badge" title="Добавлен вручную">
+          вручную
+        </span>
+      )}
+    </span>
+  );
+}

@@ -168,7 +168,7 @@ export function assessProfile(p: LeetifyProfile): Assessment {
     clutch: metrics.clutch !== null ? ramp(metrics.clutch, T.clutch) : null,
   };
   const present = (["rating", "aim", "clutch"] as const).filter((k) => signals[k] !== null);
-  if (present.length === 0) return noneWithTotal("Leetify sent no ratings for this player");
+  if (present.length === 0) return noneWithTotal("Leetify не прислал рейтингов по этому игроку");
 
   const weightSum = present.reduce((a, k) => a + T.weights[k], 0);
   const score = present.reduce((a, k) => a + T.weights[k] * signals[k]!, 0) / weightSum;

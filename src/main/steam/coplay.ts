@@ -169,14 +169,14 @@ function getCoplayBindings(dll: string, win: boolean): CoplayBindings {
 /** `localSteamId`: our own Steam ID when known, to read our own rich presence too. */
 export function readCoplay(localSteamId?: string | null): CoplayResult {
   const WIN = process.platform === "win32";
-  if (!WIN && process.platform !== "linux") throw new CoplayError("Reading Steam's players list only works on Windows and Linux.");
+  if (!WIN && process.platform !== "linux") throw new CoplayError("Список игроков Steam можно прочитать только в Windows и Linux.");
   const dll = steamClientDllPath();
-  if (!dll) throw new CoplayError("Steam isn't running (or isn't signed in). Start Steam and try again.");
+  if (!dll) throw new CoplayError("Steam не запущен (или вход не выполнен). Запустите Steam и попробуйте снова.");
 
   const { koffi, CreateInterface, P } = getCoplayBindings(dll, WIN);
 
   const client = CreateInterface(CLIENT_VERSION, [0]);
-  if (!client) throw new CoplayError("This Steam version doesn't offer the players list interface.");
+  if (!client) throw new CoplayError("Эта версия Steam не даёт доступа к списку игроков.");
 
   const slot = (iface: unknown, index: number) => koffi.decode(koffi.decode(iface, "void *"), index * 8, "void *");
   const call = (iface: unknown, index: number, proto: unknown, ...args: unknown[]) =>
@@ -198,7 +198,7 @@ export function readCoplay(localSteamId?: string | null): CoplayResult {
     user = call(client, 2, P.connectUser, pipe) as number;
     if (!user) throw new CoplayError("Couldn't attach to the signed-in Steam user.");
     const friends = call(client, 8, P.getFriends, user, pipe, FRIENDS_VERSION);
-    if (!friends) throw new CoplayError("This Steam version doesn't offer the players list interface.");
+    if (!friends) throw new CoplayError("Эта версия Steam не даёт доступа к списку игроков.");
 
     const localName = (call(friends, 0, P.personaName) as string | null) || null;
     const n = call(friends, 50, P.count) as number;

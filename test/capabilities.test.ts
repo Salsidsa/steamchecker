@@ -139,15 +139,15 @@ describe("wording", () => {
 
   it("has a line for each reason the friends list can't be read, and none when it can", () => {
     expect(cefHint(cef("off"), true)).toContain(CEF_FLAG_FILE);
-    expect(cefHint(cef("restart-steam"), true)).toMatch(/Quit Steam/);
-    expect(cefHint(cef("steam-not-running"), true)).toMatch(/isn't running/);
+    expect(cefHint(cef("restart-steam"), true)).toMatch(/Полностью закройте Steam/);
+    expect(cefHint(cef("steam-not-running"), true)).toMatch(/не запущен/);
     expect(cefHint(cef("unknown"), true)).toContain("127.0.0.1:8080");
     expect(cefHint(cef("reachable", true), false)).toBeNull();
   });
 
   it("only asks the user to open the window when the app won't", () => {
     expect(cefHint(cef("reachable", false), true)).toBeNull();
-    expect(cefHint(cef("reachable", false), false)).toMatch(/friends list window is closed/);
+    expect(cefHint(cef("reachable", false), false)).toMatch(/Список друзей Steam закрыт/);
   });
 
   it("lists both capabilities for the diagnostics", () => {
@@ -177,8 +177,8 @@ describe("the hint about finding friends", () => {
 
   it("asks for `status` when console.log is being written", () => {
     const h = hint(cef("off"), "active")!;
-    expect(h).toContain("Run `status` in the CS2 console");
-    expect(h).toContain("bind <key> status");
+    expect(h).toContain("Введите `status` в консоли CS2");
+    expect(h).toContain("bind <клавиша> status");
     expect(h).not.toContain("-condebug");
   });
 
@@ -189,12 +189,12 @@ describe("the hint about finding friends", () => {
       expect(h, l).toContain(CEF_FLAG_FILE);
       expect(h, l).toContain("`status`");
     }
-    expect(hint(cef("restart-steam"), "missing")).toMatch(/Quit Steam/);
+    expect(hint(cef("restart-steam"), "missing")).toMatch(/Полностью закройте Steam/);
   });
 
   it("asks to open the window when the app isn't allowed to, and the friends list is otherwise ready", () => {
-    expect(hint(cef("reachable", false), "missing", { autoOpen: false })).toMatch(/friends list window is closed/);
-    expect(hint(cef("reachable", false), "active", { autoOpen: false })).toContain("Run `status`");
+    expect(hint(cef("reachable", false), "missing", { autoOpen: false })).toMatch(/Список друзей Steam закрыт/);
+    expect(hint(cef("reachable", false), "active", { autoOpen: false })).toContain("Введите `status`");
   });
 });
 

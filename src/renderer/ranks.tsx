@@ -2,7 +2,7 @@
 // (same path and tier colours as leetify.com's cs-rating component, see the ".cs-rating" rules in style.css), and the
 // FACEIT level as its icon followed by the FACEIT Elo.
 
-import type { FaceitRankInfo, PlayerMetrics } from "../shared/types";
+import type { CsstSummary, FaceitRankInfo, PlayerMetrics } from "../shared/types";
 
 /**
  * The FACEIT level icons, assets/faceit-ranks/faceit1.svg .. faceit10.svg. Vite bundles whichever of them exist, so
@@ -28,7 +28,7 @@ export function PremierRating({ rating }: { rating: number }) {
   const n = Math.round(rating);
   const thousands = Math.floor(n / 1000);
   return (
-    <span className={`cs-rating tier-${premierTier(n)}`} title={`Premier rating ${n.toLocaleString("en-US")}`}>
+    <span className={`cs-rating tier-${premierTier(n)}`} title={`Рейтинг Premier ${n.toLocaleString("ru-RU")}`}>
       <svg viewBox="0 0 17 32" className="vertical-lines" aria-hidden="true"><path d={BARS} /></svg>
       <span className="label-outer">
         <span className="label-wrapper">
@@ -49,10 +49,10 @@ export function PremierRating({ rating }: { rating: number }) {
 /** The FACEIT level as its icon (or a text badge when the icon file isn't there), then the Elo. Either may be missing. */
 export function FaceitRank({ level, elo }: { level: number | null; elo: number | null }) {
   const icon = level !== null ? faceitIcon(level) : null;
-  const title = [level !== null && `FACEIT level ${level}`, elo !== null && `${elo.toLocaleString("en-US")} Elo`].filter(Boolean).join(" · ");
+  const title = [level !== null && `Уровень FACEIT ${level}`, elo !== null && `${elo.toLocaleString("ru-RU")} Elo`].filter(Boolean).join(" · ");
   return (
     <span className="faceit" title={title}>
-      {level !== null && (icon ? <img className="faceit-icon" src={icon} alt={`FACEIT level ${level}`} draggable={false} />
+      {level !== null && (icon ? <img className="faceit-icon" src={icon} alt={`Уровень FACEIT ${level}`} draggable={false} />
                               : <span className="faceit-level">L{level}</span>)}
       {elo !== null && <span className="faceit-elo">{elo.toLocaleString("en-US")}</span>}
     </span>
@@ -62,19 +62,23 @@ export function FaceitRank({ level, elo }: { level: number | null; elo: number |
 /**
  * Premier rating, FACEIT level and FACEIT Elo on one line, with no space between the Premier badge and the FACEIT
  * group. Nothing at all for a player who has none of the three. `compact` is the smaller size of the overlay.
+ * Leetify's numbers come first; FACEIT's API and csst.at fill in what Leetify doesn't have.
  */
 export function PlayerRanks({
   m,
   faceit,
+  csst,
   compact,
 }: {
   m: PlayerMetrics | null | undefined;
   faceit?: FaceitRankInfo | null;
+  csst?: CsstSummary | null;
   compact?: boolean;
 }) {
-  const premier = num(m?.premier) && m.premier > 0 ? m.premier : null;
-  const rawLevel = m?.faceit ?? faceit?.level;
-  const rawElo = m?.faceitElo ?? faceit?.elo;
+  const rawPremier = m?.premier ?? csst?.premier;
+  const premier = num(rawPremier) && rawPremier > 0 ? rawPremier : null;
+  const rawLevel = m?.faceit ?? faceit?.level ?? csst?.faceitLevel;
+  const rawElo = m?.faceitElo ?? faceit?.elo ?? csst?.faceitElo;
   const level = num(rawLevel) && rawLevel >= 1 && rawLevel < 11 ? Math.floor(rawLevel) : null;
   const elo = num(rawElo) && rawElo > 0 ? Math.round(rawElo) : null;
   if (premier === null && level === null && elo === null) return null;

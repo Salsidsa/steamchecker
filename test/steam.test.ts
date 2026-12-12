@@ -649,7 +649,7 @@ describe("SteamSource: a map Steam lists no players for, and players added by ha
     expect(src.addPlayer(id(5))).toBe("duplicate");
     await vi.advanceTimersByTimeAsync(10);
     // Just them: no row for us, and nothing that makes a match of it.
-    expect(matches.at(-1)!.players.map((p) => [p.name, p.steamId, p.via, p.isLocal])).toEqual([["Unknown player", id(5), "manual", false]]);
+    expect(matches.at(-1)!.players.map((p) => [p.name, p.steamId, p.via, p.isLocal])).toEqual([["Неизвестный игрок", id(5), "manual", false]]);
     expect(matches.at(-1)!.players[0].slot).toBeGreaterThan(0);
     expect(src.addPlayer(ME)).toBe("added"); // checking our own profile is fine when we aren't listed
 
@@ -664,7 +664,7 @@ describe("SteamSource: a map Steam lists no players for, and players added by ha
     await hold(community, 10_000);
     expect(src.addPlayer(id(5))).toBe("added");
     await vi.advanceTimersByTimeAsync(10);
-    expect(matches.at(-1)!.players.find((p) => p.steamId === id(5))!.name).toBe("Unknown player");
+    expect(matches.at(-1)!.players.find((p) => p.steamId === id(5))!.name).toBe("Неизвестный игрок");
 
     expect(src.setPlayerName(id(5), "Some Name")).toBe(true);
     await vi.advanceTimersByTimeAsync(10);
@@ -688,7 +688,7 @@ describe("SteamSource: a map Steam lists no players for, and players added by ha
     expect(src.addPlayer(id(5))).toBe("duplicate");
     expect(src.addPlayer(ME)).toBe("duplicate"); // that's us, and we're listed
     await vi.advanceTimersByTimeAsync(10);
-    expect(matches.at(-1)!.players.map((p) => [p.name, p.steamId])).toEqual([["Nova", ME], ["Unknown player", id(5)]]);
+    expect(matches.at(-1)!.players.map((p) => [p.name, p.steamId])).toEqual([["Nova", ME], ["Неизвестный игрок", id(5)]]);
 
     await hold(community, 60_000);
     expect(matches.at(-1)).toMatchObject({ rosterUnavailable: true }); // adding someone doesn't hide the notice
@@ -763,8 +763,10 @@ describe("overlay helpers", () => {
 
   it("writes dates like the mock-up", () => {
     const now = Date.parse("2026-09-29T12:00:00Z");
-    expect(ago("2026-09-26T10:00:00Z", now)).toBe("3 days ago");
-    expect(ago("2026-09-28T10:00:00Z", now)).toBe("yesterday");
-    expect(ago(null, now)).toBe("date unknown");
+    expect(ago("2026-09-26T10:00:00Z", now)).toBe("3 дня назад");
+    expect(ago("2026-09-28T10:00:00Z", now)).toBe("вчера");
+    expect(ago("2026-09-24T10:00:00Z", now)).toBe("5 дней назад");
+    expect(ago("2026-05-29T10:00:00Z", now)).toBe("4 месяца назад");
+    expect(ago(null, now)).toBe("дата неизвестна");
   });
 });

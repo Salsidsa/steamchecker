@@ -8,13 +8,14 @@ import { isSameMatch } from "../shared/match-identity";
 import { pressViewKey } from "../shared/overlay-keys";
 import { MAX_MANUAL } from "../shared/lobby-size";
 import { parseSteamInput } from "../shared/steam-id";
-import type { AppState, FaceitRankInfo, LobbyRow, MatchState, SirenThreshold } from "../shared/types";
+import type { AppState, LobbyRow, MatchState, SirenThreshold } from "../shared/types";
 import type { GameSource } from "./game/source";
-import { CsrepError, CsrepScraper, normalizeFlaresolverrUrl, toCsrepSummary, type CsrepProfile } from "./csrep";
-import { FaceitClient, FaceitError } from "./faceit";
-import { LeetifyClient, LeetifyError, lookupLobby, type DataSource, type LookupOptions } from "./leetify";
-import { LobbyService, LookupBlocked, type LobbyAnswer, type LobbyOptions } from "./lobby";
-import { mergeCsrepReputation } from "./reputation";
+import { CsrepScraper, normalizeFlaresolverrUrl } from "./csrep";
+import { FaceitClient } from "./faceit";
+import { LeetifyClient, type DataSource, type LookupOptions } from "./leetify";
+import type { HeroScrape } from "./leetify-hero";
+import { LobbyService, type LobbyAnswer, type LobbyOptions } from "./lobby";
+import { lookupLobbyPlayers, type SiteReport } from "./lobby-lookup";
 import { validateSteamKey } from "./steam/friends";
 import { lookupPlayerName } from "./steam/player-name";
 import { resolveVanity } from "./steam/vanity";
@@ -43,9 +44,21 @@ export interface Settings {
   autoHideOnLive?: boolean;
   /** Open Steam's friends list window when it is closed, to find friends in the match (default on). */
   autoOpenFriendsList?: boolean;
-  /** Overlay hotkeys chosen in Settings (default Shift+F2, F7 and F6). */
+  /** Overlay hotkeys chosen in Settings (default F8, F7 and F6). */
   hotkeys?: Partial<Hotkeys>;
+  /** Look players up on csrep.gg (default on). */
+  csrepEnabled?: boolean;
+  /** Show the lobby list while TAB is held in CS2 (default on). */
+  showOnTab?: boolean;
+  /** The screen edge the overlay sits at (default right, clear of CS2's scoreboard and radar). */
+  overlaySide?: "left" | "right";
 }
+
+/** CSRep.GG's host, as the Cloudflare check and the window name it. */
+export const CSREP_HOST = "csrep.gg";
+export const CSST_HOST = "csst.at";
+/** Without a key, Leetify is asked again after this long in case it stops wanting one (ms). */
+const LEETIFY_KEY_REPROBE_MS = 15 * 60_000;
 
 export interface SettingsStore {
   load(): Settings;
@@ -64,10 +77,17 @@ export interface ControllerDeps {
   flaresolverrUrl?: string | null;
   /** FACEIT Data API v4 key from FACEIT_API_KEY environment variable. */
   faceitKey?: string | null;
-  /** Optional fetch implementation for CSRep scraping (main.ts passes Electron's net.fetch). */
+  /**
+   * The Cloudflare-aware fetch for csrep.gg (main.ts passes browser-fetch.ts's). With it, csrep.gg is read directly,
+   * without FlareSolverr; without it (tests), only a FlareSolverr URL turns CSRep on.
+   */
   csrepFetchImpl?: typeof fetch;
-  overlay: Omit<AppState["overlay"], "sirenVolume" | "sirenThreshold" | "opacity" | "scale" | "autoHideOnLive">
-    & Partial<Pick<AppState["overlay"], "sirenVolume" | "sirenThreshold" | "opacity" | "scale" | "autoHideOnLive">>;
+  /**
+   * csst.at for every player of the lobby (main.ts passes scrapeCsstAtProfiles): its summaries go on the rows, and its
+   * Leetify numbers are the fallback for players Leetify's API doesn't know, so csst.at is asked once per player.
+   */
+  csst?: (steamIds: string[]) => Promise<HeroScrape>;
+  overlay: Omit<AppState["overlay"], OptionalOverlay> & Partial<Pick<AppState["overlay"], OptionalOverlay>>;
   fetchImpl?: typeof fetch;
   lobby?: LobbyOptions;
   /** Requests to Leetify in flight at once. */
@@ -81,6 +101,9 @@ export interface ControllerDeps {
   /** The SteamID64s the siren leaves out (the person's siren ignore list); asked only when it is about to go off. */
   sirenIgnore?: () => ReadonlySet<string>;
 }
+
+/** Overlay fields with a default, so callers (main.ts, tests) may leave them out. */
+type OptionalOverlay = "sirenVolume" | "sirenThreshold" | "opacity" | "scale" | "autoHideOnLive" | "tabHeld" | "showOnTab" | "side";
 
 export class Controller extends EventEmitter<{ state: [AppState] }> {
   readonly leetify: LeetifyClient;
@@ -96,6 +119,8 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   private stopped = false;
   /** Where each player's data in the current match came from; players without data have no entry. */
   private sources = new Map<string, DataSource>();
+  /** When Leetify last said it wants an API key (see lookup). */
+  private leetifyKeyAskedAt = 0;
   /** The lobby as last announced (null: none); told apart from a new match by isSameMatch. */
   private lastMatch: MatchState | null = null;
   state: AppState;
@@ -106,16 +131,18 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     const key = this.settings.leetifyKey || deps.envKey || null;
     this.leetify = new LeetifyClient(key, deps.fetchImpl);
     const proxyUrl = normalizeFlaresolverrUrl(this.settings.flaresolverrUrl || deps.flaresolverrUrl || "") ?? null;
-    this.csrep = new CsrepScraper(proxyUrl, deps.csrepFetchImpl ?? deps.fetchImpl);
+    this.csrep = new CsrepScraper(proxyUrl, deps.csrepFetchImpl ?? deps.fetchImpl, undefined, {
+      direct: !!deps.csrepFetchImpl && (this.settings.csrepEnabled ?? true),
+    });
     const faceitKey = this.settings.faceitKey || deps.faceitKey || null;
     this.faceit = new FaceitClient(faceitKey, deps.fetchImpl);
     const steamKey = this.steamKey;
     this.lobby = this.createLobby();
     this.state = {
       version: deps.version,
-      leetify: { hasKey: !!key, reachable: null, fallback: { working: null, reason: null } },
+      leetify: { hasKey: !!key, reachable: null, needsKey: false, fallback: { working: null, reason: null } },
       steam: { hasKey: !!steamKey },
-      csrep: { hasProxy: !!proxyUrl, proxyUrl, reachable: null },
+      csrep: { hasProxy: !!proxyUrl, proxyUrl, reachable: null, enabled: this.csrep.enabled },
       faceit: { hasKey: !!faceitKey, reachable: null },
       notice: null,
       game: { source: deps.source.kind, running: false, problem: null, hint: null, rosterUnavailable: false },
@@ -129,10 +156,14 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
         opacity: clamp(this.settings.overlayOpacity ?? deps.overlay.opacity ?? 0.92, 0.55, 1),
         scale: clamp(this.settings.overlayScale ?? deps.overlay.scale ?? 1, 0.85, 1.25),
         autoHideOnLive: this.settings.autoHideOnLive ?? deps.overlay.autoHideOnLive ?? true,
+        tabHeld: false,
+        showOnTab: this.settings.showOnTab ?? deps.overlay.showOnTab ?? true,
+        side: this.settings.overlaySide ?? deps.overlay.side ?? "right",
       },
       hotkeysEditable: !!deps.applyHotkeys,
       startWithWindows: deps.startup ? deps.startup.get() : null,
       autoOpenFriendsList: this.settings.autoOpenFriendsList ?? true,
+      sitesNeedingCheck: [],
       alert: { seq: 0, names: [] },
       update: { available: false, remoteVersion: null, checked: false },
     };
@@ -140,7 +171,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
 
   /** A lobby with the options the controller gives it: the Steam key in use now, and notices for the window. */
   private createLobby(): LobbyService {
-    const lobbyOpts = { ...this.deps.lobby, steamApiKey: this.steamKey, onFriendshipError: (count: number) => this.update({ notice: `Steam Web API errors for ${count} player${count > 1 ? "s" : ""}: friendship groups unavailable.` }), onFriendshipKeyError: (msg: string) => this.update({ notice: "Your Steam Web API key is invalid or missing." }) };
+    const lobbyOpts = { ...this.deps.lobby, steamApiKey: this.steamKey, onFriendshipError: (count: number) => this.update({ notice: `Ошибки Steam Web API для игроков: ${count}. Группы друзей недоступны.` }), onFriendshipKeyError: (msg: string) => this.update({ notice: "Ключ Steam Web API неверный или не задан." }) };
     return new LobbyService((ids, onEarly) => this.lookup(ids, onEarly), () => this.publish(), lobbyOpts);
   }
 
@@ -200,6 +231,24 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.update({ update });
   }
 
+  // ------------------------------------------------------------------ Cloudflare checks
+
+  /** A site (csrep.gg, csst.at) wants the person to pass Cloudflare's check; the window shows a button for it. */
+  siteNeedsVerification(host: string): void {
+    if (this.state.sitesNeedingCheck.includes(host)) return;
+    this.update({ sitesNeedingCheck: [...this.state.sitesNeedingCheck, host] });
+  }
+
+  /** The person passed a site's check: the players that site had nothing for are looked up again. */
+  siteVerified(host: string): void {
+    const was = this.state.sitesNeedingCheck.includes(host);
+    const sitesNeedingCheck = this.state.sitesNeedingCheck.filter((h) => h !== host);
+    this.update(host === CSREP_HOST ? { sitesNeedingCheck, csrep: { ...this.state.csrep, reachable: null } } : { sitesNeedingCheck });
+    if (!was) return;
+    if (host === CSREP_HOST) this.lobby.forgetWhere((c) => !c.csrep);
+    if (host === CSST_HOST) this.lobby.forgetWhere((c) => !c.csst);
+  }
+
   // ------------------------------------------------------------------ API key
 
   /** Checks the key with Leetify and saves it when Leetify accepts it. */
@@ -209,11 +258,11 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     const probe = new LeetifyClient(key, this.deps.fetchImpl);
     try {
       if (!(await probe.validateKey())) {
-        this.update({ notice: "Leetify rejected that API key." });
+        this.update({ notice: "Leetify не принял этот ключ API." });
         return false;
       }
     } catch (e) {
-      this.update({ notice: `Couldn't check the key with Leetify: ${message(e)}` });
+      this.update({ notice: `Не удалось проверить ключ у Leetify: ${message(e)}` });
       return false;
     }
     this.useKey(key);
@@ -236,11 +285,11 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     if (!key) return false;
     try {
       if (!(await validateSteamKey(key))) {
-        this.update({ notice: "Your Steam Web API key is invalid or missing." });
+        this.update({ notice: "Ключ Steam Web API неверный или не задан." });
         return false;
       }
     } catch (e) {
-      this.update({ notice: `Couldn't check the key with Steam: ${message(e)}` });
+      this.update({ notice: `Не удалось проверить ключ у Steam: ${message(e)}` });
       return false;
     }
     this.settings = { ...this.settings, steamApiKey: key };
@@ -259,18 +308,28 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.update({ steam: { hasKey: !!this.steamKey } });
   }
 
+  /** Switches reading csrep.gg directly on or off (a FlareSolverr proxy, when set, keeps working either way). */
+  setCsrepEnabled(on: boolean): void {
+    this.settings = { ...this.settings, csrepEnabled: on };
+    this.deps.store.save(this.settings);
+    this.csrep.direct = on && !!this.deps.csrepFetchImpl;
+    const sitesNeedingCheck = on ? this.state.sitesNeedingCheck : this.state.sitesNeedingCheck.filter((h) => h !== CSREP_HOST);
+    this.update({ csrep: { ...this.state.csrep, enabled: this.csrep.enabled, reachable: null }, sitesNeedingCheck });
+    if (on) this.lobby.forgetWhere((c) => !c.csrep);
+  }
+
   /** Saves a FlareSolverr proxy URL for CSRep.GG scraping and clears the lobby cache. */
   setFlaresolverrUrl(raw: string): boolean {
     const normalized = normalizeFlaresolverrUrl(raw);
     if (!normalized) {
-      this.update({ notice: "Invalid FlareSolverr URL (expected http:// or https://)." });
+      this.update({ notice: "Неверный адрес FlareSolverr (нужен http:// или https://)." });
       return false;
     }
     this.settings = { ...this.settings, flaresolverrUrl: normalized };
     this.deps.store.save(this.settings);
     this.csrep.flaresolverrUrl = normalized;
     this.csrep.resetClearance();
-    this.update({ csrep: { hasProxy: true, proxyUrl: normalized, reachable: null }, notice: null });
+    this.update({ csrep: { hasProxy: true, proxyUrl: normalized, reachable: null, enabled: true }, notice: null });
     this.lobby.clear();
     return true;
   }
@@ -282,7 +341,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     const fallbackUrl = normalizeFlaresolverrUrl(this.deps.flaresolverrUrl || "") ?? null;
     this.csrep.flaresolverrUrl = fallbackUrl;
     this.csrep.resetClearance();
-    this.update({ csrep: { hasProxy: !!fallbackUrl, proxyUrl: fallbackUrl, reachable: null } });
+    this.update({ csrep: { hasProxy: !!fallbackUrl, proxyUrl: fallbackUrl, reachable: null, enabled: this.csrep.enabled } });
     this.lobby.clear();
   }
 
@@ -290,7 +349,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   async setFaceitApiKey(raw: string): Promise<boolean> {
     const trimmed = raw.trim();
     if (!trimmed) {
-      this.update({ notice: "Paste a FACEIT API key first." });
+      this.update({ notice: "Сначала вставьте ключ FACEIT API." });
       return false;
     }
     this.settings = { ...this.settings, faceitKey: trimmed };
@@ -315,7 +374,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.settings = { ...this.settings, leetifyKey: key };
     this.deps.store.save(this.settings);
     this.leetify.apiKey = key || this.deps.envKey || null;
-    this.state.leetify = { ...this.state.leetify, hasKey: !!this.leetify.apiKey };
+    this.state.leetify = { ...this.state.leetify, hasKey: !!this.leetify.apiKey, needsKey: false };
     this.lobby.clear(); // asks again with the new key
   }
 
@@ -329,7 +388,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     let h = saved;
     if (err && HOTKEY_NAMES.some((n) => saved[n] !== DEFAULT_HOTKEYS[n])) {
       h = { ...DEFAULT_HOTKEYS };
-      err = this.deps.applyHotkeys(h) ? err : `${err} Using the default hotkeys instead.`;
+      err = this.deps.applyHotkeys(h) ? err : `${err} Используются клавиши по умолчанию.`;
     }
     this.state.overlay = { ...this.state.overlay, hotkey: h.lobby, detailHotkey: h.detail, cycleHotkey: h.cycle, previousHotkey: h.previous };
     if (err) this.state.notice = err;
@@ -352,7 +411,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   private setHotkeys(next: Hotkeys): boolean {
     const dup = duplicateHotkey(next);
     const problem = HOTKEY_NAMES.map((n) => hotkeyProblem(next[n])).find((p) => p !== null)
-      ?? (dup ? `${dup} is already another overlay hotkey.` : null)
+      ?? (dup ? `${dup} уже назначена на другое действие оверлея.` : null)
       ?? this.deps.applyHotkeys?.(next)
       ?? null;
     if (problem) {
@@ -470,6 +529,26 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.update({ overlay: { ...this.state.overlay, scale: clamped } });
   }
 
+  /** TAB went down or up in CS2 (tab-watch.ts). Ignored while showing on TAB is off. */
+  setTabHeld(held: boolean): void {
+    const tabHeld = held && this.state.overlay.showOnTab;
+    if (tabHeld === this.state.overlay.tabHeld) return;
+    this.update({ overlay: { ...this.state.overlay, tabHeld } });
+  }
+
+  setShowOnTab(on: boolean): void {
+    this.settings = { ...this.settings, showOnTab: on };
+    this.deps.store.save(this.settings);
+    this.update({ overlay: { ...this.state.overlay, showOnTab: on, tabHeld: on && this.state.overlay.tabHeld } });
+  }
+
+  setOverlaySide(side: "left" | "right"): void {
+    const next = side === "left" ? "left" : "right";
+    this.settings = { ...this.settings, overlaySide: next };
+    this.deps.store.save(this.settings);
+    this.update({ overlay: { ...this.state.overlay, side: next } });
+  }
+
   setAutoHideOnLive(on: boolean): void {
     this.settings = { ...this.settings, autoHideOnLive: on };
     this.deps.store.save(this.settings);
@@ -522,7 +601,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   async addPlayer(raw: string): Promise<boolean> {
     const input = parseSteamInput(raw);
     if (!input) {
-      this.update({ notice: "That isn't a SteamID64 or a link to a Steam or Leetify profile." });
+      this.update({ notice: "Это не SteamID64 и не ссылка на профиль Steam или Leetify." });
       return false;
     }
     let steamId: string;
@@ -530,9 +609,9 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     else {
       const r = await resolveVanity(input.name, this.steamKey, this.deps.fetchImpl);
       if (!r.ok) {
-        this.update({ notice: r.reason === "not-found" ? `Steam has no profile called "${input.name}".`
-          : r.reason === "bad-key" ? "Your Steam Web API key is invalid or missing."
-          : "Couldn't reach Steam to look that profile name up. Try the player's SteamID64 instead." });
+        this.update({ notice: r.reason === "not-found" ? `В Steam нет профиля «${input.name}».`
+          : r.reason === "bad-key" ? "Ключ Steam Web API неверный или не задан."
+          : "Не удалось связаться со Steam, чтобы найти профиль по имени. Попробуйте SteamID64 игрока." });
         return false;
       }
       steamId = r.steamId;
@@ -544,9 +623,9 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       return true;
     }
     this.update({ notice: {
-      duplicate: "That player is already in the list.",
-      full: `You can add up to ${MAX_MANUAL} players at a time. Remove one first.`,
-      unsupported: "This game source can't add players by hand.",
+      duplicate: "Этот игрок уже в списке.",
+      full: `Можно добавить не больше ${MAX_MANUAL} игроков одновременно. Сначала уберите кого-нибудь.`,
+      unsupported: "Этот источник данных не позволяет добавлять игроков вручную.",
     }[result] });
     return false;
   }
@@ -599,106 +678,58 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     return /^\d{17}$/.test(steamId) ? `https://csrep.gg/player/${steamId}` : null;
   }
 
+  /** The player's csst.at profile; only for a real SteamID64. */
+  csstPlayerUrl(steamId: string): string | null {
+    return /^\d{17}$/.test(steamId) ? `https://csst.at/profile/${steamId}` : null;
+  }
+
   // ------------------------------------------------------------------ lobby
 
-  private async fetchCsrepSafe(steamIds: string[]): Promise<Map<string, CsrepProfile>> {
-    if (!this.csrep.flaresolverrUrl) return new Map();
-    try {
-      const map = await this.csrep.fetchPlayers(steamIds);
+  /** One lookup of the lobby's players across every source (main/lobby-lookup.ts). */
+  private lookup(steamIds: string[], onEarly?: (answers: LobbyAnswer[]) => void): Promise<LobbyAnswer[]> {
+    const keyless = this.state.leetify.needsKey && !this.leetify.apiKey;
+    return lookupLobbyPlayers({
+      leetify: this.leetify,
+      csrep: this.csrep,
+      faceit: this.faceit,
+      scrape: this.deps.scrape,
+      csst: this.deps.csst,
+      leetifyConcurrency: this.deps.leetifyConcurrency,
+      // Without a key Leetify is left out, but asked again now and then in case it stops wanting one.
+      skipLeetify: keyless && Date.now() - this.leetifyKeyAskedAt < LEETIFY_KEY_REPROBE_MS,
+      onKeyRequired: () => {
+        this.leetifyKeyAskedAt = Date.now();
+        if (!this.state.leetify.needsKey) this.update({ leetify: { ...this.state.leetify, needsKey: true } });
+      },
+      onSource: (steamId, source) => {
+        if (source) this.sources.set(steamId, source);
+        else this.sources.delete(steamId);
+      },
+      onLeetifyReach: (ok) => {
+        if (this.state.leetify.reachable !== ok) this.state.leetify = { ...this.state.leetify, reachable: ok };
+      },
+      report: (r) => this.onSiteReport(r),
+    }, steamIds, onEarly);
+  }
+
+  /** What a lookup found out about CSRep and FACEIT, for the window. */
+  private onSiteReport(r: SiteReport): void {
+    if (r.site === "faceit") {
+      const reachable = r.kind === "ok";
+      if (r.kind === "ok" && this.state.faceit.reachable === true) return;
+      this.update({ faceit: { ...this.state.faceit, reachable }, notice: r.kind === "error" ? r.notice ?? this.state.notice : this.state.notice });
+      return;
+    }
+    if (r.kind === "ok") {
       if (this.state.csrep.reachable !== true) this.update({ csrep: { ...this.state.csrep, reachable: true } });
-      return map;
-    } catch (e) {
-      const notice = e instanceof CsrepError && (e.kind === "proxy-unreachable" || e.kind === "cloudflare-blocked")
-        ? message(e)
-        : this.state.notice;
-      this.update({ csrep: { ...this.state.csrep, reachable: false }, notice });
-      return new Map();
+      if (this.state.sitesNeedingCheck.includes(CSREP_HOST)) this.siteVerified(CSREP_HOST);
+      return;
     }
-  }
-
-  private async fetchFaceitSafe(steamIds: string[]): Promise<Map<string, FaceitRankInfo>> {
-    if (!this.faceit.apiKey?.trim() || steamIds.length === 0) return new Map();
-    try {
-      const map = await this.faceit.fetchPlayers(steamIds);
-      if (this.state.faceit.reachable !== true) this.update({ faceit: { ...this.state.faceit, reachable: true } });
-      return map;
-    } catch (e) {
-      const notice = e instanceof FaceitError && (e.status === 401 || e.status === 403)
-        ? message(e)
-        : this.state.notice;
-      this.update({ faceit: { ...this.state.faceit, reachable: false }, notice });
-      return new Map();
-    }
-  }
-
-  private async lookup(steamIds: string[], onEarly?: (answers: LobbyAnswer[]) => void) {
-    let csrepMap: Map<string, CsrepProfile> = new Map();
-    let faceitMap: Map<string, FaceitRankInfo> = new Map();
-    let earlyAnswers: LobbyAnswer[] | null = null;
-    let lobbyDone = false;
-    let faceitPromise: Promise<Map<string, FaceitRankInfo>> | null = null;
-
-    const applyEnrichment = (list: LobbyAnswer[]): LobbyAnswer[] =>
-      list.map((a) => {
-        let next = csrepMap.size > 0 && a.steamId ? enrichAnswerWithCsrep(a, csrepMap.get(a.steamId)) : a;
-        if (faceitMap.size > 0 && next.steamId) next = enrichAnswerWithFaceit(next, faceitMap.get(next.steamId));
-        return next;
-      });
-
-    const startFaceit = (answers: LobbyAnswer[]) => {
-      if (faceitPromise) return faceitPromise;
-      if (!this.faceit.apiKey?.trim()) {
-        faceitPromise = Promise.resolve(new Map());
-        return faceitPromise;
-      }
-      const missingFaceitIds = steamIds.filter((id) => {
-        const ans = answers.find((a) => a.steamId === id);
-        return !ans || ans.detail?.metrics.faceit == null;
-      });
-      faceitPromise = this.fetchFaceitSafe(missingFaceitIds).then((m) => {
-        faceitMap = m;
-        if (!lobbyDone && earlyAnswers && onEarly && m.size > 0) onEarly(applyEnrichment(earlyAnswers));
-        return m;
-      });
-      return faceitPromise;
-    };
-
-    const csrepPromise = this.fetchCsrepSafe(steamIds).then((m) => {
-      csrepMap = m;
-      if (!lobbyDone && earlyAnswers && onEarly && m.size > 0) onEarly(applyEnrichment(earlyAnswers));
-      return m;
+    this.update({
+      csrep: { ...this.state.csrep, reachable: false },
+      notice: r.kind === "error" ? r.notice ?? this.state.notice : this.state.notice,
     });
-
-    try {
-      const [rawAnswers] = await Promise.all([
-        lookupLobby(this.leetify, steamIds, {
-          concurrency: this.deps.leetifyConcurrency,
-          scrape: this.deps.scrape,
-          onEarly: onEarly
-            ? (answers) => {
-              earlyAnswers = answers;
-              void startFaceit(answers);
-              onEarly(applyEnrichment(answers));
-            }
-            : undefined,
-          onSource: (steamId, source) => {
-            if (source) this.sources.set(steamId, source);
-            else this.sources.delete(steamId);
-          },
-          onReach: (ok) => {
-            if (this.state.leetify.reachable !== ok) this.state.leetify = { ...this.state.leetify, reachable: ok };
-          },
-        }),
-        csrepPromise,
-      ]);
-      lobbyDone = true;
-      await startFaceit(rawAnswers);
-      return applyEnrichment(rawAnswers);
-    } catch (e) {
-      // A missing or rejected key fails the same way every time: tell the lobby, which then waits for a new key (or a new match).
-      if (e instanceof LeetifyError && e.kind === "invalid-key") throw new LookupBlocked(message(e));
-      throw new Error(message(e));
-    }
+    if (r.kind === "blocked") this.siteNeedsVerification(CSREP_HOST);
   }
 
   // ------------------------------------------------------------------ state
@@ -714,80 +745,6 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.checkAlerts();
     this.emit("state", this.state);
   }
-}
-
-function tierToEvidenceClass(tier: string | undefined): "NORMAL" | "ELEVATED" | "HIGH" | "VERY_HIGH" | "INSUFFICIENT_DATA" {
-  switch (tier) {
-    case "BANNED":
-    case "VERY_SUSPICIOUS": return "VERY_HIGH";
-    case "SUSPICIOUS": return "HIGH";
-    case "WATCH": return "ELEVATED";
-    case "TRUSTED":
-    case "NORMAL": return "NORMAL";
-    default: return "INSUFFICIENT_DATA";
-  }
-}
-
-const CLASS_SEVERITY = { INSUFFICIENT_DATA: -1, NORMAL: 0, ELEVATED: 1, HIGH: 2, VERY_HIGH: 3 } as const;
-
-function enrichAnswerWithCsrep(answer: LobbyAnswer, csrep: CsrepProfile | undefined): LobbyAnswer {
-  if (!csrep) return answer;
-  const reputation = mergeCsrepReputation(answer.reputation ?? null, csrep);
-  const fromRep = tierToEvidenceClass(reputation?.tier);
-  const baseSev = answer.classification ? CLASS_SEVERITY[answer.classification] : -2;
-  const classification = CLASS_SEVERITY[fromRep] > baseSev
-    ? fromRep
-    : answer.classification;
-  let detail = answer.detail ?? null;
-  if (detail) {
-    const needsFallback =
-      (detail.metrics.reactionMs === null && csrep.reactionMs !== null) ||
-      (detail.metrics.preaim === null && csrep.preaim !== null) ||
-      (detail.metrics.headAccuracy === null && csrep.headAccuracy !== null);
-    if (needsFallback) {
-      detail = {
-        ...detail,
-        metrics: {
-          ...detail.metrics,
-          reactionMs: detail.metrics.reactionMs ?? csrep.reactionMs,
-          preaim: detail.metrics.preaim ?? csrep.preaim,
-          headAccuracy: detail.metrics.headAccuracy ?? csrep.headAccuracy,
-        },
-      };
-    }
-  }
-  return {
-    ...answer,
-    classification,
-    reputation,
-    detail,
-    csrep: toCsrepSummary(csrep),
-  };
-}
-
-function enrichAnswerWithFaceit(answer: LobbyAnswer, info: FaceitRankInfo | undefined): LobbyAnswer {
-  if (!info) return answer;
-  let detail = answer.detail ?? null;
-  if (detail) {
-    const needsFallback =
-      (detail.metrics.faceit === null && info.level !== null) ||
-      (detail.metrics.faceitElo === null && info.elo !== null);
-    if (needsFallback) {
-      detail = {
-        ...detail,
-        metrics: {
-          ...detail.metrics,
-          faceit: detail.metrics.faceit ?? info.level,
-          faceitElo: detail.metrics.faceitElo ?? info.elo,
-        },
-      };
-    }
-  }
-  return {
-    ...answer,
-    detail,
-    faceit: info,
-  };
 }
 
 function message(e: unknown): string {

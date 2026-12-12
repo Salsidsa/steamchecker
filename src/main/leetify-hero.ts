@@ -1,8 +1,13 @@
-// The csst.at fallback: fetches a player's Leetify stats from csst.at in-process (using Electron's net.fetch
-// in the app, which carries Chromium's TLS/HTTP2 stack) when Leetify's public API has no profile for them.
+// csst.at: one request per player for their profile page (https://csst.at/profile/<steamId>), read twice: the Leetify
+// numbers csst.at mirrors (the fallback for players Leetify's API has no profile for) and the summary the overlay shows
+// (Premier, FACEIT, the Steam account). In the app the fetch is browser-fetch.ts's, which carries Chromium's network
+// stack and passes Cloudflare's challenge when there is one.
 
+import type { CsstSummary } from "../shared/types";
 import type { LeetifyProfile } from "./leetify";
+import { isChallengeResponse } from "./cloudflare";
 import { parseCsstAtHtml } from "./csst-parse";
+import { parseCsstProfile } from "./csst-profile-parse";
 import { debug, warn } from "./logger";
 
 export { parseCsstAtHtml } from "./csst-parse";
@@ -25,6 +30,8 @@ export const HERO_READY: HeroStatus = { state: "ready", problem: null, reason: n
 
 export interface HeroScrape {
   profiles: Map<string, LeetifyProfile>;
+  /** What the overlay shows from each player's csst.at page; absent from stand-ins that don't read it. */
+  summaries?: Map<string, CsstSummary>;
   status: HeroStatus;
   /**
    * Players csst.at failed to answer for (a request that threw, or an HTTP error other than "not found") while it did
@@ -36,6 +43,14 @@ export interface HeroScrape {
 export type FetchImpl = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 const DEFAULT_ORIGIN = "https://csst.at";
+/**
+ * When a csst.at page, opened in a window, is complete enough to read: its cstracker block (Premier) has stopped
+ * loading, or the page has had 8 seconds. A JavaScript expression run in the page (browser-fetch.ts renderPage).
+ */
+export const CSST_READY = `(() => {
+  const slot = document.querySelector('[data-slot="cstracker"]');
+  return !slot || !slot.querySelector('.provider-loader') || performance.now() > 8000;
+})()`;
 const REQUEST_TIMEOUT_MS = 20_000;
 /** The pause between one player's request to csst.at and the next, in ms. csst.at is a website, not an API: go easy on it. */
 export const SCRAPE_DELAY_MS = 1200;
@@ -43,12 +58,26 @@ const SCRAPE_CONCURRENCY = 2;
 
 let fetchOverride: FetchImpl | null = null;
 let originOverride: string | null = null;
+/** Opens a page in a window and gives back its HTML once loaded (browser-fetch.ts renderPage); null: no windows (tests). */
+let renderOverride: ((url: string) => Promise<string | null>) | null = null;
+/** Players whose rendered page had no Premier either, and until when that is taken as the answer. */
+const noPremierUntil = new Map<string, number>();
+const NO_PREMIER_TTL_MS = 6 * 60 * 60 * 1000;
 const statusListeners = new Set<(s: HeroStatus) => void>();
 
-/** Configures the in-process csst.at scraper (main.ts passes Electron's net.fetch). */
-export function configureHero(o: { fetchImpl?: FetchImpl; origin?: string; dataDir?: string }): void {
+/**
+ * Configures the csst.at scraper: main.ts passes browser-fetch.ts's fetch, and its renderPage for the parts csst.at's
+ * page only loads in a browser (Premier, from its cstracker block).
+ */
+export function configureHero(o: {
+  fetchImpl?: FetchImpl;
+  origin?: string;
+  dataDir?: string;
+  renderImpl?: ((url: string) => Promise<string | null>) | null;
+}): void {
   if (o.fetchImpl !== undefined) fetchOverride = o.fetchImpl;
   if (o.origin !== undefined) originOverride = o.origin;
+  if (o.renderImpl !== undefined) renderOverride = o.renderImpl;
 }
 
 /** Subscribes to fallback status updates; returns an unsubscribe function. */
@@ -86,9 +115,11 @@ function csstOrigin(): string {
   return (originOverride ?? process.env.CS2CLEAN_CSST_ORIGIN ?? DEFAULT_ORIGIN).replace(/\/+$/, "");
 }
 
-function isCloudflareChallenge(res: Response, body: string): boolean {
-  if (res.headers.get("cf-mitigated") === "challenge") return true;
-  return body.includes("challenges.cloudflare.com") || body.includes("_cf_chl_opt");
+
+/** The newer read's values, and the older one's where the newer has none. */
+function mergeSummaries(older: CsstSummary, newer: CsstSummary): CsstSummary {
+  const known = Object.fromEntries(Object.entries(newer).filter(([, v]) => v !== null)) as Partial<CsstSummary>;
+  return { ...older, ...known };
 }
 
 /**
@@ -97,7 +128,8 @@ function isCloudflareChallenge(res: Response, body: string): boolean {
  */
 export async function scrapeCsstAtProfiles(steamIds: string[], delayMs = SCRAPE_DELAY_MS): Promise<HeroScrape> {
   const profiles = new Map<string, LeetifyProfile>();
-  if (steamIds.length === 0) return { profiles, status: HERO_READY };
+  const summaries = new Map<string, CsstSummary>();
+  if (steamIds.length === 0) return { profiles, summaries, status: HERO_READY };
 
   const fetchImpl = fetchOverride ?? globalThis.fetch;
   const origin = csstOrigin();
@@ -107,35 +139,41 @@ export async function scrapeCsstAtProfiles(steamIds: string[], delayMs = SCRAPE_
     let next = 0;
     let cloudflareBlocked = false;
 
+    /** Reads a page; with keepFetched, a field the new page lacks keeps what the first read found. */
+    const readPage = (sid: string, html: string, o: { keepFetched?: boolean } = {}) => {
+      const profile = parseCsstAtHtml(html, sid);
+      const summary = parseCsstProfile(html, sid);
+      debug("hero", sid, "→ parsed:", profile ? "leetify" : "-", summary ? "summary" : "-");
+      if (profile) profiles.set(sid, profile);
+      const before = summaries.get(sid);
+      if (summary) summaries.set(sid, o.keepFetched && before ? mergeSummaries(before, summary) : summary);
+    };
+
     const worker = async () => {
       while (next < steamIds.length && !cloudflareBlocked) {
         const i = next++;
         const sid = steamIds[i];
-        const profileUrl = `${origin}/profile/${sid}`;
-        const elementId = `leetify-extra-meta-${sid}`;
         try {
           debug("hero", "Fetching", sid);
-          const res = await fetchImpl(`${origin}/${sid}/leetify-extra`, {
-            headers: {
-              "HX-Request": "true",
-              "HX-Trigger": elementId,
-              "HX-Target": elementId,
-              "HX-Current-URL": profileUrl,
-              Referer: profileUrl,
-              Accept: "*/*",
-            },
+          const res = await fetchImpl(`${origin}/profile/${sid}`, {
+            headers: { Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
           });
           debug("hero", sid, "→ status", res.status);
-          if (res.status === 200) {
-            const profile = parseCsstAtHtml(await res.text(), sid);
-            debug("hero", sid, "→ parsed:", profile ? "profile" : "null");
-            if (profile) profiles.set(sid, profile);
-          } else if (res.status !== 404) {
-            const body = res.status === 403 ? await res.text().catch(() => "") : "";
-            const cf = res.status === 403 && isCloudflareChallenge(res, body);
-            const msg = cf ? "Cloudflare challenge (HTTP 403)" : `HTTP ${res.status}`;
-            errors.set(sid, msg);
+          const body = res.status === 200 || res.status === 403 || res.status === 503 ? await res.text().catch(() => "") : "";
+          const cf = isChallengeResponse(res.status, res.headers.get("cf-mitigated"), body);
+          if (res.status === 200 && !cf) {
+            readPage(sid, body);
+            // Premier comes from a block the page loads in the browser: open the page in a window for it, unless that
+            // was done lately and showed none (an unranked player).
+            if (renderOverride && summaries.get(sid)?.premier === null && (noPremierUntil.get(sid) ?? 0) < Date.now()) {
+              const rendered = await renderOverride(`${origin}/profile/${sid}`).catch(() => null);
+              if (rendered) readPage(sid, rendered, { keepFetched: true });
+              if (rendered && summaries.get(sid)?.premier === null) noPremierUntil.set(sid, Date.now() + NO_PREMIER_TTL_MS);
+            }
+          }
+          else if (res.status !== 404) {
+            errors.set(sid, cf ? `Cloudflare challenge (HTTP ${res.status})` : `HTTP ${res.status}`);
             if (cf) cloudflareBlocked = true;
           }
         } catch (e) {
@@ -160,15 +198,16 @@ export async function scrapeCsstAtProfiles(steamIds: string[], delayMs = SCRAPE_
         ? "timeout"
         : "site-unreachable";
       const detail = Array.from(errors.entries()).map(([id, m]) => `${id}: ${m}`).join("\n");
-      return { profiles, status: reported(unavailable(problem, `csst.at didn't answer: ${firstLine(firstErr)}`, detail)) };
+      return { profiles, summaries, status: reported(unavailable(problem, `csst.at didn't answer: ${firstLine(firstErr)}`, detail)) };
     }
 
     return {
       profiles,
+      summaries,
       status: reported(HERO_READY),
       failed: errors.size > 0 ? errors : undefined,
     };
   } catch (e) {
-    return { profiles, status: unexpectedHeroFailure(e) };
+    return { profiles, summaries, status: unexpectedHeroFailure(e) };
   }
 }

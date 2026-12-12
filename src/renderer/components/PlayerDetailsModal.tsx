@@ -17,6 +17,10 @@ import {
   winrateDisplay,
 } from "../parts";
 import { PlayerRanks } from "../ranks";
+import { CsstSection } from "../sites";
+import { grouped, hoursText } from "../site-facts";
+
+const LEVEL_WORDS: Record<AxisLevel, string> = { LOW: "НИЗК.", MEDIUM: "СРЕД.", HIGH: "ВЫС." };
 
 interface PlayerDetailsModalProps {
   player: LobbyRow;
@@ -53,24 +57,24 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
 
   const statsSourceLabel = d
     ? d.source === "leetify"
-      ? "Leetify Public API"
-      : "csst.at (fallback)"
+      ? "Публичный API Leetify"
+      : "csst.at (Leetify не знает игрока)"
     : r.status === "loading"
-      ? "Fetching from Leetify…"
-      : "No stats available";
+      ? "Загружаем…"
+      : "Статистики нет";
 
   const profileCoverage = d
     ? matches
-      ? `Public match history (${matches.count} recent)`
-      : "Lifetime aggregates only (private or no recent matches)"
+      ? `Открытая история матчей (последние ${matches.count})`
+      : "Только общая статистика (приватный профиль или нет недавних матчей)"
     : r.note ?? "—";
 
   const discoverySource =
     r.via === "manual"
-      ? "Added manually"
+      ? "Добавлен вручную"
       : r.via === "profile"
-        ? "Steam mini-profile (friend)"
-        : "Match roster / Steam coplay";
+        ? "Мини-профиль Steam (друг)"
+        : "Состав матча / «Недавние игроки» Steam";
 
   return (
     <div
@@ -89,16 +93,16 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
             <h2 id="player-modal-title" className="modal-title">
               {r.name}
             </h2>
-            {r.isLocal && <span className="you">you</span>}
+            {r.isLocal && <span className="you">вы</span>}
             {r.groupName && <span className="group-badge">{r.groupName}</span>}
-            {r.via === "manual" && <span className="group-badge">added</span>}
-            {r.via === "profile" && <span className="group-badge">maybe</span>}
-            <PlayerRanks m={m} faceit={r.faceit} />
+            {r.via === "manual" && <span className="group-badge">вручную</span>}
+            {r.via === "profile" && <span className="group-badge">возможно</span>}
+            <PlayerRanks m={m} faceit={r.faceit} csst={r.csst} />
           </div>
 
           <div className="modal-head-actions">
             {r.classification && <ClassBadge value={r.classification} />}
-            <button type="button" className="icon-btn" onClick={onClose} aria-label="Close details" title="Close (Esc)">
+            <button type="button" className="icon-btn" onClick={onClose} aria-label="Закрыть" title="Закрыть (Esc)">
               <X size={16} />
             </button>
           </div>
@@ -110,25 +114,25 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
             <div className="detail-score-grid">
               {rep && (
                 <div className="detail-score-box">
-                  <div className="xs muted">Reputation Score</div>
+                  <div className="xs muted">Репутация</div>
                   <div className="detail-score-val tabular-nums">
                     <strong>{rep.score}</strong>
                     <span className="muted"> / 100</span>
                   </div>
                   <div className="xs muted">
-                    {TIER_LABELS[rep.tier]} · {Math.round(rep.confidence * 100)}% confidence
+                    {TIER_LABELS[rep.tier]} · уверенность {Math.round(rep.confidence * 100)}%
                   </div>
                 </div>
               )}
 
               {d && (
                 <div className="detail-score-box">
-                  <div className="xs muted">Performance Score</div>
+                  <div className="xs muted">Уровень игры</div>
                   <div className="detail-score-val tabular-nums">
                     <strong>{d.score}</strong>
                     <span className="muted"> / 100</span>
                   </div>
-                  <div className="xs muted">Outlier index: {Math.round(d.outlier)} / 100</div>
+                  <div className="xs muted">Индекс выброса: {Math.round(d.outlier)} / 100</div>
                 </div>
               )}
             </div>
@@ -136,7 +140,7 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
 
           {rep && rep.reasons.length > 0 && (
             <div className="detail-section">
-              <div className="section-label">Flagged Findings</div>
+              <div className="section-label">Что настораживает</div>
               <ul className="detail-reasons">
                 {rep.reasons.map((reason, i) => (
                   <li key={i}>{reason}</li>
@@ -148,7 +152,7 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
           {!d && !rep && (
             <div className="banner info">
               <div className="banner-body">
-                <span>{r.note ?? "No detailed stats available for this player yet."}</span>
+                <span>{r.note ?? "Подробной статистики по этому игроку пока нет."}</span>
               </div>
             </div>
           )}
@@ -157,21 +161,23 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
           <div className="detail-section">
             <div className="section-label">
               <Database size={12} style={{ verticalAlign: "-1px", marginRight: 5 }} />
-              Data Sources & Provenance
+              Источники данных
             </div>
             <dl className="detail-kv-grid">
-              <dt>Stats provider</dt>
+              <dt>Статистика</dt>
               <dd>{statsSourceLabel}</dd>
-              <dt>Profile coverage</dt>
+              <dt>Охват профиля</dt>
               <dd>{profileCoverage}</dd>
-              <dt>Found via</dt>
+              <dt>Как найден</dt>
               <dd>{discoverySource}</dd>
               <dt>CSRep.GG</dt>
-              <dd>{r.csrep ? "Enriched" : "Not enriched (no proxy or unavailable)"}</dd>
+              <dd>{r.csrep ? "Есть данные" : "Нет данных (сайт недоступен или ждёт проверку)"}</dd>
+              <dt>csst.at</dt>
+              <dd>{r.csst ? "Есть данные" : "Нет данных"}</dd>
               {d?.firstMatchDate && (
                 <>
-                  <dt>First Leetify match</dt>
-                  <dd>{new Date(d.firstMatchDate).toLocaleDateString()}</dd>
+                  <dt>Первый матч на Leetify</dt>
+                  <dd>{new Date(d.firstMatchDate).toLocaleDateString("ru-RU")}</dd>
                 </>
               )}
               {r.steamId && (
@@ -183,10 +189,10 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
                       type="button"
                       className="btn btn-xs"
                       onClick={() => void copySteamId()}
-                      title="Copy SteamID64"
+                      title="Скопировать SteamID64"
                     >
                       {copied ? <Check size={11} /> : <Copy size={11} />}
-                      <span>{copied ? "Copied" : "Copy"}</span>
+                      <span>{copied ? "Скопировано" : "Копировать"}</span>
                     </button>
                   </dd>
                 </>
@@ -197,41 +203,41 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
           {/* Performance & Aim Metrics */}
           {d && m && (
             <div className="detail-section">
-              <div className="section-label">Player Metrics</div>
+              <div className="section-label">Показатели игрока (Leetify)</div>
               <dl className="detail-metrics-grid">
-                <MetricItem label="Leetify rating" value={ratingDisplay(m.leetify)} level={d.levels.rating} />
+                <MetricItem label="Рейтинг Leetify" value={ratingDisplay(m.leetify)} level={d.levels.rating} />
                 <MetricItem label="Aim" value={show(m.aim)} level={d.levels.aim} />
                 <MetricItem label="Clutch" value={clutchDisplay(m.clutch)} level={d.levels.clutch} />
-                <MetricItem label="Positioning" value={show(m.positioning)} />
-                <MetricItem label="Utility" value={show(m.utility)} />
-                <MetricItem label="Opening" value={show(m.opening)} />
-                {m.ctOpeningDuel !== null && <MetricItem label="CT opening duel" value={show(m.ctOpeningDuel, 1, "%")} />}
-                {m.tOpeningDuel !== null && <MetricItem label="T opening duel" value={show(m.tOpeningDuel, 1, "%")} />}
+                <MetricItem label="Позиционка" value={show(m.positioning)} />
+                <MetricItem label="Гранаты" value={show(m.utility)} />
+                <MetricItem label="Открытия" value={show(m.opening)} />
+                {m.ctOpeningDuel !== null && <MetricItem label="Первые дуэли за CT" value={show(m.ctOpeningDuel, 1, "%")} />}
+                {m.tOpeningDuel !== null && <MetricItem label="Первые дуэли за T" value={show(m.tOpeningDuel, 1, "%")} />}
                 {hs && <MetricItem label={hs.label} value={hs.value} level={hs.level as AxisLevel} />}
                 <MetricItem
-                  label="Spray accuracy"
+                  label="Точность спрея"
                   value={show(m.sprayAccuracy, 1, "%")}
                   level={sprayAccuracyLevel(m.sprayAccuracy) as AxisLevel}
                 />
                 <MetricItem
-                  label="Spotted accuracy"
+                  label="Точность по видимым"
                   value={show(m.spottedAccuracy, 1, "%")}
                   level={spottedAccuracyLevel(m.spottedAccuracy) as AxisLevel}
                 />
                 <MetricItem
-                  label="Time to damage"
-                  value={show(m.reactionMs, 0, " ms")}
+                  label="Время до урона"
+                  value={show(m.reactionMs, 0, " мс")}
                   level={ttdLevel(m.reactionMs) as AxisLevel}
                 />
-                <MetricItem label="Preaim" value={show(m.preaim, 1, "°")} level={cspLevel(m.preaim) as AxisLevel} />
-                <MetricItem label="Counter-strafing" value={show(m.counterStrafing, 1, "%")} />
+                <MetricItem label="Префайр (preaim)" value={show(m.preaim, 1, "°")} level={cspLevel(m.preaim) as AxisLevel} />
+                <MetricItem label="Контрстрейф" value={show(m.counterStrafing, 1, "%")} />
                 <MetricItem label={matchesFact(d).label} value={matchesFact(d).value} />
-                <MetricItem label="Win rate" value={winrateDisplay(m.winrate)} />
+                <MetricItem label="Винрейт" value={winrateDisplay(m.winrate)} />
                 {matches && (
                   <>
-                    <MetricItem label="Avg match rating" value={show(matches.avgRating, 1)} />
+                    <MetricItem label="Средний рейтинг за матч" value={show(matches.avgRating, 1)} />
                     <MetricItem
-                      label="Strong matches (3.0+)"
+                      label="Сильные матчи (3.0+)"
                       value={`${Math.round(matches.strongShare * 100)}%`}
                     />
                   </>
@@ -243,11 +249,11 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
           {/* Recent Matches */}
           {matches && matches.recent.length > 0 && (
             <div className="detail-section">
-              <div className="section-label">Latest Matches ({matches.recent.length})</div>
+              <div className="section-label">Последние матчи ({matches.recent.length})</div>
               <div className="detail-recent-list">
                 {matches.recent.slice(0, 6).map((x, i) => (
                   <div key={i} className="detail-recent-row">
-                    <span>{mapName(x.map) ?? "Unknown map"}</span>
+                    <span>{mapName(x.map) ?? "Неизвестная карта"}</span>
                     <span className="tabular-nums">{show(x.rating, 1)}</span>
                     <span className="muted">{ago(x.playedAt)}</span>
                   </div>
@@ -261,14 +267,14 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
             <div className="detail-section">
               <div className="section-label">
                 <ShieldAlert size={12} style={{ verticalAlign: "-1px", marginRight: 5 }} />
-                Leetify Ban Records ({d.bans.length})
+                Баны по данным Leetify ({d.bans.length})
               </div>
               <ul className="detail-reasons">
                 {d.bans.map((b, i) => (
                   <li key={i}>
-                    <strong>{b.platform ?? "Unknown platform"}</strong>
+                    <strong>{b.platform ?? "Неизвестная платформа"}</strong>
                     {b.nickname ? ` (${b.nickname})` : ""}
-                    {b.bannedSince ? ` — since ${new Date(b.bannedSince).toLocaleDateString()}` : ""}
+                    {b.bannedSince ? ` — с ${new Date(b.bannedSince).toLocaleDateString("ru-RU")}` : ""}
                   </li>
                 ))}
               </ul>
@@ -280,46 +286,46 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
             <div className="detail-section">
               <div className="section-label">
                 <ShieldAlert size={12} style={{ verticalAlign: "-1px", marginRight: 5 }} />
-                CSRep.GG Account & Trust Breakdown
+                CSRep.GG: аккаунт и доверие
               </div>
               <dl className="detail-kv-grid">
                 <dt>CSRep Trust Score</dt>
                 <dd className="tabular-nums">{r.csrep.trustScore !== null ? `${r.csrep.trustScore}%` : "—"}</dd>
                 {r.csrep.statisticalTrust != null && (
                   <>
-                    <dt>Statistical Trust</dt>
+                    <dt>Статистическое доверие</dt>
                     <dd className="tabular-nums">{r.csrep.statisticalTrust}</dd>
                   </>
                 )}
                 {r.csrep.accountFlagsScore != null && (
                   <>
-                    <dt>Account Flags Score</dt>
+                    <dt>Флаги аккаунта (балл)</dt>
                     <dd className="tabular-nums">{r.csrep.accountFlagsScore}</dd>
                   </>
                 )}
                 {r.csrep.anomaliesScore != null && (
                   <>
-                    <dt>Anomalies Score</dt>
+                    <dt>Аномалии (балл)</dt>
                     <dd className="tabular-nums">{r.csrep.anomaliesScore}</dd>
                   </>
                 )}
                 {r.csrep.accountBonusPct != null && (
                   <>
-                    <dt>Account Bonus</dt>
+                    <dt>Бонус аккаунта</dt>
                     <dd className="tabular-nums">
                       {r.csrep.accountBonusPct >= 0 ? `+${r.csrep.accountBonusPct}%` : `${r.csrep.accountBonusPct}%`}
                     </dd>
                   </>
                 )}
-                <dt>CS2 hours</dt>
-                <dd className="tabular-nums">{r.csrep.cs2Hours !== null ? `${Math.round(r.csrep.cs2Hours)}h` : "—"}</dd>
-                <dt>Bans</dt>
-                <dd className="tabular-nums">{r.csrep.bansCount}</dd>
-                <dt>Flags</dt>
-                <dd className="tabular-nums">{r.csrep.flagsCount}</dd>
-                <dt>Inventory value</dt>
+                <dt>Часы в CS2</dt>
+                <dd className="tabular-nums">{r.csrep.cs2Hours !== null ? hoursText(r.csrep.cs2Hours) : "—"}</dd>
+                <dt>Баны</dt>
+                <dd className={`tabular-nums${r.csrep.bansCount > 0 ? " tone-bad" : ""}`}>{r.csrep.bansCount}</dd>
+                <dt>Флаги</dt>
+                <dd className={`tabular-nums${r.csrep.flagsCount > 0 ? " tone-warn" : ""}`}>{r.csrep.flagsCount}</dd>
+                <dt>Инвентарь</dt>
                 <dd className="tabular-nums">
-                  {r.csrep.inventoryUsd !== null ? `$${r.csrep.inventoryUsd.toFixed(2)}` : "—"}
+                  {r.csrep.inventoryUsd !== null ? `$${grouped(r.csrep.inventoryUsd)}` : "—"}
                 </dd>
               </dl>
 
@@ -335,7 +341,7 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
                 r.csrep.smokeKillPct != null) && (
                 <>
                   <div className="section-label" style={{ marginTop: 10 }}>
-                    CSRep.GG Stats Overview
+                    CSRep.GG: статистика
                   </div>
                   <dl className="detail-metrics-grid">
                     {r.csrep.hltvRating != null && (
@@ -345,26 +351,37 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
                     {r.csrep.adr != null && <MetricItem label="ADR" value={r.csrep.adr.toFixed(1)} />}
                     {r.csrep.kastPct != null && <MetricItem label="KAST" value={`${r.csrep.kastPct.toFixed(1)}%`} />}
                     {r.csrep.reactionMs != null && (
-                      <MetricItem label="Reaction Time" value={`${Math.round(r.csrep.reactionMs)} ms`} />
+                      <MetricItem label="Время реакции" value={`${Math.round(r.csrep.reactionMs)} мс`} />
                     )}
                     {r.csrep.preaim != null && (
-                      <MetricItem label="Crosshair / Preaim" value={`${r.csrep.preaim.toFixed(1)}°`} />
+                      <MetricItem label="Прицел / префайр" value={`${r.csrep.preaim.toFixed(1)}°`} />
                     )}
                     {r.csrep.aimAccuracy != null && (
-                      <MetricItem label="Aim Accuracy" value={`${r.csrep.aimAccuracy.toFixed(1)}%`} />
+                      <MetricItem label="Точность" value={`${r.csrep.aimAccuracy.toFixed(1)}%`} />
                     )}
                     {r.csrep.headAccuracy != null && (
-                      <MetricItem label="Head Accuracy" value={`${r.csrep.headAccuracy.toFixed(1)}%`} />
+                      <MetricItem label="Точность в голову" value={`${r.csrep.headAccuracy.toFixed(1)}%`} />
                     )}
                     {r.csrep.wallbangKillPct != null && (
-                      <MetricItem label="Wallbang Kill %" value={`${r.csrep.wallbangKillPct.toFixed(1)}%`} />
+                      <MetricItem label="Убийства прострелом" value={`${r.csrep.wallbangKillPct.toFixed(1)}%`} />
                     )}
                     {r.csrep.smokeKillPct != null && (
-                      <MetricItem label="Smoke Kill %" value={`${r.csrep.smokeKillPct.toFixed(1)}%`} />
+                      <MetricItem label="Убийства через смок" value={`${r.csrep.smokeKillPct.toFixed(1)}%`} />
                     )}
                   </dl>
                 </>
               )}
+            </div>
+          )}
+
+          {/* csst.at */}
+          {r.csst && (
+            <div className="detail-section">
+              <div className="section-label">
+                <Database size={12} style={{ verticalAlign: "-1px", marginRight: 5 }} />
+                csst.at: Premier, FACEIT, аккаунт Steam
+              </div>
+              <CsstSection c={r.csst} className="detail-kv-grid" />
             </div>
           )}
         </div>
@@ -374,17 +391,21 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
             <>
               <button type="button" className="btn btn-sm" onClick={() => void bridge.openPlayer(r.steamId!)}>
                 <ExternalLink size={13} />
-                <span>Open on Leetify</span>
+                <span>Leetify</span>
               </button>
               <button type="button" className="btn btn-sm" onClick={() => void bridge.openCsrepPlayer(r.steamId!)}>
                 <ExternalLink size={13} />
-                <span>Open on CSRep.GG</span>
+                <span>CSRep.GG</span>
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => void bridge.openCsstPlayer(r.steamId!)}>
+                <ExternalLink size={13} />
+                <span>csst.at</span>
               </button>
             </>
           )}
           <span className="row-spacer" />
           <button type="button" className="btn btn-sm btn-primary" onClick={onClose}>
-            Close
+            Закрыть
           </button>
         </div>
       </div>
@@ -399,7 +420,7 @@ function MetricItem({ label, value, level }: { label: string; value: string; lev
       <dt>{label}</dt>
       <dd className="tabular-nums">
         <span>{value}</span>
-        {showLevel && <span className={`lvl lvl-${level.toLowerCase()}`}>{level}</span>}
+        {showLevel && <span className={`lvl lvl-${level.toLowerCase()}`}>{LEVEL_WORDS[level]}</span>}
       </dd>
     </div>
   );

@@ -5,21 +5,25 @@ import { bridge } from "../bridge";
 import type { NavTab } from "./Sidebar";
 
 const TAB_TITLES: Record<NavTab, string> = {
-  match: "Match & Lobby",
-  keys: "Keys & APIs",
-  keybinds: "Keybinds & Overlay",
-  settings: "Settings",
+  match: "Матч и лобби",
+  keys: "Ключи API",
+  keybinds: "Клавиши и оверлей",
+  settings: "Настройки",
 };
 
+const MODES: Record<string, string> = {
+  premier: "Premier", competitive: "Соревновательный", wingman: "Напарники", casual: "Обычный", deathmatch: "Бой насмерть",
+  warmup: "Разминка", live: "Идёт игра", intermission: "Перерыв", gameover: "Матч окончен",
+};
 const modeName = (m: string | null) =>
-  m ? m.charAt(0).toUpperCase() + m.slice(1).replace(/_/g, " ") : null;
+  m ? MODES[m] ?? m.charAt(0).toUpperCase() + m.slice(1).replace(/_/g, " ") : null;
 
 export function TopBar({ s, activeTab }: { s: AppState; activeTab: NavTab }) {
   const matchContext = s.match
     ? [mapName(s.match.map), modeName(s.match.mode), modeName(s.match.phase)].filter(Boolean).join(" · ")
     : s.game.running
-      ? "CS2 running — waiting for match"
-      : "Waiting for CS2";
+      ? "CS2 запущена — ждём матч"
+      : "Ждём CS2";
 
   const overlayCanToggle = s.overlay.mode === "window";
   const overlayOn = s.overlay.visible;
@@ -33,23 +37,23 @@ export function TopBar({ s, activeTab }: { s: AppState; activeTab: NavTab }) {
       </div>
 
       <div className="topbar-actions">
-        <div className="btn-group" role="group" aria-label="Siren controls">
+        <div className="btn-group" role="group" aria-label="Сирена">
           <button
             type="button"
             className={`btn-group-item${s.overlay.siren ? "" : " muted-state"}`}
             onClick={() => void bridge.setSiren(!s.overlay.siren)}
-            title={s.overlay.siren ? "Siren armed — click to mute" : "Siren muted — click to arm"}
+            title={s.overlay.siren ? "Сирена включена — нажмите, чтобы выключить" : "Сирена выключена — нажмите, чтобы включить"}
           >
             {s.overlay.siren ? <Bell size={13} /> : <BellOff size={13} />}
-            <span>{s.overlay.siren ? "Siren On" : "Siren Muted"}</span>
+            <span>{s.overlay.siren ? "Сирена вкл" : "Сирена выкл"}</span>
           </button>
 
           <button
             type="button"
             className="btn-group-item btn-group-icon"
             onClick={() => void bridge.testSiren()}
-            title="Test siren sound"
-            aria-label="Test siren sound"
+            title="Проверить звук сирены"
+            aria-label="Проверить звук сирены"
           >
             <Volume2 size={14} />
           </button>
@@ -63,12 +67,12 @@ export function TopBar({ s, activeTab }: { s: AppState; activeTab: NavTab }) {
             onClick={() => overlayCanToggle && void bridge.toggleOverlay()}
             title={
               overlayCanToggle
-                ? `Click or press ${s.overlay.hotkey} to ${overlayOn ? "hide" : "show"} the in-game overlay`
-                : `In-game Overwolf overlay (${s.overlay.hotkey})`
+                ? `Нажмите или ${s.overlay.hotkey}, чтобы ${overlayOn ? "скрыть" : "показать"} оверлей в игре`
+                : `Оверлей Overwolf в игре (${s.overlay.hotkey})`
             }
           >
             <Layers size={14} />
-            <span>{overlayOn ? "Overlay On" : "Overlay Off"}</span>
+            <span>{overlayOn ? "Оверлей вкл" : "Оверлей выкл"}</span>
             <kbd>{s.overlay.hotkey}</kbd>
           </button>
         )}

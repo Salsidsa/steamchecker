@@ -158,16 +158,16 @@ export function cefHint(c: CefCapability, autoOpen: boolean): string | null {
   switch (c.state) {
     case "reachable":
       return c.friendsWindow === false && !autoOpen
-        ? "Steam's friends list window is closed. Open it (Shift+Tab or View > Friends) so the app can read your friends' status."
+        ? "Список друзей Steam закрыт. Откройте его (Shift+Tab или «Вид > Друзья»), чтобы приложение видело статус друзей."
         : null;
     case "restart-steam":
-      return `Steam is running without the debug port, but the ${CEF_FLAG_FILE} file is there. Quit Steam fully and start it again.`;
+      return `Steam запущен без отладочного порта, хотя файл ${CEF_FLAG_FILE} на месте. Полностью закройте Steam и запустите снова.`;
     case "off":
       return `Steam's debug port is off. Create an empty file named ${CEF_FLAG_FILE} in Steam's folder (or start Steam with -cef-enable-debugging), then restart Steam.`;
     case "steam-not-running":
-      return "Steam isn't running.";
+      return "Steam не запущен.";
     case "unknown":
-      return `Nothing answers on Steam's debug port (127.0.0.1:${c.port}). Start Steam with -cef-enable-debugging, or create an empty ${CEF_FLAG_FILE} file in Steam's folder and restart it.`;
+      return `На отладочном порту Steam (127.0.0.1:${c.port}) никто не отвечает. Запустите Steam с -cef-enable-debugging или создайте пустой файл ${CEF_FLAG_FILE} в папке Steam и перезапустите его.`;
   }
 }
 
@@ -189,9 +189,9 @@ export function friendsHint(i: HintInput): string | null {
   const automatic = i.cef.state === "reachable" && (i.cef.friendsWindow === true || i.autoOpen);
   if (automatic || i.statusSeen) return null;
   if (i.log.state === "active")
-    return "Friends of yours are playing CS2. Run `status` in the CS2 console to find the ones in your match (tip: `bind <key> status` once, then press that key).";
+    return "Ваши друзья играют в CS2. Введите `status` в консоли CS2, чтобы найти тех, кто в вашем матче (совет: один раз `bind <клавиша> status`, потом жмите эту клавишу).";
   const cef = cefHint(i.cef, i.autoOpen);
-  return `Friends of yours are playing CS2, but can't be found automatically. ${cef ? `${cef} ` : ""}Or launch CS2 with -condebug and run \`status\` in its console.`;
+  return `Ваши друзья играют в CS2, но найти их автоматически не получается. ${cef ? `${cef} ` : ""}Или запустите CS2 с -condebug и введите \`status\` в консоли.`;
 }
 
 /** A console.log written to this recently counts as in use even if nothing has been written since the app saw CS2 start. */

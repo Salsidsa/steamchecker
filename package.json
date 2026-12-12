@@ -1,10 +1,10 @@
 {
-  "name": "cs2clean",
-  "productName": "CS2Clean",
+  "name": "steamchecker",
+  "productName": "SteamChecker",
   "private": true,
-  "version": "1.7.0",
-  "description": "CS2Clean companion app and in-game overlay for CS2. Shows the evidence class of the players in your match.",
-  "author": "CS2Clean",
+  "version": "1.0.0",
+  "description": "CS2 overlay: checks the players of your match on csrep.gg and csst.at (fork of CS2Clean).",
+  "author": "SteamChecker (fork of CS2Clean)",
   "homepage": "https://github.com/papelblume/cs2clean",
   "main": "dist/main/main.js",
   "scripts": {
@@ -15,6 +15,7 @@
     "coplay": "tsc -p tsconfig.main.json && node dist/main/steam/coplay-cli.js",
     "friends-ui": "tsc -p tsconfig.main.json && node dist/main/steam/friends-ui-cli.js",
     "console-status": "tsc -p tsconfig.main.json && node dist/main/steam/console-status-cli.js",
+    "probe": "tsc -p tsconfig.main.json && electron dist/main/probe-sites.js",
     "leetify:probe": "tsc -p tsconfig.main.json && node dist/main/leetify-cli.js",
     "dist": "npm run build && electron-builder --win nsis --x64",
     "dist:zip": "npm run build && electron-builder --win zip --x64 -c.win.extraFiles.from=tools/portable -c.win.extraFiles.to=. -c.win.extraFiles.filter=portable.txt",
@@ -55,9 +56,9 @@
     "lucide-react": "^1.73.0"
   },
   "build": {
-    "appId": "eu.cs2clean.companion",
-    "productName": "CS2Clean",
-    "copyright": "CS2Clean",
+    "appId": "local.steamchecker.overlay",
+    "productName": "SteamChecker",
+    "copyright": "SteamChecker, based on CS2Clean (AGPL-3.0)",
     "directories": {
       "output": "release",
       "buildResources": "assets"
@@ -72,6 +73,7 @@
       "!dist/main/steam/friends-ui-cli.js",
       "!dist/main/steam/console-status-cli.js",
       "!dist/main/leetify-cli.js",
+      "!dist/main/probe-sites.js",
       "!node_modules/koffi/doc/**",
       "!node_modules/koffi/vendor/**"
     ],
@@ -92,7 +94,7 @@
         }
       ],
       "icon": "assets/icon.png",
-      "artifactName": "CS2Clean-${version}-portable.${ext}"
+      "artifactName": "SteamChecker-${version}-portable.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -100,9 +102,9 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "CS2Clean",
+      "shortcutName": "SteamChecker",
       "runAfterFinish": true,
-      "artifactName": "CS2Clean-Setup-${version}.${ext}"
+      "artifactName": "SteamChecker-Setup-${version}.${ext}"
     },
     "publish": null,
     "linux": {
@@ -121,7 +123,7 @@
         }
       ],
       "category": "Game",
-      "description": "CS2Clean companion app and in-game overlay for CS2",
+      "description": "SteamChecker CS2 overlay",
       "icon": "assets/icon.png"
     }
   },

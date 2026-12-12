@@ -146,6 +146,35 @@ export interface CsrepSummary {
   smokeKillPct?: number | null;
 }
 
+/** What csst.at's player page says (main/csst-profile-parse.ts); null where the page has nothing. */
+export interface CsstSummary {
+  /** The name csst.at shows for the player. */
+  name: string | null;
+  /** Premier rating now, and the highest of its recent range. */
+  premier: number | null;
+  premierPeak: number | null;
+  /** FACEIT CS2: Elo, level (1-10), matches, win rate (%), K/D, headshot % and ADR, and the last match (ISO). */
+  faceitElo: number | null;
+  faceitLevel: number | null;
+  faceitMatches: number | null;
+  faceitWinrate: number | null;
+  faceitKd: number | null;
+  faceitHsPct: number | null;
+  faceitAdr: number | null;
+  faceitLastMatch: string | null;
+  /** The Steam account: created (ISO), Steam XP level, CS2 commendations in total, and country code. */
+  steamCreatedAt: string | null;
+  xpLevel: number | null;
+  commendations: number | null;
+  country: string | null;
+  /** The Leetify numbers csst.at mirrors: aim rating, crosshair placement (°), time to damage (ms), rating, HS kills (%). */
+  aim: number | null;
+  preaim: number | null;
+  reactionMs: number | null;
+  leetifyRating: number | null;
+  hsKills: number | null;
+}
+
 export interface LobbyRow extends RosterPlayer {
   classification: EvidenceClass | null;
   /** The Leetify matches the profile covers (0 when unknown). */
@@ -158,6 +187,8 @@ export interface LobbyRow extends RosterPlayer {
   csrep?: CsrepSummary | null;
   /** Optional direct FACEIT fallback rank when Leetify lacks FACEIT data (including NO_DATA players). */
   faceit?: FaceitRankInfo | null;
+  /** What csst.at's player page says (Premier, FACEIT, Steam account). */
+  csst?: CsstSummary | null;
   /** Why there is no class (private profile, not on Leetify, rate limit...), for a tooltip. */
   note: string | null;
   /** UUID for the Steam friendship group this player belongs to in the current lobby; null when solo. */
@@ -177,6 +208,8 @@ export interface AppState {
     hasKey: boolean;
     /** null until the first lookup; false when Leetify couldn't be reached. */
     reachable: boolean | null;
+    /** Leetify answered that it wants an API key and none is set: it is skipped, csst.at answers instead. */
+    needsKey: boolean;
     /**
      * The csst.at fallback for players Leetify has no profile for (main/leetify-hero.ts). `working` is null until
      * it has been checked; false when it can't be used, with `reason` in plain words for the window.
@@ -194,6 +227,8 @@ export interface AppState {
     proxyUrl: string | null;
     /** null until the first lookup; false when CSRep or FlareSolverr couldn't be reached. */
     reachable: boolean | null;
+    /** Players are looked up on csrep.gg (directly, or through FlareSolverr). */
+    enabled: boolean;
   };
   faceit: {
     /** A FACEIT Data API v4 key is saved (or set in FACEIT_API_KEY). */
@@ -248,6 +283,12 @@ export interface AppState {
     scale: number;
     /** Automatically hide the overlay when the match transitions to live. */
     autoHideOnLive: boolean;
+    /** TAB (CS2's scoreboard key) is held down in CS2 right now (Windows; tab-watch.ts). */
+    tabHeld: boolean;
+    /** Show the lobby list while TAB is held, next to CS2's scoreboard. */
+    showOnTab: boolean;
+    /** Which edge of the screen the overlay sits at. */
+    side: "left" | "right";
   };
   /** The overlay hotkeys can be changed in Settings (the app's own overlay window; not with Overwolf). */
   hotkeysEditable: boolean;
@@ -255,6 +296,8 @@ export interface AppState {
   startWithWindows: boolean | null;
   /** Open Steam's friends list window when it is closed (only does anything with Steam's debug port on). */
   autoOpenFriendsList: boolean;
+  /** Sites (csrep.gg, csst.at) waiting for the person to pass Cloudflare's check; the window offers a button for each. */
+  sitesNeedingCheck: string[];
   /** Bumped when a HIGH player is found in the current match; the overlay plays the siren on a change. */
   alert: { seq: number; names: string[] };
   /** The newest release GitHub reported: `available` shows the banner; `checked` once GitHub has answered (a failed check is no answer). */
@@ -287,6 +330,10 @@ export interface Bridge {
   setOverlayOpacity(opacity: number): Promise<void>;
   setOverlayScale(scale: number): Promise<void>;
   setAutoHideOnLive(on: boolean): Promise<void>;
+  /** Show the lobby list while TAB is held in CS2. */
+  setShowOnTab(on: boolean): Promise<void>;
+  /** The screen edge the overlay sits at. */
+  setOverlaySide(side: "left" | "right"): Promise<void>;
   testSiren(): Promise<void>;
   /** Opens the siren ignore list (a text file of SteamIDs the siren leaves out) in the person's text editor. */
   openSirenIgnoreList(): Promise<void>;
@@ -309,12 +356,18 @@ export interface Bridge {
   setSteamApiKey(key: string): Promise<boolean>;
   /** Removes the saved Steam Web API key. */
   clearSteamApiKey(): Promise<void>;
+  /** Switches looking players up on csrep.gg on or off. */
+  setCsrepEnabled(on: boolean): Promise<void>;
   /** Saves a FlareSolverr proxy URL for CSRep.GG scraping; returns false if invalid. */
   setFlaresolverrUrl(url: string): Promise<boolean>;
   /** Removes the saved FlareSolverr proxy URL. */
   clearFlaresolverrUrl(): Promise<void>;
   /** Opens the player's CSRep.GG profile in the browser. */
   openCsrepPlayer(steamId: string): Promise<void>;
+  /** Opens the player's csst.at profile in the browser. */
+  openCsstPlayer(steamId: string): Promise<void>;
+  /** Opens a visible window where the person passes a site's Cloudflare check (csrep.gg, csst.at); true once passed. */
+  verifySite(host: string): Promise<boolean>;
   /** Saves a FACEIT Data API v4 key; returns false if empty. */
   setFaceitApiKey(key: string): Promise<boolean>;
   /** Removes the saved FACEIT Data API v4 key. */

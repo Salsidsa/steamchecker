@@ -83,6 +83,8 @@ function setup(settings: Settings = {}, source: GameSource = new ReplaySource(LI
     overlay: { hotkey: "Shift+F2", detailHotkey: "F7", cycleHotkey: "F6", previousHotkey: "Shift+F6", mode: "window", visible: false, view: "lobby", focusSlot: null, siren: true },
     fetchImpl: server.fetchImpl,
     lobby: { debounceMs: 5 },
+    // No test goes to the real csst.at: it has nothing on these players.
+    scrape: async () => ({ profiles: new Map(), status: { state: "ready", problem: null, reason: null, detail: null } }),
     ...extra,
   });
   return { c, server, saved: () => saved };
@@ -159,17 +161,20 @@ describe("Controller", () => {
     server.s.requireKey = true;
     c.start();
     await vi.advanceTimersByTimeAsync(50);
-    expect(c.state.lobby.error).toMatch(/wants an API key/);
-    expect(c.state.lobby.rows.every((r) => r.classification === null)).toBe(true);
+    // Without a key Leetify is left out (csst.at answers instead): no error, but the window knows why.
+    expect(c.state.lobby.error).toBeNull();
+    expect(c.state.leetify.needsKey).toBe(true);
+    expect(c.state.lobby.rows.every((r) => r.classification !== "NORMAL")).toBe(true);
 
     expect(await c.setApiKey("wrong")).toBe(false);
-    expect(c.state.notice).toMatch(/rejected that API key/);
+    expect(c.state.notice).toMatch(/не принял этот ключ API/);
     expect(saved().leetifyKey).toBeUndefined();
     expect(c.state.leetify.hasKey).toBe(false);
 
     expect(await c.setApiKey("  good-key ")).toBe(true);
     expect(saved().leetifyKey).toBe("good-key");
     expect(c.state.leetify.hasKey).toBe(true);
+    expect(c.state.leetify.needsKey).toBe(false);
     expect(c.state.notice).toBeNull();
     await vi.advanceTimersByTimeAsync(50);
     expect(c.state.lobby.error).toBeNull();
@@ -181,28 +186,26 @@ describe("Controller", () => {
     c.stop();
   });
 
-  it("doesn't ask Leetify every 15 seconds while the key is missing or rejected, only again with a new key or in a new match", async () => {
+  it("asks Leetify without a key once, then leaves it out until a key is saved", async () => {
     const source = new FakeSource();
     const { c, server } = setup({}, source);
     server.s.requireKey = true;
     c.start();
     source.send({ players: [P(0), P(1), P(2)] });
     await vi.advanceTimersByTimeAsync(50);
-    expect(c.state.lobby.error).toMatch(/wants an API key/);
+    expect(c.state.lobby.error).toBeNull();
+    expect(c.state.leetify.needsKey).toBe(true);
     const asked = server.s.attempts;
     expect(asked).toBeGreaterThan(0);
     await vi.advanceTimersByTimeAsync(2 * 60_000);
     source.send({ players: [P(0), P(1), P(2)] });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(server.s.attempts).toBe(asked);
-    expect(c.state.lobby.rows.map((r) => [r.status, r.note])).toEqual(Array(3).fill(["error", expect.stringMatching(/wants an API key/)]));
+    expect(c.state.lobby.rows.map((r) => r.status)).toEqual(["ok", "ok", "ok"]);
 
-    source.send({ map: "de_nuke", players: [P(0), P(1), P(2)] }); // a new match: one more try
-    await vi.advanceTimersByTimeAsync(50);
-    expect(server.s.attempts).toBeGreaterThan(asked);
-    const again = server.s.attempts;
+    source.send({ map: "de_nuke", players: [P(0), P(1), P(2)] }); // a new match: still no key, so still no Leetify
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(server.s.attempts).toBe(again);
+    expect(server.s.attempts).toBe(asked);
 
     expect(await c.setApiKey("good-key")).toBe(true); // the key fixes it, without waiting for the next match
     await vi.advanceTimersByTimeAsync(50);
@@ -218,7 +221,7 @@ describe("Controller", () => {
     c.start();
     source.send({ players: [P(0), P(1), P(2)] });
     await vi.advanceTimersByTimeAsync(50);
-    expect(c.state.lobby.error).toMatch(/refused every request/);
+    expect(c.state.lobby.error).toMatch(/отклонил все запросы/);
     expect(c.state.lobby.rows.map((r) => r.status)).toEqual(["error", "error", "error"]); // not "ok" with INSUFFICIENT_DATA, which the cache keeps for hours
     const asked = server.s.attempts;
     await vi.advanceTimersByTimeAsync(60_000);
@@ -319,7 +322,7 @@ describe("Controller", () => {
       c.start();
       source.send({ players: [P(0), P(1)] });
       await vi.advanceTimersByTimeAsync(20_000); // longer than any retrying could take for two players
-      expect(c.state.notice).toBe("Your Steam Web API key is invalid or missing.");
+      expect(c.state.notice).toBe("Ключ Steam Web API неверный или не задан.");
       expect(steamApi).toHaveBeenCalledTimes(1);
       c.stop();
     } finally {
@@ -332,7 +335,7 @@ describe("Controller", () => {
     const a = setup();
     steam.validateSteamKey.mockResolvedValueOnce(false);
     expect(await a.c.setSteamApiKey("bad")).toBe(false);
-    expect(a.c.state.notice).toMatch(/Steam Web API key is invalid/);
+    expect(a.c.state.notice).toMatch(/Ключ Steam Web API неверный/);
     expect(await a.c.setSteamApiKey("good")).toBe(true);
     expect(a.c.state.notice).toBeNull();
 
@@ -343,7 +346,7 @@ describe("Controller", () => {
     b.c.start();
     source.send({ players: [P(0), P(1)] });
     await vi.advanceTimersByTimeAsync(50);
-    expect(b.c.state.notice).toMatch(/Steam Web API key is invalid/);
+    expect(b.c.state.notice).toMatch(/Ключ Steam Web API неверный/);
     expect(await b.c.setSteamApiKey("fresh")).toBe(true);
     expect(b.c.state.notice).toBeNull();
     await vi.advanceTimersByTimeAsync(50); // the lobby groups with the new key, without a new complaint
@@ -356,7 +359,7 @@ describe("Controller", () => {
     const { c, server, saved } = setup();
     server.s.down = true;
     expect(await c.setApiKey("good-key")).toBe(false);
-    expect(c.state.notice).toMatch(/Couldn't check the key/);
+    expect(c.state.notice).toMatch(/Не удалось проверить ключ/);
     expect(saved().leetifyKey).toBeUndefined();
   });
 
@@ -364,7 +367,7 @@ describe("Controller", () => {
     const { c, saved } = setup();
     steam.validateSteamKey.mockRejectedValueOnce(new Error("fetch failed"));
     expect(await c.setSteamApiKey("steam-key")).toBe(false);
-    expect(c.state.notice).toMatch(/Couldn't check the key with Steam: fetch failed/);
+    expect(c.state.notice).toMatch(/Не удалось проверить ключ у Steam: fetch failed/);
     expect(saved().steamApiKey).toBeUndefined();
     expect(c.state.steam.hasKey).toBe(false);
 
@@ -725,7 +728,7 @@ describe("Controller", () => {
     };
     const { c, saved } = setup({}, undefined, { applyHotkeys });
     c.start();
-    expect(applied).toEqual(["Shift+F2 F7 F6 Shift+F6"]);
+    expect(applied).toEqual(["F8 F7 F6 Shift+F6"]);
     expect(c.state.hotkeysEditable).toBe(true);
 
     expect(c.setHotkey("lobby", "F8")).toBe(true);
@@ -734,11 +737,11 @@ describe("Controller", () => {
 
     // A plain letter would stop the user typing it anywhere.
     expect(c.setHotkey("detail", "K")).toBe(false);
-    expect(c.state.notice).toMatch(/Ctrl or Alt/);
+    expect(c.state.notice).toMatch(/Ctrl или Alt/);
     expect(c.setHotkey("detail", "F8")).toBe(false);
-    expect(c.state.notice).toMatch(/other overlay hotkey/);
+    expect(c.state.notice).toMatch(/другое действие оверлея/);
     expect(c.setHotkey("detail", "Ctrl+F9")).toBe(false);
-    expect(c.state.notice).toMatch(/another program/);
+    expect(c.state.notice).toMatch(/another program/); // the stand-in's own words
     expect(applied.at(-1)).toBe("F8 F7 F6 Shift+F6"); // the old keys are registered again
     expect(c.state.overlay.detailHotkey).toBe("F7");
 
@@ -746,7 +749,7 @@ describe("Controller", () => {
 
     // The cycle key follows the same rules as the other two.
     expect(c.setHotkey("cycle", "F8")).toBe(false);               // the list's key
-    expect(c.state.notice).toMatch(/another overlay hotkey/);
+    expect(c.state.notice).toMatch(/другое действие оверлея/);
     expect(c.setHotkey("cycle", "Ctrl+F9")).toBe(false);          // taken by another program
     expect(c.state.overlay.cycleHotkey).toBe("F6");
     expect(c.setHotkey("cycle", "Insert")).toBe(true);
@@ -757,7 +760,7 @@ describe("Controller", () => {
     expect(saved().hotkeys).toEqual({ lobby: "F8", detail: "Ctrl+Alt+K", cycle: "Insert", previous: "Delete" });
 
     expect(c.resetHotkeys()).toBe(true);
-    expect(c.state.overlay).toMatchObject({ hotkey: "Shift+F2", detailHotkey: "F7", cycleHotkey: "F6", previousHotkey: "Shift+F6" });
+    expect(c.state.overlay).toMatchObject({ hotkey: "F8", detailHotkey: "F7", cycleHotkey: "F6", previousHotkey: "Shift+F6" });
     c.stop();
   });
 
@@ -946,12 +949,12 @@ describe("Controller", () => {
   });
 
   it("falls back to the default hotkeys when a saved one is taken at start-up", () => {
-    const applyHotkeys = (h: { lobby: string }) => (h.lobby === "F8" ? "F8 is already used by another program." : null);
-    const { c } = setup({ hotkeys: { lobby: "F8", detail: "F7" } }, undefined, { applyHotkeys });
+    const applyHotkeys = (h: { lobby: string }) => (h.lobby === "F9" ? "F9 is already used by another program." : null);
+    const { c } = setup({ hotkeys: { lobby: "F9", detail: "F7" } }, undefined, { applyHotkeys });
     c.start();
-    expect(c.state.overlay.hotkey).toBe("Shift+F2");
+    expect(c.state.overlay.hotkey).toBe("F8");
     expect(c.state.overlay.cycleHotkey).toBe("F6");
-    expect(c.state.notice).toMatch(/F8 is already used/);
+    expect(c.state.notice).toMatch(/F9 is already used/);
     c.stop();
   });
 
@@ -1034,10 +1037,10 @@ describe("Controller", () => {
       const { c } = setup({}, src);
       c.start();
       expect(await c.addPlayer("not a player")).toBe(false);
-      expect(c.state.notice).toMatch(/isn't a SteamID64/);
+      expect(c.state.notice).toMatch(/не SteamID64/);
       expect(src.added).toEqual([]);
 
-      for (const [result, text] of [["duplicate", /already in the list/], ["full", /up to 5 players at a time/]] as const) {
+      for (const [result, text] of [["duplicate", /уже в списке/], ["full", /не больше 5 игроков/]] as const) {
         src.result = result;
         expect(await c.addPlayer(ID)).toBe(false);
         expect(c.state.notice).toMatch(text);
@@ -1047,7 +1050,7 @@ describe("Controller", () => {
       const replay = setup({}).c; // a replay can't add players
       replay.start();
       expect(await replay.addPlayer(ID)).toBe(false);
-      expect(replay.state.notice).toMatch(/can't add players/);
+      expect(replay.state.notice).toMatch(/не позволяет добавлять игроков/);
       replay.stop();
     });
 
@@ -1062,10 +1065,10 @@ describe("Controller", () => {
 
       vanity.resolveVanity.mockResolvedValueOnce({ ok: false, reason: "not-found" });
       expect(await c.addPlayer("https://steamcommunity.com/id/nobody_here")).toBe(false);
-      expect(c.state.notice).toMatch(/no profile called "nobody_here"/);
+      expect(c.state.notice).toMatch(/нет профиля «nobody_here»/);
       vanity.resolveVanity.mockResolvedValueOnce({ ok: false, reason: "unreachable" });
       expect(await c.addPlayer("https://steamcommunity.com/id/some_name")).toBe(false);
-      expect(c.state.notice).toMatch(/SteamID64 instead/);
+      expect(c.state.notice).toMatch(/Попробуйте SteamID64/);
       expect(src.added).toEqual(["76561198000000009"]); // nothing was added by the failures
       c.stop();
     });

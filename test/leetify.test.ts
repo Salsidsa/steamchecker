@@ -100,7 +100,7 @@ describe("lookupLobby", () => {
 
   it("treats a player without a public profile as an answer, not a failure", async () => {
     const out = await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1)], { scrape: scraper({}).scrape });
-    expect(out[0]).toMatchObject({ classification: "INSUFFICIENT_DATA", note: "Not on Leetify, or the profile isn't public" });
+    expect(out[0]).toMatchObject({ classification: "INSUFFICIENT_DATA", note: "Нет на Leetify или профиль скрыт" });
     expect(out[0].transient).toBeUndefined();
   });
 
@@ -114,8 +114,31 @@ describe("lookupLobby", () => {
   it("stops and throws when the key is rejected", async () => {
     const f = fake({ [ID(1)]: HIGH() }, { key: "good" });
     const ids = [1, 2, 3, 4, 5, 6].map(ID);
-    await expect(lookupLobby(new LeetifyClient("bad", f.fetchImpl), ids, { concurrency: 1 })).rejects.toThrow(/rejected the API key/);
+    await expect(lookupLobby(new LeetifyClient("bad", f.fetchImpl), ids, { concurrency: 1 })).rejects.toThrow(/не принял ключ API/);
     expect(f.log.urls).toHaveLength(1); // no point asking the other five
+  });
+
+  describe("without a key, when Leetify wants one", () => {
+    it("sends every player to csst.at instead of stopping the lobby, and says so once", async () => {
+      const sc = scraper({ [ID(2)]: HIGH() as LeetifyProfile });
+      const f = fake({ [ID(1)]: HIGH() }, { key: "required" });
+      const needed: number[] = [];
+      const out = await lookupLobby(new LeetifyClient(null, f.fetchImpl), [ID(1), ID(2)], {
+        concurrency: 1, scrape: sc.scrape, onKeyRequired: () => needed.push(1),
+      });
+      expect(needed.length).toBeGreaterThan(0);
+      expect(sc.calls).toEqual([[ID(1), ID(2)]]);
+      expect(out[1].classification).not.toBeNull(); // csst.at's numbers
+      expect(out[0].transient).toBeFalsy();
+    });
+
+    it("doesn't ask Leetify at all when told to skip it", async () => {
+      const sc = scraper({});
+      const f = fake({ [ID(1)]: HIGH() });
+      await lookupLobby(new LeetifyClient(null, f.fetchImpl), [ID(1), ID(2)], { scrape: sc.scrape, skipLeetify: true });
+      expect(f.log.urls).toHaveLength(0);
+      expect(sc.calls).toEqual([[ID(1), ID(2)]]);
+    });
   });
 
   describe("a 403", () => {
@@ -134,7 +157,7 @@ describe("lookupLobby", () => {
       const f = fake(forbid(1, 2, 3, 4, 5));
       await expect(lookupLobby(new LeetifyClient("k", f.fetchImpl), ids, { scrape: sc.scrape })).rejects.toMatchObject({
         kind: "invalid-key",
-        message: expect.stringMatching(/refused every request \(HTTP 403\)/),
+        message: expect.stringMatching(/отклонил все запросы \(HTTP 403\)/),
       });
       expect(sc.calls).toEqual([]);
     });
@@ -253,7 +276,7 @@ describe("lookupLobby", () => {
       const sc = scraper({}, broken("abi-mismatch", reason));
       const out = await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1)], { scrape: sc.scrape });
       expect(out[0]).toMatchObject({ classification: "INSUFFICIENT_DATA" });
-      expect(out[0].note).toContain("The csst.at fallback couldn't check");
+      expect(out[0].note).toContain("csst.at проверить не смог");
       expect(out[0].note).toContain(reason);
       expect(out[0].transient).toBeUndefined(); // settled: asking again in a minute wouldn't change a build problem
       expect(out[0].recheckAfterMs).toBe(5 * 60_000); // but not for the cache's six hours either: a fix made meanwhile is noticed
@@ -278,17 +301,17 @@ describe("lookupLobby", () => {
 
     it("keeps the plain answer when the fallback works and csst.at has nothing on the player", async () => {
       const out = await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1)], { scrape: scraper({}).scrape });
-      expect(out[0].note).toBe("Not on Leetify, or the profile isn't public");
+      expect(out[0].note).toBe("Нет на Leetify или профиль скрыт");
       expect(out[0].recheckAfterMs).toBeUndefined(); // a real "nothing there" keeps the usual cache time
     });
 
     it("asks again soon about a player csst.at failed for, not about the ones it has nothing on", async () => {
       const sc = scraper({ [ID(2)]: AVERAGE() }, HERO_READY, { [ID(3)]: "HTTP 503\n    at somewhere" });
       const out = await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1), ID(2), ID(3)], { scrape: sc.scrape });
-      expect(out[0]).toMatchObject({ classification: "INSUFFICIENT_DATA", note: "Not on Leetify, or the profile isn't public" });
+      expect(out[0]).toMatchObject({ classification: "INSUFFICIENT_DATA", note: "Нет на Leetify или профиль скрыт" });
       expect(out[1].classification).toBe("NORMAL");
       expect(out[2]).toMatchObject({ classification: null, transient: true, retryAfterMs: 60_000 });
-      expect(out[2].note).toBe("Not on Leetify, and csst.at couldn't answer for this player: HTTP 503");
+      expect(out[2].note).toBe("Нет на Leetify, и csst.at не ответил по этому игроку: HTTP 503");
     });
   });
 
@@ -300,7 +323,7 @@ describe("lookupLobby", () => {
       const f = fake({ [ID(1)]: HIGH(), [ID(2)]: unreadable, [ID(3)]: AVERAGE() });
       const out = await lookupLobby(new LeetifyClient("k", f.fetchImpl), [ID(1), ID(2), ID(3)], { onSource: (id, source) => seen.push([id, source]) });
       expect(out.map((a) => [a.steamId, a.classification])).toEqual([[ID(1), "HIGH"], [ID(2), "INSUFFICIENT_DATA"], [ID(3), "NORMAL"]]);
-      expect(out[1].note).toBe("Leetify sent a profile the app couldn't read");
+      expect(out[1].note).toBe("Leetify прислал профиль, который приложение не смогло прочитать");
       expect(out[1].transient).toBeUndefined(); // settled: the same data would fail the same way in 15 s
       expect(seen).toContainEqual([ID(2), null]);
       expect(seen).not.toContainEqual([ID(2), "api"]);
@@ -310,7 +333,7 @@ describe("lookupLobby", () => {
       const sc = scraper({ [ID(2)]: unreadable, [ID(3)]: HIGH() });
       const out = await lookupLobby(new LeetifyClient("k", fake({ [ID(1)]: AVERAGE() }).fetchImpl), [ID(1), ID(2), ID(3)], { scrape: sc.scrape });
       expect(out.map((a) => a.classification)).toEqual(["NORMAL", "INSUFFICIENT_DATA", "HIGH"]);
-      expect(out[1].note).toBe("csst.at sent a profile the app couldn't read");
+      expect(out[1].note).toBe("csst.at прислал профиль, который приложение не смогло прочитать");
       expect(out[1].transient).toBeUndefined();
     });
 
@@ -319,7 +342,7 @@ describe("lookupLobby", () => {
       const out = await lookupLobby(new LeetifyClient("k", fake({ [ID(1)]: HIGH() }).fetchImpl), [ID(1), ID(2)], { scrape });
       expect(out[0].classification).toBe("HIGH");
       expect(out[1]).toMatchObject({ classification: "INSUFFICIENT_DATA" });
-      expect(out[1].note).toContain("The csst.at fallback couldn't check");
+      expect(out[1].note).toContain("csst.at проверить не смог");
       expect(out[1].note).toContain("boom");
       expect(out[1].transient).toBeUndefined();
     });

@@ -7,77 +7,77 @@ export function KeysView({ s }: { s: AppState }) {
   return (
     <>
       <ApiKeySection
-        title="Leetify API Key"
-        description="Used for every player lookup. Works without a key at stricter rate limits; a free developer key makes lookups fast and reliable."
+        title="Ключ API Leetify"
+        description="Необязательно. Даёт рейтинги Leetify, историю матчей и оценку репутации. Без ключа Leetify сейчас не отвечает — тогда статистика берётся с csst.at. Ключ бесплатный."
         linkLabel="leetify.com/app/developer"
         onOpenLink={() => bridge.openDeveloperPage()}
         hasKey={s.leetify.hasKey}
         statusLabel={
           !s.leetify.hasKey
-            ? "Not set (rate limited)"
+            ? s.leetify.needsKey ? "Не задан · Leetify требует ключ" : "Не задан (лимиты)"
             : s.leetify.reachable === false
-              ? "Saved · Unreachable"
-              : "Saved · Active"
+              ? "Сохранён · недоступен"
+              : "Сохранён · работает"
         }
-        statusTone={!s.leetify.hasKey ? "neutral" : s.leetify.reachable === false ? "bad" : "ok"}
-        placeholder="Paste Leetify API key"
-        savingLabel="Validating…"
+        statusTone={!s.leetify.hasKey ? (s.leetify.needsKey ? "bad" : "neutral") : s.leetify.reachable === false ? "bad" : "ok"}
+        placeholder="Вставьте ключ API Leetify"
+        savingLabel="Проверяем…"
         onSave={(k) => bridge.setApiKey(k)}
         onClear={() => bridge.clearApiKey()}
       />
 
       <ApiKeySection
-        title="Steam Web API Key"
-        description="Optional. Used to detect Steam friendship groups in your lobby so you can see who is queued together."
+        title="Ключ Steam Web API"
+        description="Необязательно. Нужен, чтобы находить группы друзей Steam в лобби и видеть, кто играет пати."
         linkLabel="steamcommunity.com/dev/apikey"
         onOpenLink={() => bridge.openSteamDeveloper()}
         hasKey={s.steam.hasKey}
-        statusLabel={s.steam.hasKey ? "Saved · Active" : "Optional · Not set"}
+        statusLabel={s.steam.hasKey ? "Сохранён · работает" : "Необязательно · не задан"}
         statusTone={s.steam.hasKey ? "ok" : "neutral"}
-        placeholder="Paste Steam Web API key"
-        savingLabel="Saving…"
+        placeholder="Вставьте ключ Steam Web API"
+        savingLabel="Сохраняем…"
         onSave={(k) => bridge.setSteamApiKey(k)}
         onClear={() => bridge.clearSteamApiKey()}
       />
 
       <ApiKeySection
-        title="CSRep.GG (FlareSolverr Proxy)"
-        description="Optional web scraping for CSRep Trust Score, bans, flags, and CS2 hours via a local FlareSolverr instance."
+        title="CSRep.GG через FlareSolverr (необязательно)"
+        description="Обычно не нужно: csrep.gg открывается во встроенном Chromium. Укажите адрес своего FlareSolverr, только если хотите ходить на csrep.gg через него."
         linkLabel="csrep.gg"
         onOpenLink={() => bridge.openCsrepPlayer("76561198149190660")}
         hasKey={s.csrep.hasProxy}
         statusLabel={
           !s.csrep.hasProxy
-            ? "Optional · Not set"
+            ? "Не используется"
             : s.csrep.reachable === false
-              ? "Saved · Unreachable"
+              ? "Сохранён · недоступен"
               : s.csrep.proxyUrl
-                ? `Saved · ${s.csrep.proxyUrl}`
-                : "Saved · Active"
+                ? `Сохранён · ${s.csrep.proxyUrl}`
+                : "Сохранён · работает"
         }
         statusTone={!s.csrep.hasProxy ? "neutral" : s.csrep.reachable === false ? "bad" : "ok"}
         placeholder="http://localhost:8191"
-        savingLabel="Saving…"
+        savingLabel="Сохраняем…"
         onSave={(url) => bridge.setFlaresolverrUrl(url)}
         onClear={() => bridge.clearFlaresolverrUrl()}
       />
 
       <ApiKeySection
-        title="FACEIT Data API Key"
-        description="Optional. Looks up CS2 FACEIT level and Elo directly from FACEIT when Leetify has no FACEIT data for a player."
+        title="Ключ FACEIT Data API"
+        description="Необязательно. Берёт уровень и Elo FACEIT напрямую у FACEIT, если их нет ни у Leetify, ни на csst.at."
         linkLabel="developers.faceit.com"
         onOpenLink={() => bridge.openFaceitDeveloper()}
         hasKey={s.faceit.hasKey}
         statusLabel={
           !s.faceit.hasKey
-            ? "Optional · Not set"
+            ? "Необязательно · не задан"
             : s.faceit.reachable === false
-              ? "Saved · Unreachable"
-              : "Saved · Active"
+              ? "Сохранён · недоступен"
+              : "Сохранён · работает"
         }
         statusTone={!s.faceit.hasKey ? "neutral" : s.faceit.reachable === false ? "bad" : "ok"}
-        placeholder="Paste FACEIT server-side API key"
-        savingLabel="Saving…"
+        placeholder="Вставьте server-side ключ FACEIT"
+        savingLabel="Сохраняем…"
         onSave={(k) => bridge.setFaceitApiKey(k)}
         onClear={() => bridge.clearFaceitApiKey()}
       />
@@ -151,10 +151,10 @@ function ApiKeySection({
 
       {hasKey ? (
         <div className="row" style={{ justifyContent: "space-between", paddingTop: 4 }}>
-          <span className="small muted">Key is stored securely in your local settings.</span>
+          <span className="small muted">Хранится в локальных настройках, зашифрован средствами Windows.</span>
           <button type="button" className="btn btn-sm btn-danger-outline" onClick={() => void onClear()}>
             <Trash2 size={13} />
-            <span>Remove key</span>
+            <span>Удалить</span>
           </button>
         </div>
       ) : (
@@ -174,8 +174,8 @@ function ApiKeySection({
               type="button"
               className="icon-btn input-eye"
               onClick={() => setShowKey((v) => !v)}
-              title={showKey ? "Hide key" : "Show key"}
-              aria-label={showKey ? "Hide key" : "Show key"}
+              title={showKey ? "Скрыть" : "Показать"}
+              aria-label={showKey ? "Скрыть" : "Показать"}
             >
               {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
             </button>
@@ -187,7 +187,7 @@ function ApiKeySection({
             onClick={() => void handleSave()}
           >
             {busy ? <Loader2 size={14} /> : <Check size={14} />}
-            <span>{busy ? savingLabel : "Save key"}</span>
+            <span>{busy ? savingLabel : "Сохранить"}</span>
           </button>
         </div>
       )}
