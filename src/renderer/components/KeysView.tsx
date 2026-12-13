@@ -41,6 +41,28 @@ export function KeysView({ s }: { s: AppState }) {
       />
 
       <ApiKeySection
+        title="Ключ CSRep API"
+        description="Нужен для данных csrep.gg, если сайт не пропускает программу через проверку Cloudflare (так бывает с мобильного интернета и VPN). Получить: войдите на csrep.gg через Steam → Docs / API → API Request Form."
+        linkLabel="csrep.gg/docs/api-request"
+        onOpenLink={() => bridge.openCsrepApiPage()}
+        hasKey={s.csrep.hasApiKey}
+        statusLabel={
+          !s.csrep.hasApiKey
+            ? "Не задан"
+            : s.csrep.reachable === false
+              ? "Сохранён · ошибка"
+              : s.csrep.reachable === true
+                ? "Сохранён · работает"
+                : "Сохранён"
+        }
+        statusTone={!s.csrep.hasApiKey ? "neutral" : s.csrep.reachable === false ? "bad" : "ok"}
+        placeholder="Вставьте ключ CSRep API"
+        savingLabel="Сохраняем…"
+        onSave={(k) => bridge.setCsrepApiKey(k)}
+        onClear={() => bridge.clearCsrepApiKey()}
+      />
+
+      <ApiKeySection
         title="CSRep.GG через FlareSolverr (необязательно)"
         description="Обычно не нужно: csrep.gg открывается во встроенном Chromium. Укажите адрес своего FlareSolverr, только если хотите ходить на csrep.gg через него."
         linkLabel="csrep.gg"

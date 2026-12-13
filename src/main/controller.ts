@@ -48,6 +48,8 @@ export interface Settings {
   hotkeys?: Partial<Hotkeys>;
   /** Look players up on csrep.gg (default on). */
   csrepEnabled?: boolean;
+  /** The person's CSRep API key (csrep.gg/docs/api-request): the lobby goes to CSRep's API instead of its pages. */
+  csrepApiKey?: string | null;
   /** Show the lobby list while TAB is held in CS2 (default on). */
   showOnTab?: boolean;
   /** The screen edge the overlay sits at (default right, clear of CS2's scoreboard and radar). */
@@ -133,6 +135,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     const proxyUrl = normalizeFlaresolverrUrl(this.settings.flaresolverrUrl || deps.flaresolverrUrl || "") ?? null;
     this.csrep = new CsrepScraper(proxyUrl, deps.csrepFetchImpl ?? deps.fetchImpl, undefined, {
       direct: !!deps.csrepFetchImpl && (this.settings.csrepEnabled ?? true),
+      apiKey: (this.settings.csrepEnabled ?? true) ? this.settings.csrepApiKey ?? null : null,
     });
     const faceitKey = this.settings.faceitKey || deps.faceitKey || null;
     this.faceit = new FaceitClient(faceitKey, deps.fetchImpl);
@@ -142,7 +145,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       version: deps.version,
       leetify: { hasKey: !!key, reachable: null, needsKey: false, fallback: { working: null, reason: null } },
       steam: { hasKey: !!steamKey },
-      csrep: { hasProxy: !!proxyUrl, proxyUrl, reachable: null, enabled: this.csrep.enabled },
+      csrep: { hasProxy: !!proxyUrl, proxyUrl, reachable: null, enabled: this.csrep.enabled, hasApiKey: !!this.settings.csrepApiKey },
       faceit: { hasKey: !!faceitKey, reachable: null },
       notice: null,
       game: { source: deps.source.kind, running: false, problem: null, hint: null, rosterUnavailable: false },
@@ -308,11 +311,39 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.update({ steam: { hasKey: !!this.steamKey } });
   }
 
+  /** Saves the person's CSRep API key: the lobby's CSRep data then comes from csrep.gg's API. */
+  setCsrepApiKey(raw: string): boolean {
+    const key = raw.trim();
+    if (!key) {
+      this.update({ notice: "Сначала вставьте ключ CSRep API." });
+      return false;
+    }
+    this.settings = { ...this.settings, csrepApiKey: key };
+    this.deps.store.save(this.settings);
+    if (this.settings.csrepEnabled ?? true) this.csrep.apiKey = key;
+    this.update({
+      csrep: { ...this.state.csrep, hasApiKey: true, reachable: null, enabled: this.csrep.enabled },
+      sitesNeedingCheck: this.state.sitesNeedingCheck.filter((h) => h !== CSREP_HOST),
+      notice: null,
+    });
+    this.lobby.forgetWhere((c) => !c.csrep);
+    return true;
+  }
+
+  /** Removes the CSRep API key: CSRep's pages are read again (when Cloudflare lets the app through). */
+  clearCsrepApiKey(): void {
+    this.settings = { ...this.settings, csrepApiKey: null };
+    this.deps.store.save(this.settings);
+    this.csrep.apiKey = null;
+    this.update({ csrep: { ...this.state.csrep, hasApiKey: false, reachable: null, enabled: this.csrep.enabled } });
+  }
+
   /** Switches reading csrep.gg directly on or off (a FlareSolverr proxy, when set, keeps working either way). */
   setCsrepEnabled(on: boolean): void {
     this.settings = { ...this.settings, csrepEnabled: on };
     this.deps.store.save(this.settings);
     this.csrep.direct = on && !!this.deps.csrepFetchImpl;
+    this.csrep.apiKey = on ? this.settings.csrepApiKey ?? null : null;
     const sitesNeedingCheck = on ? this.state.sitesNeedingCheck : this.state.sitesNeedingCheck.filter((h) => h !== CSREP_HOST);
     this.update({ csrep: { ...this.state.csrep, enabled: this.csrep.enabled, reachable: null }, sitesNeedingCheck });
     if (on) this.lobby.forgetWhere((c) => !c.csrep);
@@ -329,7 +360,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.deps.store.save(this.settings);
     this.csrep.flaresolverrUrl = normalized;
     this.csrep.resetClearance();
-    this.update({ csrep: { hasProxy: true, proxyUrl: normalized, reachable: null, enabled: true }, notice: null });
+    this.update({ csrep: { ...this.state.csrep, hasProxy: true, proxyUrl: normalized, reachable: null, enabled: true }, notice: null });
     this.lobby.clear();
     return true;
   }
@@ -341,7 +372,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     const fallbackUrl = normalizeFlaresolverrUrl(this.deps.flaresolverrUrl || "") ?? null;
     this.csrep.flaresolverrUrl = fallbackUrl;
     this.csrep.resetClearance();
-    this.update({ csrep: { hasProxy: !!fallbackUrl, proxyUrl: fallbackUrl, reachable: null, enabled: this.csrep.enabled } });
+    this.update({ csrep: { ...this.state.csrep, hasProxy: !!fallbackUrl, proxyUrl: fallbackUrl, reachable: null, enabled: this.csrep.enabled } });
     this.lobby.clear();
   }
 

@@ -23,6 +23,7 @@ import { overlayShown } from "../shared/overlay-keys";
 import { OVERWOLF_HOTKEYS } from "../shared/overwolf-hotkeys";
 import type { AppState } from "../shared/types";
 import { BrowserFetcher } from "./browser-fetch";
+import { CSREP_API_KEY_PAGE } from "./csrep-api";
 import { Controller, CSREP_HOST, CSST_HOST, type SettingsStore } from "./controller";
 import { checkHeroRuntime, configureHero, CSST_READY, onHeroStatus, scrapeCsstAtProfiles } from "./leetify-hero";
 import { keepClickThrough } from "./click-through";
@@ -644,6 +645,9 @@ if (!app.requestSingleInstanceLock()) {
       (typeof url === "string" ? controller.setFlaresolverrUrl(url) : false));
     ipcMain.handle("csrep:clear-proxy", () => controller.clearFlaresolverrUrl());
     ipcMain.handle("csrep:set-enabled", (_e, on: unknown) => controller.setCsrepEnabled(on === true));
+    ipcMain.handle("csrep:set-key", (_e, key: unknown) => (typeof key === "string" ? controller.setCsrepApiKey(key) : false));
+    ipcMain.handle("csrep:clear-key", () => controller.clearCsrepApiKey());
+    ipcMain.handle("csrep:open-key-page", () => openSafeExternal(CSREP_API_KEY_PAGE));
     ipcMain.handle("csrep:open-player", (_e, steamId: unknown) => {
       const url = controller.csrepPlayerUrl(String(steamId ?? ""));
       if (url) openSafeExternal(url);
@@ -686,7 +690,7 @@ if (!app.requestSingleInstanceLock()) {
     void checkHeroRuntime();
     // Find out now, on the desktop, whether csrep.gg wants its check passed, rather than in the first match.
     // Find out now, on the desktop, whether csrep.gg wants its check passed, rather than in the first match.
-    if (controller.csrep.enabled)
+    if (controller.csrep.enabled && !controller.csrep.apiKey)
       void sites.fetch(`https://${CSREP_HOST}/`, { headers: { Accept: "text/html" } }).then((r) => r.body?.cancel()).catch(() => {});
     // No automatic update check: it asks the original CS2Clean's releases, which this fork doesn't follow by itself.
     // Settings has a button for it.

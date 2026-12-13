@@ -227,8 +227,10 @@ export interface AppState {
     proxyUrl: string | null;
     /** null until the first lookup; false when CSRep or FlareSolverr couldn't be reached. */
     reachable: boolean | null;
-    /** Players are looked up on csrep.gg (directly, or through FlareSolverr). */
+    /** Players are looked up on csrep.gg (its API, its pages directly, or through FlareSolverr). */
     enabled: boolean;
+    /** A CSRep API key is saved. */
+    hasApiKey: boolean;
   };
   faceit: {
     /** A FACEIT Data API v4 key is saved (or set in FACEIT_API_KEY). */
@@ -358,6 +360,12 @@ export interface Bridge {
   clearSteamApiKey(): Promise<void>;
   /** Switches looking players up on csrep.gg on or off. */
   setCsrepEnabled(on: boolean): Promise<void>;
+  /** Saves a CSRep API key; false (with a notice) when empty. */
+  setCsrepApiKey(key: string): Promise<boolean>;
+  /** Removes the saved CSRep API key. */
+  clearCsrepApiKey(): Promise<void>;
+  /** Opens csrep.gg's page for requesting an API key. */
+  openCsrepApiPage(): Promise<void>;
   /** Saves a FlareSolverr proxy URL for CSRep.GG scraping; returns false if invalid. */
   setFlaresolverrUrl(url: string): Promise<boolean>;
   /** Removes the saved FlareSolverr proxy URL. */

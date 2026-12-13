@@ -9,6 +9,8 @@
 
 import type { CsrepSummary } from "../shared/types";
 import { isChallengeResponse } from "./cloudflare";
+import { fetchCsrepApi } from "./csrep-api";
+import { CsrepError } from "./csrep-error";
 import { parseCsrepHtml, type CsrepProfile } from "./csrep-parse";
 
 export type { CsrepProfile } from "./csrep-parse";
@@ -20,18 +22,7 @@ const DIRECT_TIMEOUT_MS = 15_000;
 export const CSREP_SCRAPE_DELAY_MS = 1000;
 const CSREP_CONCURRENCY = 2;
 
-export type CsrepErrorKind = "proxy-unreachable" | "cloudflare-blocked" | "rate-limit" | "http" | "network";
-
-export class CsrepError extends Error {
-  constructor(
-    public readonly kind: CsrepErrorKind,
-    message: string,
-    public readonly status?: number,
-  ) {
-    super(message);
-    this.name = "CsrepError";
-  }
-}
+export { CsrepError, type CsrepErrorKind } from "./csrep-error";
 
 export type FetchImpl = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
@@ -90,20 +81,23 @@ export class CsrepScraper {
 
   /** Fetch player pages straight through `fetchImpl` (a Cloudflare-aware session) when there is no FlareSolverr. */
   public direct: boolean;
+  /** The person's CSRep API key: with it, the whole lobby is one request to csrep.gg's API (csrep-api.ts). */
+  public apiKey: string | null;
 
   constructor(
     flaresolverrUrl: string | null = null,
     private readonly fetchImpl: FetchImpl = globalThis.fetch,
     private readonly playerOrigin: string = CSREP_PLAYER_ORIGIN,
-    options: { direct?: boolean } = {},
+    options: { direct?: boolean; apiKey?: string | null } = {},
   ) {
     this.flaresolverrUrl = flaresolverrUrl ? normalizeFlaresolverrUrl(flaresolverrUrl) : null;
     this.direct = options.direct ?? false;
+    this.apiKey = options.apiKey?.trim() || null;
   }
 
-  /** Whether player pages can be fetched at all: through FlareSolverr, or directly. */
+  /** Whether CSRep can be asked at all: its API (with a key), FlareSolverr, or the pages directly. */
   get enabled(): boolean {
-    return !!this.flaresolverrUrl || this.direct;
+    return !!this.apiKey || !!this.flaresolverrUrl || this.direct;
   }
 
   /** Direct mode: one player page through the Cloudflare-aware fetch. Throws cloudflare-blocked on the challenge. */
@@ -219,6 +213,7 @@ export class CsrepScraper {
   /** Fetches and parses a single player page, reusing cached cf_clearance when valid. */
   async fetchPlayer(steamId: string): Promise<CsrepProfile | null> {
     if (!STEAM64_RE.test(steamId)) return null;
+    if (this.apiKey) return (await fetchCsrepApi([steamId], this.apiKey, this.fetchImpl)).get(steamId) ?? null;
     if (!this.flaresolverrUrl) return this.direct ? this.fetchViaSession(steamId) : null;
     const cached = this.activeClearance();
     if (cached) {
@@ -235,6 +230,7 @@ export class CsrepScraper {
   async fetchPlayers(steamIds: string[], delayMs = CSREP_SCRAPE_DELAY_MS): Promise<Map<string, CsrepProfile>> {
     const out = new Map<string, CsrepProfile>();
     if (!this.enabled) return out;
+    if (this.apiKey) return fetchCsrepApi(steamIds, this.apiKey, this.fetchImpl);
     const valid = Array.from(new Set(steamIds.filter((id) => STEAM64_RE.test(id))));
     if (valid.length === 0) return out;
 

@@ -49,11 +49,11 @@ async function fetchCsrep(d: LobbyLookupDeps, steamIds: string[]): Promise<Map<s
     d.report({ site: "csrep", kind: "ok" });
     return map;
   } catch (e) {
-    if (e instanceof CsrepError && e.kind === "cloudflare-blocked" && !d.csrep.flaresolverrUrl) {
+    if (e instanceof CsrepError && e.kind === "cloudflare-blocked" && !d.csrep.flaresolverrUrl && !d.csrep.apiKey) {
       d.report({ site: "csrep", kind: "blocked" });
       return null;
     }
-    const shown = e instanceof CsrepError && (e.kind === "proxy-unreachable" || e.kind === "cloudflare-blocked");
+    const shown = e instanceof CsrepError && (e.kind === "proxy-unreachable" || e.kind === "cloudflare-blocked" || e.kind === "invalid-key");
     d.report({ site: "csrep", kind: "error", notice: shown ? message(e) : null });
     return null;
   }
