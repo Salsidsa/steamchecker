@@ -83,6 +83,8 @@ export class CsrepScraper {
   public direct: boolean;
   /** The person's CSRep API key: with it, the whole lobby is one request to csrep.gg's API (csrep-api.ts). */
   public apiKey: string | null;
+  /** Switched off in Settings: CSRep is asked by no route at all (API, FlareSolverr or pages). */
+  public off = false;
 
   constructor(
     flaresolverrUrl: string | null = null,
@@ -97,7 +99,7 @@ export class CsrepScraper {
 
   /** Whether CSRep can be asked at all: its API (with a key), FlareSolverr, or the pages directly. */
   get enabled(): boolean {
-    return !!this.apiKey || !!this.flaresolverrUrl || this.direct;
+    return !this.off && (!!this.apiKey || !!this.flaresolverrUrl || this.direct);
   }
 
   /** Direct mode: one player page through the Cloudflare-aware fetch. Throws cloudflare-blocked on the challenge. */
@@ -212,7 +214,7 @@ export class CsrepScraper {
 
   /** Fetches and parses a single player page, reusing cached cf_clearance when valid. */
   async fetchPlayer(steamId: string): Promise<CsrepProfile | null> {
-    if (!STEAM64_RE.test(steamId)) return null;
+    if (this.off || !STEAM64_RE.test(steamId)) return null;
     if (this.apiKey) return (await fetchCsrepApi([steamId], this.apiKey, this.fetchImpl)).get(steamId) ?? null;
     if (!this.flaresolverrUrl) return this.direct ? this.fetchViaSession(steamId) : null;
     const cached = this.activeClearance();
@@ -235,29 +237,36 @@ export class CsrepScraper {
     if (valid.length === 0) return out;
 
     const first = valid[0];
-    const firstProfile = await this.fetchPlayer(first);
+    const firstProfile = await this.fetchPlayer(first).catch((e: unknown) => {
+      throw e instanceof CsrepError ? new CsrepError(e.kind, e.message, e.status, out) : e;
+    });
     if (firstProfile) out.set(first, firstProfile);
 
     const rest = valid.slice(1);
     if (rest.length === 0) return out;
 
     let cursor = 0;
+    let stopped: CsrepError | null = null;
     const workerCount = Math.min(CSREP_CONCURRENCY, rest.length);
     const workers = Array.from({ length: workerCount }, async () => {
-      while (cursor < rest.length) {
+      while (cursor < rest.length && !stopped) {
         const sid = rest[cursor++];
         if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
         try {
           const p = await this.fetchPlayer(sid);
           if (p) out.set(sid, p);
         } catch (e) {
-          // Individual player failures in a batch don't discard already-fetched players.
-          // ...but a problem that blocks every player stops the batch.
-          if (e instanceof CsrepError && (e.kind === "proxy-unreachable" || e.kind === "cloudflare-blocked")) throw e;
+          // One player's failure costs only that player; a problem that blocks every player stops the batch, and
+          // the players read before it are still handed back (on the error).
+          if (e instanceof CsrepError && (e.kind === "proxy-unreachable" || e.kind === "cloudflare-blocked")) stopped ??= e;
         }
       }
     });
     await Promise.all(workers);
+    if (stopped) {
+      const e: CsrepError = stopped;
+      throw new CsrepError(e.kind, e.message, e.status, out);
+    }
     return out;
   }
 }

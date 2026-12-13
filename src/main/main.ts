@@ -297,6 +297,10 @@ function createDesktopWindow(showNow: boolean) {
   });
   // The app lives in the tray: the window opens from its icon (in development it opens at once).
   if (showNow) desktop.once("ready-to-show", () => desktop?.show());
+  // Windows shutting down or logging off: let the window really close, or the app would hold the shutdown up.
+  const letClose = () => { quitting = true; };
+  desktop.on("query-session-end", letClose);
+  desktop.on("session-end", letClose);
   // Closing the window hides it to the tray: the lookups and the Steam-overlay page keep going.
   desktop.on("close", (e) => {
     if (quitting) return;
@@ -698,7 +702,13 @@ if (!app.requestSingleInstanceLock()) {
       app.setLoginItemSettings({ openAtLogin: false, name: "electron.app.SteamChecker", args: STARTUP_ARGS });
     const mode = startupMode(process.argv, app.isPackaged);
     createDesktopWindow(mode.showWindow);
-    createTray();
+    try {
+      createTray();
+    } catch (e) {
+      // No tray icon: the window is the only way in, so it opens.
+      logLine(`tray icon not created: ${e instanceof Error ? e.message : e}`);
+      desktop?.once("ready-to-show", showDesktop);
+    }
     if (mode.notify && Notification.isSupported())
       new Notification({ title: "SteamChecker запущен", body: "Программа работает в трее. Нажмите на значок, чтобы открыть окно." }).show();
     controller.start();

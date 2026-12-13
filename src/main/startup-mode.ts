@@ -7,7 +7,12 @@ export const AUTOSTART_ARG = "--minimized";
 /** The app's AppUserModelId: names its autostart entry in the registry, and groups its taskbar icon and notifications. */
 export const APP_USER_MODEL_ID = "local.steamchecker.overlay";
 
-export function startupMode(argv: readonly string[], isPackaged: boolean): { showWindow: boolean; notify: boolean } {
-  if (!isPackaged) return { showWindow: true, notify: false };
+export function startupMode(
+  argv: readonly string[],
+  isPackaged: boolean,
+  platform: string = process.platform,
+): { showWindow: boolean; notify: boolean } {
+  // Outside Windows a tray icon may not show at all (GNOME without AppIndicator): the window opens.
+  if (!isPackaged || platform !== "win32") return { showWindow: true, notify: false };
   return { showWindow: false, notify: !argv.includes(AUTOSTART_ARG) };
 }

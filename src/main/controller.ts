@@ -137,6 +137,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       direct: !!deps.csrepFetchImpl && (this.settings.csrepEnabled ?? true),
       apiKey: (this.settings.csrepEnabled ?? true) ? this.settings.csrepApiKey ?? null : null,
     });
+    this.csrep.off = this.settings.csrepEnabled === false;
     const faceitKey = this.settings.faceitKey || deps.faceitKey || null;
     this.faceit = new FaceitClient(faceitKey, deps.fetchImpl);
     const steamKey = this.steamKey;
@@ -348,6 +349,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   setCsrepEnabled(on: boolean): void {
     this.settings = { ...this.settings, csrepEnabled: on };
     this.deps.store.save(this.settings);
+    this.csrep.off = !on;
     this.csrep.direct = on && !!this.deps.csrepFetchImpl;
     this.csrep.apiKey = on ? this.settings.csrepApiKey ?? null : null;
     const sitesNeedingCheck = on ? this.state.sitesNeedingCheck : this.state.sitesNeedingCheck.filter((h) => h !== CSREP_HOST);
@@ -366,7 +368,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.deps.store.save(this.settings);
     this.csrep.flaresolverrUrl = normalized;
     this.csrep.resetClearance();
-    this.update({ csrep: { ...this.state.csrep, hasProxy: true, proxyUrl: normalized, reachable: null, enabled: true }, notice: null });
+    this.update({ csrep: { ...this.state.csrep, hasProxy: true, proxyUrl: normalized, reachable: null, enabled: this.csrep.enabled }, notice: null });
     this.lobby.clear();
     return true;
   }

@@ -48,15 +48,16 @@ function htmlToText(html: string): string {
  */
 export function parseNum(raw: string | undefined): number | null {
   if (!raw) return null;
-  let s = raw.replace(/[\s\u00a0\u202f]/g, "");
+  let s = raw.replace(/[\s\u00a0\u202f]/g, "").replace(/[.,]+$/, "");
   if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
+  else if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, "").replace(",", "."); // "1.383" (de)
   else if (/^\d+,\d+$/.test(s)) s = s.replace(",", ".");
   const n = Number(s);
   return s !== "" && Number.isFinite(n) ? n : null;
 }
 
 /** A number in the page's text: digits with thousands spaces or separators and a decimal comma or point. */
-const NUM = "(\\d(?:[\\d.,\\u00a0\\u202f]|\\s(?=\\d{3}\\b))*)";
+const NUM = "(\\d(?:(?:[\\d.,\\u00a0\\u202f]|\\s(?=\\d{3}\\b))*\\d)?)";
 const after = (label: string, unit = "") => new RegExp(`${label}\\s+${NUM}\\s*${unit}`, "i");
 
 /** A list of "<check> <level> Impact" (the Anomalies section), read from just after its heading. */

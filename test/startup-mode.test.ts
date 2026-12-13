@@ -15,3 +15,9 @@ describe("startupMode", () => {
     expect(startupMode(["electron", "."], false)).toEqual({ showWindow: true, notify: false });
   });
 });
+
+describe("startupMode off Windows", () => {
+  it("opens the window where a tray icon may not show (Linux)", () => {
+    expect(startupMode(["SteamChecker"], true, "linux")).toEqual({ showWindow: true, notify: false });
+  });
+});

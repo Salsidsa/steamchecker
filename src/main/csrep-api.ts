@@ -36,7 +36,8 @@ function trustFrom(rep: Record<string, unknown> | null | undefined): number | nu
   if (!rep) return null;
   const raw = num(rep.trust_score) ?? num(rep.trustScore) ?? num(rep.trust) ?? num(rep.score);
   if (raw === null) return null;
-  return Math.round(raw <= 1 ? raw * 100 : raw);
+  // Only a value strictly between 0 and 1 is a fraction: 0 and 1 are scores out of 100 like any other.
+  return Math.round(raw > 0 && raw < 1 ? raw * 100 : raw);
 }
 
 /** The API's player as the profile the rest of the app knows from csrep.gg's page. */

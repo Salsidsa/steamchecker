@@ -74,6 +74,9 @@ function originOf(url: string): string {
   }
 }
 
+/** How long the request sent again after a solved challenge may take (ms). */
+const RETRY_TIMEOUT_MS = 20_000;
+
 /** Told when an answer turned out to be the real page (not Cloudflare's challenge). */
 export interface SolverHooks {
   onPassed?: (url: string) => void;
@@ -126,7 +129,8 @@ export function withChallengeSolver(
     const first = await inspect(await fetchFn(input, init));
     if (!first.challenged) return settle(url, first);
     if (!(await solveOnce(url))) return first.res;
-    return settle(url, await inspect(await fetchFn(input, init)));
+    // The caller's timeout may have run down while the window solved the challenge: the second request gets its own.
+    return settle(url, await inspect(await fetchFn(input, { ...init, signal: AbortSignal.timeout(RETRY_TIMEOUT_MS) })));
   };
 }
 

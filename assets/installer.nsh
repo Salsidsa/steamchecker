@@ -30,10 +30,16 @@
 !macroend
 
 !macro customInstall
-  ; The finish page's checkbox decides each time: an earlier choice is cleared and written again only while it is ticked.
-  DeleteRegValue HKCU "${SC_AUTOSTART_KEY}" "${SC_AUTOSTART_NAME}"
+  ; A fresh install: the finish page's checkbox decides. An update (silent ones included) keeps the person's choice,
+  ; made in Settings or at the first install; ticking the checkbox writes it again either way.
+  ${ifNot} ${isUpdated}
+    DeleteRegValue HKCU "${SC_AUTOSTART_KEY}" "${SC_AUTOSTART_NAME}"
+  ${endIf}
 !macroend
 
 !macro customUnInstall
-  DeleteRegValue HKCU "${SC_AUTOSTART_KEY}" "${SC_AUTOSTART_NAME}"
+  ; An update runs the old uninstaller first: the entry stays. Only a real uninstall removes it.
+  ${ifNot} ${isUpdated}
+    DeleteRegValue HKCU "${SC_AUTOSTART_KEY}" "${SC_AUTOSTART_NAME}"
+  ${endIf}
 !macroend

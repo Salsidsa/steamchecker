@@ -161,3 +161,42 @@ describe("settingsFileStore and the CSRep API key", () => {
     }
   });
 });
+
+describe("profileFromApi trust scale", () => {
+  it("reads 1 as 1%, not as a fraction meaning 100%", () => {
+    expect(profileFromApi({ ...PLAYER, reputation: { trust_score: 1 } }).trustScore).toBe(1);
+    expect(profileFromApi({ ...PLAYER, reputation: { trust_score: 0 } }).trustScore).toBe(0);
+    expect(profileFromApi({ ...PLAYER, reputation: { trust_score: 0.5 } }).trustScore).toBe(50);
+  });
+});
+
+describe("switching CSRep off", () => {
+  it("turns off every way to CSRep, FlareSolverr included", async () => {
+    const { CsrepScraper } = await import("../src/main/csrep");
+    const f = vi.fn(async () => json({ status: "OK", result: [PLAYER] }));
+    const scraper = new CsrepScraper("http://localhost:8191", f as unknown as typeof fetch, undefined, { direct: true, apiKey: "k" });
+    scraper.off = true;
+    expect(scraper.enabled).toBe(false);
+    expect((await scraper.fetchPlayers([A], 0)).size).toBe(0);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("shows as off in the app even with a proxy saved", async () => {
+    const { EventEmitter } = await import("node:events");
+    const { Controller } = await import("../src/main/controller");
+    const source = new EventEmitter() as import("../src/main/game/source").GameSource;
+    source.kind = "steam";
+    source.start = () => {};
+    source.stop = () => {};
+    let saved: Record<string, unknown> = { flaresolverrUrl: "http://localhost:8191/v1" };
+    const c = new Controller({
+      version: "test", source,
+      store: { load: () => saved, save: (s) => { saved = s as Record<string, unknown>; } },
+      overlay: { hotkey: "F8", detailHotkey: "F7", cycleHotkey: "F6", previousHotkey: "Shift+F6", mode: "none", visible: false, view: "lobby", focusSlot: null, siren: false },
+    });
+    expect(c.state.csrep.enabled).toBe(true);
+    c.setCsrepEnabled(false);
+    expect(c.state.csrep.enabled).toBe(false);
+    expect(c.csrep.enabled).toBe(false);
+  });
+});

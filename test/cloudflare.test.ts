@@ -270,3 +270,19 @@ describe("withPageFallback", () => {
     expect(await res.text()).toContain("_cf_chl_opt");
   });
 });
+
+describe("withChallengeSolver's second request", () => {
+  it("gets a timeout of its own, not the caller's, which may have run down while the window solved the challenge", async () => {
+    const { withChallengeSolver: wrap } = await import("../src/main/cloudflare");
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const fetchFn = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return signals.length === 1 ? response(CHALLENGE_HTML, 403, { "cf-mitigated": "challenge" }) : response("page");
+    });
+    const caller = AbortSignal.abort(); // as if its 20 s had passed during the solve
+    const res = await wrap(fetchFn, async () => true)("https://csst.at/profile/1", { signal: caller });
+    expect(await res.text()).toBe("page");
+    expect(signals[1]).not.toBe(caller);
+    expect(signals[1]?.aborted).toBe(false);
+  });
+});

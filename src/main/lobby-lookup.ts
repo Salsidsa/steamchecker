@@ -41,21 +41,26 @@ function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** CSRep's answers for these players; null when CSRep couldn't be read (its players are then asked again later). */
-async function fetchCsrep(d: LobbyLookupDeps, steamIds: string[]): Promise<Map<string, CsrepProfile> | null> {
-  if (!d.csrep.enabled) return new Map();
+/**
+ * CSRep's answers for these players, and whether CSRep stopped before answering for all of them (its players without an
+ * answer are then asked again soon). `map` is null when nothing could be read at all.
+ */
+async function fetchCsrep(d: LobbyLookupDeps, steamIds: string[]): Promise<{ map: Map<string, CsrepProfile> | null; cut: boolean }> {
+  if (!d.csrep.enabled) return { map: new Map(), cut: false };
   try {
     const map = await d.csrep.fetchPlayers(steamIds);
     d.report({ site: "csrep", kind: "ok" });
-    return map;
+    return { map, cut: false };
   } catch (e) {
+    // The players read before the problem keep their data (a challenge halfway through the lobby).
+    const partial = e instanceof CsrepError && e.partial?.size ? e.partial : null;
     if (e instanceof CsrepError && e.kind === "cloudflare-blocked" && !d.csrep.flaresolverrUrl && !d.csrep.apiKey) {
       d.report({ site: "csrep", kind: "blocked" });
-      return null;
+      return { map: partial, cut: true };
     }
     const shown = e instanceof CsrepError && (e.kind === "proxy-unreachable" || e.kind === "cloudflare-blocked" || e.kind === "invalid-key");
     d.report({ site: "csrep", kind: "error", notice: shown ? message(e) : null });
-    return null;
+    return { map: partial, cut: true };
   }
 }
 
@@ -100,6 +105,8 @@ export async function lookupLobbyPlayers(
   onEarly?: (answers: LobbyAnswer[]) => void,
 ): Promise<LobbyAnswer[]> {
   let csrepMap: Map<string, CsrepProfile> | null = new Map();
+  /** CSRep stopped before answering for everybody: whoever it has nothing for is asked again soon. */
+  let csrepCut = false;
   let faceitMap: Map<string, FaceitRankInfo> = new Map();
   let csstMap: Map<string, CsstSummary> | null = new Map();
   let earlyAnswers: LobbyAnswer[] | null = null;
@@ -113,7 +120,8 @@ export async function lookupLobbyPlayers(
       let next = csrepMap?.size ? enrichAnswerWithCsrep(a, csrepMap.get(a.steamId)) : a;
       if (faceitMap.size > 0) next = enrichAnswerWithFaceit(next, faceitMap.get(a.steamId));
       if (csstMap?.size) next = enrichAnswerWithCsst(next, csstMap.get(a.steamId));
-      const missed = (csrepMap === null && d.csrep.enabled) || (csstMap === null && !!d.csst);
+      const csrepMissed = d.csrep.enabled && csrepCut && !csrepMap?.has(a.steamId);
+      const missed = csrepMissed || (csstMap === null && !!d.csst);
       return missed && !next.transient
         ? { ...next, recheckAfterMs: Math.min(next.recheckAfterMs ?? ENRICHMENT_RECHECK_MS, ENRICHMENT_RECHECK_MS) }
         : next;
@@ -137,9 +145,10 @@ export async function lookupLobbyPlayers(
     return faceitPromise;
   };
 
-  const csrepPromise = fetchCsrep(d, steamIds).then((m) => {
-    csrepMap = m;
-    if (m?.size) reEmit();
+  const csrepPromise = fetchCsrep(d, steamIds).then((r) => {
+    csrepMap = r.map;
+    csrepCut = r.cut;
+    if (r.map?.size) reEmit();
   });
   const csstPromise = fetchCsst(d, steamIds).then((r) => {
     csstMap = r ? (r.summaries ?? new Map()) : d.csst ? null : new Map();

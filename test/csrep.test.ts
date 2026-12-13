@@ -646,3 +646,33 @@ describe("csrep anomalies", () => {
     expect(parseCsrepHtml(SAMPLE_CSREP_HTML, STEAM_A)?.anomalies).toEqual([]);
   });
 });
+
+describe("csrep in direct mode when Cloudflare steps in mid-batch", () => {
+  it("keeps the players already read, and still says the site wants its check", async () => {
+    let n = 0;
+    const fetchSpy = vi.fn(async () => (++n <= 2
+      ? new Response(SAMPLE_CSREP_HTML, { status: 200 })
+      : new Response("<html><title>Just a moment...</title><script>window._cf_chl_opt={}</script></html>", { status: 403, headers: { "cf-mitigated": "challenge" } })));
+    const scraper = new CsrepScraper(null, fetchSpy as unknown as typeof fetch, undefined, { direct: true });
+    const ids = ["76561198000000401", "76561198000000402", "76561198000000403", "76561198000000404"];
+    const err = await scraper.fetchPlayers(ids, 0).then(() => null, (e: unknown) => e as CsrepError);
+    expect(err?.kind).toBe("cloudflare-blocked");
+    expect(err?.partial?.size).toBe(2);
+  });
+});
+
+describe("parseNum", () => {
+  it("reads thousands with a dot (a German-locale page) and ignores a trailing separator", async () => {
+    const { parseNum } = await import("../src/main/csrep-parse");
+    expect(parseNum("1.383")).toBe(1383);
+    expect(parseNum("12.345.678")).toBe(12345678);
+    expect(parseNum("1.54")).toBe(1.54);
+    expect(parseNum("85,")).toBe(85);
+    expect(parseNum("99,2")).toBe(99.2);
+  });
+
+  it("doesn't let a number in the page end on a separator", () => {
+    const html = `<div>Trust Score <span>90%</span></div><div><span>ADR</span><span>85,</span></div>`;
+    expect(parseCsrepHtml(html, STEAM_A)?.adr).toBe(85);
+  });
+});
