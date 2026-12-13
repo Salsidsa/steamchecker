@@ -229,16 +229,10 @@ export interface AppState {
     hasKey: boolean;
   };
   csrep: {
-    /** A FlareSolverr proxy URL is saved (or set in FLARESOLVERR_URL). */
-    hasProxy: boolean;
-    /** The configured FlareSolverr URL (e.g. http://localhost:8191), or null. */
-    proxyUrl: string | null;
-    /** null until the first lookup; false when CSRep or FlareSolverr couldn't be reached. */
+    /** null until the first lookup; false when csrep.gg couldn't be read. */
     reachable: boolean | null;
-    /** Players are looked up on csrep.gg (its API, its pages directly, or through FlareSolverr). */
+    /** Players are looked up on csrep.gg (its pages, through the app's own browser). */
     enabled: boolean;
-    /** A CSRep API key is saved. */
-    hasApiKey: boolean;
   };
   faceit: {
     /** A FACEIT Data API v4 key is saved (or set in FACEIT_API_KEY). */
@@ -390,16 +384,6 @@ export interface Bridge {
   clearSteamApiKey(): Promise<void>;
   /** Switches looking players up on csrep.gg on or off. */
   setCsrepEnabled(on: boolean): Promise<void>;
-  /** Saves a CSRep API key; false (with a notice) when empty. */
-  setCsrepApiKey(key: string): Promise<boolean>;
-  /** Removes the saved CSRep API key. */
-  clearCsrepApiKey(): Promise<void>;
-  /** Opens csrep.gg's page for requesting an API key. */
-  openCsrepApiPage(): Promise<void>;
-  /** Saves a FlareSolverr proxy URL for CSRep.GG scraping; returns false if invalid. */
-  setFlaresolverrUrl(url: string): Promise<boolean>;
-  /** Removes the saved FlareSolverr proxy URL. */
-  clearFlaresolverrUrl(): Promise<void>;
   /** Opens the player's CSRep.GG profile in the browser. */
   openCsrepPlayer(steamId: string): Promise<void>;
   /** Opens the player's csst.at profile in the browser. */

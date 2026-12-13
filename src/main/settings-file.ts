@@ -15,9 +15,13 @@ export interface KeyCrypto {
   decrypt(base64: string): string;
 }
 
-/** The entries `save` writes itself. Everything else in the file is left alone. */
+/**
+ * The entries `save` writes itself. Everything else in the file is left alone. The CSRep API key and the FlareSolverr
+ * address belong to features that are gone: they are listed so that the next save drops them (a key stays nowhere).
+ */
 const OWN_KEYS = new Set([
-  "leetifyKey", "leetifyKeyEnc", "steamApiKey", "steamApiKeyEnc", "csrepApiKey", "csrepApiKeyEnc", "flaresolverrUrl",
+  "leetifyKey", "leetifyKeyEnc", "steamApiKey", "steamApiKeyEnc", "faceitKey", "faceitKeyEnc",
+  "csrepApiKey", "csrepApiKeyEnc", "flaresolverrUrl",
   "siren", "sirenVolume", "sirenThreshold", "overlayOpacity", "overlayScale", "autoHideOnLive",
   "autoOpenFriendsList", "hotkeys", "csrepEnabled", "showOnTab", "overlaySide",
 ]);
@@ -53,13 +57,11 @@ export function settingsFileStore(file: string, keychain: KeyCrypto): SettingsSt
         if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
         const leetifyKey = decryptKey(raw.leetifyKeyEnc, raw.leetifyKey, keychain);
         const steamApiKey = decryptKey(raw.steamApiKeyEnc, raw.steamApiKey, keychain);
-        const csrepApiKey = decryptKey(raw.csrepApiKeyEnc, raw.csrepApiKey, keychain);
-        const flaresolverrUrl = typeof raw.flaresolverrUrl === "string" && raw.flaresolverrUrl ? raw.flaresolverrUrl : null;
+        const faceitKey = decryptKey(raw.faceitKeyEnc, raw.faceitKey, keychain);
         return {
           leetifyKey,
           steamApiKey,
-          csrepApiKey,
-          flaresolverrUrl,
+          faceitKey,
           csrepEnabled: typeof raw.csrepEnabled === "boolean" ? raw.csrepEnabled : undefined,
           showOnTab: typeof raw.showOnTab === "boolean" ? raw.showOnTab : undefined,
           overlaySide: raw.overlaySide === "left" || raw.overlaySide === "right" ? raw.overlaySide : undefined,
@@ -96,9 +98,8 @@ export function settingsFileStore(file: string, keychain: KeyCrypto): SettingsSt
       else if (s.leetifyKey) out.leetifyKey = s.leetifyKey;
       if (s.steamApiKey && keychain.isAvailable()) out.steamApiKeyEnc = keychain.encrypt(s.steamApiKey);
       else if (s.steamApiKey) out.steamApiKey = s.steamApiKey;
-      if (s.csrepApiKey && keychain.isAvailable()) out.csrepApiKeyEnc = keychain.encrypt(s.csrepApiKey);
-      else if (s.csrepApiKey) out.csrepApiKey = s.csrepApiKey;
-      if (s.flaresolverrUrl) out.flaresolverrUrl = s.flaresolverrUrl;
+      if (s.faceitKey && keychain.isAvailable()) out.faceitKeyEnc = keychain.encrypt(s.faceitKey);
+      else if (s.faceitKey) out.faceitKey = s.faceitKey;
       // What this store doesn't own stays as it was.
       for (const [k, v] of Object.entries(readRaw(file))) if (!OWN_KEYS.has(k)) out[k] = v;
       writeFileSync(file, JSON.stringify(out, null, 2), { encoding: "utf8", mode: 0o600 });

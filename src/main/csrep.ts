@@ -1,24 +1,17 @@
-// CSRep.GG web scraper for https://csrep.gg/player/<steamId>.
-//
-// Direct mode (the app's default): the page is fetched through browser-fetch.ts, Electron's own Chromium session,
-// which keeps the cf_clearance cookie the person earned by passing Cloudflare's check once. When the page is still the
-// challenge, the batch stops with "cloudflare-blocked" and the app asks the person to pass the check.
-//
-// FlareSolverr mode (optional, when a proxy URL is configured): caches cf_clearance + User-Agent from FlareSolverr so
-// subsequent player pages can be fetched directly until the clearance expires or is re-challenged.
+// CSRep.GG's player pages, https://csrep.gg/player/<steamId>, read through browser-fetch.ts: Electron's own Chromium
+// session, which keeps the cf_clearance cookie the person earned by passing Cloudflare's check once. When the page is
+// still the challenge, the batch stops with "cloudflare-blocked" and the app asks the person to pass the check.
 
 import type { CsrepSummary } from "../shared/types";
 import { isChallengeResponse } from "./cloudflare";
-import { fetchCsrepApi } from "./csrep-api";
 import { CsrepError } from "./csrep-error";
 import { parseCsrepHtml, type CsrepProfile } from "./csrep-parse";
 
 export type { CsrepProfile } from "./csrep-parse";
 
 export const CSREP_PLAYER_ORIGIN = "https://csrep.gg/player";
-const CLEARANCE_TTL_MS = 25 * 60_000;
-const FLARESOLVERR_TIMEOUT_MS = 35_000;
-const DIRECT_TIMEOUT_MS = 15_000;
+/** One page, with room for a hidden window to pass Cloudflare's check first (browser-fetch.ts). */
+const PAGE_TIMEOUT_MS = 45_000;
 export const CSREP_SCRAPE_DELAY_MS = 1000;
 const CSREP_CONCURRENCY = 2;
 
@@ -26,89 +19,32 @@ export { CsrepError, type CsrepErrorKind } from "./csrep-error";
 
 export type FetchImpl = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
-interface CachedClearance {
-  cookieHeader: string;
-  userAgent: string;
-  obtainedAt: number;
-}
-
-interface FlareSolverrCookie {
-  name?: string;
-  value?: string;
-}
-
-interface FlareSolverrResponse {
-  status?: string;
-  message?: string;
-  solution?: {
-    url?: string;
-    status?: number;
-    response?: string;
-    cookies?: FlareSolverrCookie[];
-    userAgent?: string;
-  };
-}
-
 const STEAM64_RE = /^\d{17}$/;
 
-/** Normalizes a FlareSolverr base URL (e.g. "http://localhost:8191" -> "http://localhost:8191/v1"); null if invalid. */
-export function normalizeFlaresolverrUrl(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-  const cleanPath = parsed.pathname.replace(/\/+$/, "");
-  parsed.pathname = cleanPath.endsWith("/v1") ? cleanPath : `${cleanPath}/v1`;
-  parsed.search = "";
-  parsed.hash = "";
-  return parsed.toString();
-}
-
-function isCloudflareChallenge(res: Response, bodyText: string): boolean {
-  if (res.headers.get("cf-mitigated") === "challenge") return true;
-  return bodyText.includes("challenges.cloudflare.com") || bodyText.includes("_cf_chl_opt");
-}
-
-/** Scrapes https://csrep.gg/player/<steamId> using a FlareSolverr proxy and cached cf_clearance cookies. */
+/** Reads players' csrep.gg pages through the Cloudflare-aware fetch. */
 export class CsrepScraper {
-  private clearance: CachedClearance | null = null;
-  public flaresolverrUrl: string | null;
-
-  /** Fetch player pages straight through `fetchImpl` (a Cloudflare-aware session) when there is no FlareSolverr. */
-  public direct: boolean;
-  /** The person's CSRep API key: with it, the whole lobby is one request to csrep.gg's API (csrep-api.ts). */
-  public apiKey: string | null;
-  /** Switched off in Settings: CSRep is asked by no route at all (API, FlareSolverr or pages). */
+  /** Switched off in Settings: csrep.gg isn't asked at all. */
   public off = false;
 
+  /** `fetchImpl` is the Cloudflare-aware fetch; null (tests that leave CSRep out) means CSRep can't be asked. */
   constructor(
-    flaresolverrUrl: string | null = null,
-    private readonly fetchImpl: FetchImpl = globalThis.fetch,
+    private readonly fetchImpl: FetchImpl | null,
     private readonly playerOrigin: string = CSREP_PLAYER_ORIGIN,
-    options: { direct?: boolean; apiKey?: string | null } = {},
-  ) {
-    this.flaresolverrUrl = flaresolverrUrl ? normalizeFlaresolverrUrl(flaresolverrUrl) : null;
-    this.direct = options.direct ?? false;
-    this.apiKey = options.apiKey?.trim() || null;
-  }
+  ) {}
 
-  /** Whether CSRep can be asked at all: its API (with a key), FlareSolverr, or the pages directly. */
+  /** Whether csrep.gg is asked at all. */
   get enabled(): boolean {
-    return !this.off && (!!this.apiKey || !!this.flaresolverrUrl || this.direct);
+    return !this.off && this.fetchImpl !== null;
   }
 
-  /** Direct mode: one player page through the Cloudflare-aware fetch. Throws cloudflare-blocked on the challenge. */
-  private async fetchViaSession(steamId: string): Promise<CsrepProfile | null> {
+  /** One player's page; null when csrep.gg has no such player. Throws cloudflare-blocked on the challenge. */
+  async fetchPlayer(steamId: string): Promise<CsrepProfile | null> {
+    if (!this.enabled || !this.fetchImpl || !STEAM64_RE.test(steamId)) return null;
     let res: Response;
     try {
       res = await this.fetchImpl(`${this.playerOrigin}/${steamId}`, {
         headers: { Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
-        signal: AbortSignal.timeout(DIRECT_TIMEOUT_MS + 30_000), // room for a hidden window to pass the challenge
+        signal: AbortSignal.timeout(PAGE_TIMEOUT_MS),
       });
     } catch (e) {
       throw new CsrepError("network", `CSRep request failed: ${e instanceof Error ? e.message : String(e)}`);
@@ -122,117 +58,13 @@ export class CsrepScraper {
     return parseCsrepHtml(body, steamId);
   }
 
-  /** Clears cached cf_clearance cookies (e.g. when the proxy URL changes). */
-  resetClearance(): void {
-    this.clearance = null;
-  }
-
-  private activeClearance(): CachedClearance | null {
-    if (!this.clearance) return null;
-    if (Date.now() - this.clearance.obtainedAt > CLEARANCE_TTL_MS) {
-      this.clearance = null;
-      return null;
-    }
-    return this.clearance;
-  }
-
-  private async fetchDirect(steamId: string, c: CachedClearance): Promise<{ profile: CsrepProfile | null; challenged: boolean }> {
-    const url = `${this.playerOrigin}/${steamId}`;
-    let res: Response;
-    try {
-      res = await this.fetchImpl(url, {
-        headers: {
-          Cookie: c.cookieHeader,
-          "User-Agent": c.userAgent,
-          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        },
-        signal: AbortSignal.timeout(DIRECT_TIMEOUT_MS),
-      });
-    } catch (e) {
-      throw new CsrepError("network", `CSRep request failed: ${e instanceof Error ? e.message : String(e)}`);
-    }
-
-    if (res.status === 404) return { profile: null, challenged: false };
-    if (res.status === 429) throw new CsrepError("rate-limit", "CSRep rate limit reached (429).", 429);
-
-    const body = await res.text().catch(() => "");
-    if (res.status === 403 || isCloudflareChallenge(res, body)) {
-      this.clearance = null;
-      return { profile: null, challenged: true };
-    }
-    if (!res.ok) throw new CsrepError("http", `CSRep returned HTTP ${res.status}.`, res.status);
-    return { profile: parseCsrepHtml(body, steamId), challenged: false };
-  }
-
-  private async fetchViaFlaresolverr(steamId: string): Promise<CsrepProfile | null> {
-    if (!this.flaresolverrUrl) return null;
-    const targetUrl = `${this.playerOrigin}/${steamId}`;
-    let res: Response;
-    try {
-      res = await this.fetchImpl(this.flaresolverrUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          cmd: "request.get",
-          url: targetUrl,
-          maxTimeout: 30_000,
-        }),
-        signal: AbortSignal.timeout(FLARESOLVERR_TIMEOUT_MS),
-      });
-    } catch (e) {
-      throw new CsrepError(
-        "proxy-unreachable",
-        `Could not reach FlareSolverr: ${e instanceof Error ? e.message : String(e)}`,
-      );
-    }
-
-    if (!res.ok) {
-      throw new CsrepError("proxy-unreachable", `FlareSolverr returned HTTP ${res.status}.`, res.status);
-    }
-
-    const data = (await res.json()) as FlareSolverrResponse;
-    if (data.status !== "ok" || !data.solution) {
-      throw new CsrepError("cloudflare-blocked", data.message || "FlareSolverr failed to solve challenge.");
-    }
-
-    const cookies = (data.solution.cookies ?? [])
-      .filter((c): c is { name: string; value: string } => !!c.name && typeof c.value === "string")
-      .map((c) => `${c.name}=${c.value}`)
-      .join("; ");
-    if (cookies && data.solution.userAgent) {
-      this.clearance = {
-        cookieHeader: cookies,
-        userAgent: data.solution.userAgent,
-        obtainedAt: Date.now(),
-      };
-    }
-
-    if (data.solution.status === 404) return null;
-    if (data.solution.status === 429) throw new CsrepError("rate-limit", "CSRep rate limit reached (429).", 429);
-    return parseCsrepHtml(data.solution.response ?? "", steamId);
-  }
-
-  /** Fetches and parses a single player page, reusing cached cf_clearance when valid. */
-  async fetchPlayer(steamId: string): Promise<CsrepProfile | null> {
-    if (this.off || !STEAM64_RE.test(steamId)) return null;
-    if (this.apiKey) return (await fetchCsrepApi([steamId], this.apiKey, this.fetchImpl)).get(steamId) ?? null;
-    if (!this.flaresolverrUrl) return this.direct ? this.fetchViaSession(steamId) : null;
-    const cached = this.activeClearance();
-    if (cached) {
-      const direct = await this.fetchDirect(steamId, cached);
-      if (!direct.challenged) return direct.profile;
-    }
-    return this.fetchViaFlaresolverr(steamId);
-  }
-
   /**
-   * Scrapes a lobby batch of Steam64 IDs. Warms up cf_clearance on the first ID if needed,
-   * then fetches the rest at low concurrency with `delayMs` pacing.
+   * A lobby's players: the first one alone (it may bring up Cloudflare's check), then the rest at low concurrency with
+   * `delayMs` between pages. Cloudflare's check stops the batch; the players read before it come with the error.
    */
   async fetchPlayers(steamIds: string[], delayMs = CSREP_SCRAPE_DELAY_MS): Promise<Map<string, CsrepProfile>> {
     const out = new Map<string, CsrepProfile>();
     if (!this.enabled) return out;
-    if (this.apiKey) return fetchCsrepApi(steamIds, this.apiKey, this.fetchImpl);
     const valid = Array.from(new Set(steamIds.filter((id) => STEAM64_RE.test(id))));
     if (valid.length === 0) return out;
 
@@ -256,9 +88,8 @@ export class CsrepScraper {
           const p = await this.fetchPlayer(sid);
           if (p) out.set(sid, p);
         } catch (e) {
-          // One player's failure costs only that player; a problem that blocks every player stops the batch, and
-          // the players read before it are still handed back (on the error).
-          if (e instanceof CsrepError && (e.kind === "proxy-unreachable" || e.kind === "cloudflare-blocked")) stopped ??= e;
+          // One player's failure costs only that player; Cloudflare's check blocks every player, so it stops the batch.
+          if (e instanceof CsrepError && e.kind === "cloudflare-blocked") stopped ??= e;
         }
       }
     });

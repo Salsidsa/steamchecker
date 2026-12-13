@@ -167,7 +167,7 @@ Manages player lookups and caching:
 - Caches settled results in memory and on disk (`src/main/player-cache.ts`, `player-cache.json`, 6-hour TTL, capped at 500 entries)
 - Handles rate limiting and retries
 - Tops up player list with scraped data from csst.at when API returns "not found"
-- Enriches lobby rows in parallel from CSRep.GG (`src/main/csrep.ts`) when a CSRep API key is configured
+- Enriches lobby rows in parallel from csrep.gg's player pages (`src/main/csrep.ts`, read through the Cloudflare-aware `browser-fetch.ts`)
 - Only looks up the first 10 players of a lobby, plus up to 5 added by hand
 
 ### Leetify Client (`src/main/leetify.ts`)
@@ -261,7 +261,7 @@ Transparent, click-through window on top of CS2:
 
 Full-featured sidebar-navigated window (`Match`, `Keys & APIs`, `Keybinds & Overlay`, `Settings`) with a top action bar and persistent bottom status bar:
 - **Match & Lobby**: live lookup progress bar, team-grouped lobby list with player details, manual "Check a player" form (Steam source), and clear empty/community-server states
-- **Keys & APIs**: Leetify, optional Steam Web API, and optional CSRep.GG API key management with connection status badges
+- **Keys & APIs**: Leetify, optional Steam Web API and FACEIT key management with connection status badges
 - **Keybinds & Overlay**: the four overlay hotkeys with individual reset buttons and inline validation feedback, plus overlay opacity, UI scale, and auto-hide on live match toggle
 - **Settings**: desktop theme mode (`Dark` / `Light` / `System`), theme presets, custom accent color, layout density, siren volume & threshold (`High & Very High` vs `Very High Only`), ignore list shortcut, Start with Windows, auto-open Steam friends list, and inline update checker
 - **Status Bar**: continuous indicators for CS2 running state & game source, match lookup progress, `Leetify`, `csst.at` fallback, `CSRep.GG`, and `Steam` key status
@@ -288,7 +288,6 @@ Stored in `%APPDATA%\CS2Clean` (Windows), `data` beside `CS2Clean.exe` (the port
 interface Settings {
   leetifyKey?: string | null;      // Encrypted with the OS keychain; plain text only when none is available
   steamApiKey?: string | null;     // Optional, encrypted: friendship badges, and friend names for `status`
-  csrepApiKey?: string | null;     // Optional, encrypted: CSRep.GG enrichment
   siren?: boolean;                  // Default: true
   sirenVolume?: number;             // 0..1, Default: 0.22
   sirenThreshold?: "high" | "very_high"; // Default: "high"
@@ -388,4 +387,4 @@ npm run typecheck  # TypeScript type checking
 
 7. **Process isolation**: Steam coplay reading runs in a persistent separate utility process to prevent Steam client quirks from crashing the app without reloading native `koffi` bindings on every scan.
 
-8. **Encrypted API keys**: The Leetify, Steam Web API, and CSRep.GG keys are encrypted with the OS keychain (Windows DPAPI, Linux desktop keyring), and stored as plain text (with `0600` permissions) only when none is available.
+8. **Encrypted API keys**: The Leetify, Steam Web API, and FACEIT keys are encrypted with the OS keychain (Windows DPAPI, Linux desktop keyring), and stored as plain text (with `0600` permissions) only when none is available.

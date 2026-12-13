@@ -53,7 +53,7 @@ export function CsstLine({ c }: { c: CsstSummary | null | undefined }) {
 function csrepMissing(s: AppState, r: LobbyRow): string {
   if (r.status === "loading") return "загружается…";
   if (!s.csrep.enabled) return "выключен";
-  if (s.sitesNeedingCheck.includes(CSREP_HOST)) return "нет доступа: нужна проверка Cloudflare или ключ API";
+  if (s.sitesNeedingCheck.includes(CSREP_HOST)) return "нет доступа: нужна проверка Cloudflare";
   return "нет данных";
 }
 

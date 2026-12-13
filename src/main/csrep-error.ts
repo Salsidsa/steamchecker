@@ -1,8 +1,8 @@
-// What can go wrong asking CSRep.GG, for csrep.ts (the website) and csrep-api.ts (its API).
+// What can go wrong reading CSRep.GG's pages (csrep.ts).
 
 import type { CsrepProfile } from "./csrep-parse";
 
-export type CsrepErrorKind = "proxy-unreachable" | "cloudflare-blocked" | "invalid-key" | "rate-limit" | "http" | "network";
+export type CsrepErrorKind = "cloudflare-blocked" | "rate-limit" | "http" | "network";
 
 export class CsrepError extends Error {
   constructor(

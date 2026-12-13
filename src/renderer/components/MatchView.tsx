@@ -318,7 +318,7 @@ const LobbyLine = memo(function LobbyLine({
       )}
       {r.status === "ok" && (
         <div className="match-stats">
-          <CsrepLine c={r.csrep} missing={checks.includes("csrep.gg") ? "нет доступа (проверка Cloudflare или ключ API)" : "нет данных"} />
+          <CsrepLine c={r.csrep} missing={checks.includes("csrep.gg") ? "нет доступа (нужна проверка Cloudflare)" : "нет данных"} />
           <CsstLine c={r.csst} />
         </div>
       )}

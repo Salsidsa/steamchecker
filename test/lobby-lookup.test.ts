@@ -18,7 +18,7 @@ describe("lookupLobbyPlayers when Cloudflare stops CSRep halfway", () => {
     const d = {
       leetify: { apiKey: null, profile: async () => { throw new Error("unused"); } },
       csrep: {
-        enabled: true, flaresolverrUrl: null, apiKey: null,
+        enabled: true,
         fetchPlayers: async () => { throw new CsrepError("cloudflare-blocked", "challenge", 403, new Map([[A, profile(A)]])); },
       },
       faceit: { apiKey: null },

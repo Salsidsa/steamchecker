@@ -28,10 +28,31 @@ describe("settings file: save and load", () => {
     expect(settingsFileStore(file, keychain()).load()).toEqual({});
   });
 
+  it("keeps the FACEIT key across a restart, encrypted on disk", () => {
+    settingsFileStore(file, keychain()).save({ faceitKey: "F-key" });
+    expect(onDisk().faceitKeyEnc).toBe(Buffer.from("enc:F-key").toString("base64"));
+    expect(onDisk()).not.toHaveProperty("faceitKey");
+    expect(settingsFileStore(file, keychain()).load().faceitKey).toBe("F-key");
+  });
+
+  it("keeps the FACEIT key as plain text where there is no keychain", () => {
+    settingsFileStore(file, keychain(false)).save({ faceitKey: "F-key" });
+    expect(onDisk().faceitKey).toBe("F-key");
+    expect(settingsFileStore(file, keychain(false)).load().faceitKey).toBe("F-key");
+  });
+
+  it("forgets a removed FACEIT key", () => {
+    const store = settingsFileStore(file, keychain());
+    store.save({ faceitKey: "F-key" });
+    store.save({ faceitKey: null });
+    expect(onDisk()).not.toHaveProperty("faceitKeyEnc");
+    expect(store.load().faceitKey).toBeNull();
+  });
+
   it("round-trips the keys, siren, friends-list setting and hotkeys", () => {
     const store = settingsFileStore(file, keychain());
-    store.save({ leetifyKey: "L-key", steamApiKey: "S-key", flaresolverrUrl: "http://localhost:8191/v1", siren: false, autoOpenFriendsList: false, hotkeys: { cycle: "F8" } });
-    expect(store.load()).toEqual({ leetifyKey: "L-key", steamApiKey: "S-key", csrepApiKey: null, flaresolverrUrl: "http://localhost:8191/v1", siren: false, autoOpenFriendsList: false, hotkeys: { cycle: "F8" } });
+    store.save({ leetifyKey: "L-key", steamApiKey: "S-key", siren: false, autoOpenFriendsList: false, hotkeys: { cycle: "F8" } });
+    expect(store.load()).toEqual({ leetifyKey: "L-key", steamApiKey: "S-key", faceitKey: null, siren: false, autoOpenFriendsList: false, hotkeys: { cycle: "F8" } });
   });
 
   it("keeps the keys encrypted on disk when the keychain is available", () => {
@@ -81,6 +102,16 @@ describe("settings file: what a save leaves alone", () => {
     writeFileSync(file, JSON.stringify({ lastUpdateCheck: 1_700_000_000_000 }));
     settingsFileStore(file, keychain()).save({ siren: false, leetifyKey: "L-key" });
     expect(onDisk()).toMatchObject({ siren: false, lastUpdateCheck: 1_700_000_000_000 });
+  });
+
+  it("drops the CSRep API key and the FlareSolverr address an older build saved (those features are gone)", () => {
+    writeFileSync(file, JSON.stringify({ csrepApiKey: "c-key", csrepApiKeyEnc: "enc", flaresolverrUrl: "http://localhost:8191/v1", siren: true }));
+    settingsFileStore(file, keychain()).save({ siren: false });
+    const disk = onDisk();
+    expect(disk).toMatchObject({ siren: false });
+    expect(disk).not.toHaveProperty("csrepApiKey");
+    expect(disk).not.toHaveProperty("csrepApiKeyEnc");
+    expect(disk).not.toHaveProperty("flaresolverrUrl");
   });
 
   it("keeps entries it doesn't know, such as ones a newer version wrote", () => {

@@ -58,7 +58,6 @@ sudo chmod 4755 cs2clean-*/chrome-sandbox
 |----------|--------------|
 | `LEETIFY_API_KEY` | Your Leetify API key. A key saved in the app takes priority |
 | `STEAM_API_KEY` | Your Steam Web API key. A key saved in the app takes priority |
-| `CSREP_API_KEY` | Your CSRep.GG API key (`X-API-Key`). A key saved in the app takes priority |
 | `CS2CLEAN_CSST_ORIGIN` | The address the fallback reads csst.at from (default `https://csst.at`), for testing |
 
 ## UI development

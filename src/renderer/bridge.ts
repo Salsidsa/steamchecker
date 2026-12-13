@@ -125,7 +125,7 @@ function simulated(): Bridge {
         : { working: true, reason: null },
     },
     steam: { hasKey: false },
-    csrep: { hasProxy: false, proxyUrl: null, reachable: null, enabled: true, hasApiKey: false },
+    csrep: { reachable: null, enabled: true },
     faceit: { hasKey: false, reachable: null },
     notice: null,
     game: {
@@ -209,21 +209,7 @@ function simulated(): Bridge {
     openSteamDeveloper: async () => {},
     setSteamApiKey: async (key) => (key.trim() !== ""),
     clearSteamApiKey: async () => {},
-    setFlaresolverrUrl: async (url) => {
-      const trimmed = url.trim();
-      if (!trimmed) return false;
-      set({ csrep: { ...state.csrep, hasProxy: true, proxyUrl: trimmed, reachable: null, enabled: true } });
-      return true;
-    },
-    clearFlaresolverrUrl: async () => set({ csrep: { ...state.csrep, hasProxy: false, proxyUrl: null, reachable: null } }),
     setCsrepEnabled: async (on: boolean) => set({ csrep: { ...state.csrep, enabled: on } }),
-    setCsrepApiKey: async (key: string) => {
-      if (!key.trim()) return false;
-      set({ csrep: { ...state.csrep, hasApiKey: true } });
-      return true;
-    },
-    clearCsrepApiKey: async () => set({ csrep: { ...state.csrep, hasApiKey: false } }),
-    openCsrepApiPage: async () => {},
     openCsrepPlayer: async () => {},
     openCsstPlayer: async () => {},
     verifySite: async (host: string) => {

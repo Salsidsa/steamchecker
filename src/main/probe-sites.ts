@@ -60,11 +60,6 @@ app.whenReady().then(async () => {
   if (!only || only === "csst") await probeFetch(fetcher, "csst-leetify-extra", `https://csst.at/${steamId}/leetify-extra`, {
     "HX-Request": "true", "HX-Trigger": elementId, "HX-Target": elementId, "HX-Current-URL": profileUrl, Referer: profileUrl, Accept: "*/*",
   });
-  if (only === "api") {
-    const res = await fetcher.fetch(`https://csrep.gg/api/players?ids=${steamId}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(60_000) });
-    const body = await res.text();
-    console.log(`[api] HTTP ${res.status} ${res.headers.get("content-type")} cf-mitigated=${res.headers.get("cf-mitigated")} body: ${body.slice(0, 160).replace(/\s+/g, " ")}`);
-  }
   const frag = process.argv.find((a) => a.startsWith("--frag="))?.slice(7);
   if (frag)
     await probeFetch(fetcher, `csst-${frag}`, `https://csst.at/${steamId}/${frag}`, {

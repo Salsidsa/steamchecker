@@ -10,7 +10,7 @@ import { MAX_MANUAL } from "../shared/lobby-size";
 import { parseSteamInput } from "../shared/steam-id";
 import type { AppState, LobbyRow, MatchState, SirenThreshold, UpdateStatus } from "../shared/types";
 import type { GameSource } from "./game/source";
-import { CsrepScraper, normalizeFlaresolverrUrl } from "./csrep";
+import { CsrepScraper } from "./csrep";
 import { FaceitClient } from "./faceit";
 import { LeetifyClient, type DataSource, type LookupOptions } from "./leetify";
 import type { HeroScrape } from "./leetify-hero";
@@ -26,8 +26,6 @@ export interface Settings {
   leetifyKey?: string | null;
   /** The user's Steam Web API key (https://steamcommunity.com/dev/apikey). */
   steamApiKey?: string | null;
-  /** FlareSolverr proxy URL for CSRep.GG web scraping (e.g. http://localhost:8191). */
-  flaresolverrUrl?: string | null;
   /** The user's FACEIT Data API v4 key (https://developers.faceit.com). */
   faceitKey?: string | null;
   /** Siren when a HIGH player is found (default on). */
@@ -48,8 +46,6 @@ export interface Settings {
   hotkeys?: Partial<Hotkeys>;
   /** Look players up on csrep.gg (default on). */
   csrepEnabled?: boolean;
-  /** The person's CSRep API key (csrep.gg/docs/api-request): the lobby goes to CSRep's API instead of its pages. */
-  csrepApiKey?: string | null;
   /** Show the lobby list while TAB is held in CS2 (default on). */
   showOnTab?: boolean;
   /** The screen edge the overlay sits at (default right, clear of CS2's scoreboard and radar). */
@@ -75,14 +71,9 @@ export interface ControllerDeps {
   envKey?: string | null;
   /** Steam Web API key from STEAM_API_KEY environment variable. */
   steamApiKey?: string | null;
-  /** FlareSolverr proxy URL from FLARESOLVERR_URL environment variable. */
-  flaresolverrUrl?: string | null;
   /** FACEIT Data API v4 key from FACEIT_API_KEY environment variable. */
   faceitKey?: string | null;
-  /**
-   * The Cloudflare-aware fetch for csrep.gg (main.ts passes browser-fetch.ts's). With it, csrep.gg is read directly,
-   * without FlareSolverr; without it (tests), only a FlareSolverr URL turns CSRep on.
-   */
+  /** The Cloudflare-aware fetch for csrep.gg's pages (main.ts passes browser-fetch.ts's); without it CSRep is off. */
   csrepFetchImpl?: typeof fetch;
   /**
    * csst.at for every player of the lobby (main.ts passes scrapeCsstAtProfiles): its summaries go on the rows, and its
@@ -132,11 +123,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.settings = { ...deps.store.load() };
     const key = this.settings.leetifyKey || deps.envKey || null;
     this.leetify = new LeetifyClient(key, deps.fetchImpl);
-    const proxyUrl = normalizeFlaresolverrUrl(this.settings.flaresolverrUrl || deps.flaresolverrUrl || "") ?? null;
-    this.csrep = new CsrepScraper(proxyUrl, deps.csrepFetchImpl ?? deps.fetchImpl, undefined, {
-      direct: !!deps.csrepFetchImpl && (this.settings.csrepEnabled ?? true),
-      apiKey: (this.settings.csrepEnabled ?? true) ? this.settings.csrepApiKey ?? null : null,
-    });
+    this.csrep = new CsrepScraper(deps.csrepFetchImpl ?? null);
     this.csrep.off = this.settings.csrepEnabled === false;
     const faceitKey = this.settings.faceitKey || deps.faceitKey || null;
     this.faceit = new FaceitClient(faceitKey, deps.fetchImpl);
@@ -146,7 +133,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       version: deps.version,
       leetify: { hasKey: !!key, reachable: null, needsKey: false, fallback: { working: null, reason: null } },
       steam: { hasKey: !!steamKey },
-      csrep: { hasProxy: !!proxyUrl, proxyUrl, reachable: null, enabled: this.csrep.enabled, hasApiKey: !!this.settings.csrepApiKey },
+      csrep: { reachable: null, enabled: this.csrep.enabled },
       faceit: { hasKey: !!faceitKey, reachable: null },
       notice: null,
       game: { source: deps.source.kind, running: false, problem: null, hint: null, rosterUnavailable: false },
@@ -311,70 +298,14 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.update({ steam: { hasKey: !!this.steamKey } });
   }
 
-  /** Saves the person's CSRep API key: the lobby's CSRep data then comes from csrep.gg's API. */
-  setCsrepApiKey(raw: string): boolean {
-    const key = raw.trim();
-    if (!key) {
-      this.update({ notice: "Сначала вставьте ключ CSRep API." });
-      return false;
-    }
-    this.settings = { ...this.settings, csrepApiKey: key };
-    this.deps.store.save(this.settings);
-    if (this.settings.csrepEnabled ?? true) this.csrep.apiKey = key;
-    this.update({
-      csrep: { ...this.state.csrep, hasApiKey: true, reachable: null, enabled: this.csrep.enabled },
-      sitesNeedingCheck: this.state.sitesNeedingCheck.filter((h) => h !== CSREP_HOST),
-      notice: null,
-    });
-    this.lobby.forgetWhere((c) => !c.csrep);
-    return true;
-  }
-
-  /** Removes the CSRep API key: CSRep's pages are read again (when Cloudflare lets the app through). */
-  clearCsrepApiKey(): void {
-    this.settings = { ...this.settings, csrepApiKey: null };
-    this.deps.store.save(this.settings);
-    this.csrep.apiKey = null;
-    this.update({ csrep: { ...this.state.csrep, hasApiKey: false, reachable: null, enabled: this.csrep.enabled } });
-  }
-
-  /** Switches reading csrep.gg directly on or off (a FlareSolverr proxy, when set, keeps working either way). */
+  /** Switches reading csrep.gg on or off. */
   setCsrepEnabled(on: boolean): void {
     this.settings = { ...this.settings, csrepEnabled: on };
     this.deps.store.save(this.settings);
     this.csrep.off = !on;
-    this.csrep.direct = on && !!this.deps.csrepFetchImpl;
-    this.csrep.apiKey = on ? this.settings.csrepApiKey ?? null : null;
     const sitesNeedingCheck = on ? this.state.sitesNeedingCheck : this.state.sitesNeedingCheck.filter((h) => h !== CSREP_HOST);
     this.update({ csrep: { ...this.state.csrep, enabled: this.csrep.enabled, reachable: null }, sitesNeedingCheck });
     if (on) this.lobby.forgetWhere((c) => !c.csrep);
-  }
-
-  /** Saves a FlareSolverr proxy URL for CSRep.GG scraping and clears the lobby cache. */
-  setFlaresolverrUrl(raw: string): boolean {
-    const normalized = normalizeFlaresolverrUrl(raw);
-    if (!normalized) {
-      this.update({ notice: "Неверный адрес FlareSolverr (нужен http:// или https://)." });
-      return false;
-    }
-    this.settings = { ...this.settings, flaresolverrUrl: normalized };
-    this.deps.store.save(this.settings);
-    this.csrep.flaresolverrUrl = normalized;
-    this.csrep.resetClearance();
-    this.update({ csrep: { ...this.state.csrep, hasProxy: true, proxyUrl: normalized, reachable: null, enabled: this.csrep.enabled }, notice: null });
-    this.lobby.clear();
-    return true;
-  }
-
-  /** Removes the saved FlareSolverr proxy URL; FLARESOLVERR_URL takes over if set. */
-  clearFlaresolverrUrl(): void {
-    this.settings = { ...this.settings, flaresolverrUrl: null };
-    this.deps.store.save(this.settings);
-    const fallbackUrl = normalizeFlaresolverrUrl(this.deps.flaresolverrUrl || "") ?? null;
-    this.csrep.flaresolverrUrl = fallbackUrl;
-    this.csrep.resetClearance();
-    this.update({ csrep: { ...this.state.csrep, hasProxy: !!fallbackUrl, proxyUrl: fallbackUrl, reachable: null, enabled: this.csrep.enabled } });
-    this.lobby.clear();
   }
 
   /** Saves a FACEIT Data API v4 key and clears the lobby cache so missing FACEIT ranks are re-checked. */

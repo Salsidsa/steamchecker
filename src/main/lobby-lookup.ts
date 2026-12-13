@@ -54,12 +54,10 @@ async function fetchCsrep(d: LobbyLookupDeps, steamIds: string[]): Promise<{ map
   } catch (e) {
     // The players read before the problem keep their data (a challenge halfway through the lobby).
     const partial = e instanceof CsrepError && e.partial?.size ? e.partial : null;
-    if (e instanceof CsrepError && e.kind === "cloudflare-blocked" && !d.csrep.flaresolverrUrl && !d.csrep.apiKey) {
-      d.report({ site: "csrep", kind: "blocked" });
-      return { map: partial, cut: true };
-    }
-    const shown = e instanceof CsrepError && (e.kind === "proxy-unreachable" || e.kind === "cloudflare-blocked" || e.kind === "invalid-key");
-    d.report({ site: "csrep", kind: "error", notice: shown ? message(e) : null });
+    // Cloudflare's check wants the person: the window offers a button for it. Anything else (a page that failed, a rate
+    // limit) is said nowhere; its players are just asked again soon.
+    if (e instanceof CsrepError && e.kind === "cloudflare-blocked") d.report({ site: "csrep", kind: "blocked" });
+    else d.report({ site: "csrep", kind: "error", notice: null });
     return { map: partial, cut: true };
   }
 }

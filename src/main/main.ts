@@ -22,7 +22,6 @@ import { dirname, join } from "node:path";
 import { OVERWOLF_HOTKEYS } from "../shared/overwolf-hotkeys";
 import type { AppState } from "../shared/types";
 import { BrowserFetcher } from "./browser-fetch";
-import { CSREP_API_KEY_PAGE } from "./csrep-api";
 import { Controller, CSREP_HOST, CSST_HOST, type SettingsStore } from "./controller";
 import { checkHeroRuntime, configureHero, CSST_READY, onHeroStatus, scrapeCsstAtProfiles } from "./leetify-hero";
 import { keepClickThrough } from "./click-through";
@@ -638,7 +637,6 @@ if (!app.requestSingleInstanceLock()) {
       },
       envKey: process.env.LEETIFY_API_KEY?.trim() || null,
       steamApiKey: process.env.STEAM_API_KEY?.trim() || null,
-      flaresolverrUrl: process.env.FLARESOLVERR_URL?.trim() || null,
       faceitKey: process.env.FACEIT_API_KEY?.trim() || null,
       csrepFetchImpl: sites.fetch as typeof fetch,
       csst: (steamIds) => scrapeCsstAtProfiles(steamIds),
@@ -708,13 +706,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle("steam:open-developer", () => {
       openSafeExternal("https://steamcommunity.com/dev/apikey");
     });
-    ipcMain.handle("csrep:set-proxy", (_e, url: unknown) =>
-      (typeof url === "string" ? controller.setFlaresolverrUrl(url) : false));
-    ipcMain.handle("csrep:clear-proxy", () => controller.clearFlaresolverrUrl());
     ipcMain.handle("csrep:set-enabled", (_e, on: unknown) => controller.setCsrepEnabled(on === true));
-    ipcMain.handle("csrep:set-key", (_e, key: unknown) => (typeof key === "string" ? controller.setCsrepApiKey(key) : false));
-    ipcMain.handle("csrep:clear-key", () => controller.clearCsrepApiKey());
-    ipcMain.handle("csrep:open-key-page", () => openSafeExternal(CSREP_API_KEY_PAGE));
     ipcMain.handle("csrep:open-player", (_e, steamId: unknown) => {
       const url = controller.csrepPlayerUrl(String(steamId ?? ""));
       if (url) openSafeExternal(url);
@@ -783,7 +775,7 @@ if (!app.requestSingleInstanceLock()) {
       .catch((e: unknown) => logLine(`Steam-overlay page not started: ${e instanceof Error ? e.message : e}`));
     void checkHeroRuntime();
     // Find out now, on the desktop, whether csrep.gg wants its check passed, rather than in the first match.
-    if (controller.csrep.enabled && !controller.csrep.apiKey)
+    if (controller.csrep.enabled)
       void sites.fetch(`https://${CSREP_HOST}/`, { headers: { Accept: "text/html" } }).then((r) => r.body?.cancel()).catch(() => {});
     startUpdates(controller);
     snapshotWindows(process.env.SC_SNAPSHOT_DIR);
