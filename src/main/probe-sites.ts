@@ -13,7 +13,7 @@ import { BrowserFetcher } from "./browser-fetch";
 import { isChallengeResponse } from "./cloudflare";
 import { CSST_READY } from "./leetify-hero";
 
-const args = process.argv.slice(2).filter((a) => !a.startsWith("--") && !a.endsWith(".js"));
+const args = process.argv.slice(2).filter((a) => a.trim() !== "" && !a.startsWith("--") && !a.endsWith(".js"));
 const steamId = args.find((a) => /^\d{17}$/.test(a)) ?? "76561198034202275";
 const outDir = resolve(args.find((a) => !/^\d{17}$/.test(a)) ?? "fixtures/live");
 
