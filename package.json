@@ -2,7 +2,7 @@
   "name": "steamchecker",
   "productName": "SteamChecker",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "CS2 overlay: checks the players of your match on csrep.gg and csst.at (fork of CS2Clean).",
   "author": "SteamChecker (fork of CS2Clean)",
   "homepage": "https://github.com/papelblume/cs2clean",
@@ -104,7 +104,12 @@
       "createStartMenuShortcut": true,
       "shortcutName": "SteamChecker",
       "runAfterFinish": true,
-      "artifactName": "SteamChecker-Setup-${version}.${ext}"
+      "artifactName": "SteamChecker-Setup-${version}.${ext}",
+      "include": "assets/installer.nsh",
+      "installerLanguages": [
+        "ru_RU"
+      ],
+      "language": "1049"
     },
     "publish": null,
     "linux": {

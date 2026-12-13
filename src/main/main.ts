@@ -5,7 +5,7 @@
 //   electron . --replay=<file>     plays a recording, e.g. one made with --record
 //   ow-electron . --overwolf       Overwolf's CS2 game events and overlay (needs Overwolf's approval)
 //   ... --record                   with --overwolf: saves Overwolf's CS2 data to <userData>/recordings
-//   ... --minimized                start minimized to the taskbar (used when starting with Windows)
+//   ... --minimized                started by Windows (autostart): into the tray without a notification
 //
 // Player data comes from Leetify's Public API (main/leetify.ts), csrep.gg (main/csrep.ts) and csst.at
 // (main/leetify-hero.ts). The two websites sit behind Cloudflare and are read through Electron's own Chromium
@@ -15,7 +15,7 @@
 // default overlay is an ordinary see-through, click-through window kept on top of the game, which works
 // when CS2 runs in "Fullscreen Windowed" mode.
 
-import { app, BrowserWindow, ipcMain, safeStorage, screen, session, shell, utilityProcess, type UtilityProcess } from "electron";
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, session, shell, Tray, utilityProcess, type UtilityProcess } from "electron";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -29,6 +29,7 @@ import { keepClickThrough } from "./click-through";
 import { linuxOverlayWindowOptions, overlayBounds, OVERLAY_SIZE } from "./overlay-window";
 import { logLine, setLogFile } from "./logger";
 import { playerCacheFileStore } from "./player-cache";
+import { APP_USER_MODEL_ID, AUTOSTART_ARG, startupMode } from "./startup-mode";
 import { startWebOverlayServer, WEB_OVERLAY_PORTS, type WebOverlayServer } from "./web-overlay-server";
 import { shouldUseWaylandLayerShell, WaylandLayerOverlay } from "./wayland-overlay";
 import { ensurePortableDataDir, portableDataDir } from "./portable";
@@ -282,7 +283,11 @@ function load(win: BrowserWindow, page: "index" | "overlay") {
   else void win.loadFile(join(rendererDir, `${page}.html`));
 }
 
-function createDesktopWindow() {
+/** True once the person chose to quit (tray menu): closing the window then really closes it. */
+let quitting = false;
+let tray: Tray | null = null;
+
+function createDesktopWindow(showNow: boolean) {
   desktop = new BrowserWindow({
     width: 880, height: 680, minWidth: 640, minHeight: 520,
     title: "SteamChecker", backgroundColor: "#0d1014", show: false,
@@ -290,14 +295,48 @@ function createDesktopWindow() {
     autoHideMenuBar: true,
     webPreferences: webPreferences(),
   });
-  // Started with Windows: sit in the taskbar instead of opening over whatever the user is doing.
-  desktop.once("ready-to-show", () => (arg("minimized") ? desktop?.minimize() : desktop?.show()));
+  // The app lives in the tray: the window opens from its icon (in development it opens at once).
+  if (showNow) desktop.once("ready-to-show", () => desktop?.show());
+  // Closing the window hides it to the tray: the lookups and the Steam-overlay page keep going.
+  desktop.on("close", (e) => {
+    if (quitting) return;
+    e.preventDefault();
+    desktop?.hide();
+  });
   desktop.on("closed", () => {
     desktop = null;
-    app.quit(); // the overlay has no use without the app
+    app.quit();
   });
   lockNavigation(desktop);
   load(desktop, "index");
+}
+
+/** Brings the window up (from the tray, or when the app is started again). */
+function showDesktop(): void {
+  if (!desktop || desktop.isDestroyed()) return;
+  if (desktop.isMinimized()) desktop.restore();
+  desktop.show();
+  desktop.focus();
+}
+
+/** The tray icon: a click opens the window; its menu also copies the Steam-overlay page's address, or quits. */
+function createTray(): void {
+  const icon = nativeImage.createFromPath(join(root, "assets", "icon.png")).resize({ width: 16, height: 16 });
+  tray = new Tray(icon);
+  tray.setToolTip("SteamChecker");
+  const menu = () => Menu.buildFromTemplate([
+    { label: "Открыть SteamChecker", click: showDesktop },
+    {
+      label: "Скопировать адрес для оверлея Steam",
+      enabled: !!controller?.state.webOverlayUrl,
+      click: () => controller?.state.webOverlayUrl && clipboard.writeText(controller.state.webOverlayUrl),
+    },
+    { type: "separator" },
+    { label: "Выход", click: () => { quitting = true; app.quit(); } },
+  ]);
+  tray.on("click", showDesktop);
+  // Built when it opens, so "copy" is enabled as soon as the page is up.
+  tray.on("right-click", () => tray?.popUpContextMenu(menu()));
 }
 
 /** Opens only validated http(s) URLs in the user's browser. */
@@ -473,7 +512,7 @@ function snapshotWindows(dir: string | undefined): void {
 
 /** Starting with Windows, minimized: a login item for the installed app or the extracted portable folder (Windows
  *  matches it by path and args, so a moved portable folder needs it switched off and on again). */
-const STARTUP_ARGS = ["--minimized"];
+const STARTUP_ARGS = [AUTOSTART_ARG];
 const startup = {
   get: () => app.getLoginItemSettings({ args: STARTUP_ARGS }).openAtLogin,
   set: (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, args: STARTUP_ARGS }),
@@ -503,15 +542,15 @@ if (portableData && ensurePortableDataDir(portableData)) {
   app.setPath("sessionData", portableData);
 }
 
+// The same id as the installer's shortcuts: it names the autostart entry (the installer's checkbox writes that one too).
+if (process.platform === "win32") app.setAppUserModelId(APP_USER_MODEL_ID);
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
-    if (desktop) {
-      if (desktop.isMinimized()) desktop.restore();
-      desktop.focus();
-    }
-  });
+  // Started again (the desktop shortcut) while it already runs in the tray: open the window.
+  app.on("second-instance", showDesktop);
+  app.on("before-quit", () => { quitting = true; });
 
   const overlay = setupOverlay();
 
@@ -653,7 +692,15 @@ if (!app.requestSingleInstanceLock()) {
 
     // The window follows the fallback's status, and a broken one shows up now, not at the first unknown player.
     onHeroStatus((s) => controller.setFallback(s));
-    createDesktopWindow();
+    // An autostart entry an earlier build may have written under Electron's default name: the one that counts now is
+    // named after APP_USER_MODEL_ID (Settings and the installer's checkbox).
+    if (app.isPackaged && process.platform === "win32")
+      app.setLoginItemSettings({ openAtLogin: false, name: "electron.app.SteamChecker", args: STARTUP_ARGS });
+    const mode = startupMode(process.argv, app.isPackaged);
+    createDesktopWindow(mode.showWindow);
+    createTray();
+    if (mode.notify && Notification.isSupported())
+      new Notification({ title: "SteamChecker запущен", body: "Программа работает в трее. Нажмите на значок, чтобы открыть окно." }).show();
     controller.start();
     // CS2 in exclusive fullscreen hides every window over it; Steam's own overlay doesn't. The list is served as a page for
     // its browser (Shift+Tab -> web browser -> pin), on this PC only.
@@ -674,6 +721,8 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on("will-quit", () => {
+    tray?.destroy();
+    tray = null;
     webOverlay?.close();
     waylandOverlay?.dispose();
     waylandOverlay = null;

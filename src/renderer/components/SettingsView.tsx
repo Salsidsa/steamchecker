@@ -241,7 +241,7 @@ export function SettingsView({ s, theme }: SettingsViewProps) {
             <div className="setting-row">
               <div className="setting-info">
                 <div className="setting-label">Запускать вместе с Windows</div>
-                <div className="setting-hint">При входе в систему приложение запускается свёрнутым на панель задач.</div>
+                <div className="setting-hint">При входе в систему программа запускается в трее, без окна.</div>
               </div>
               <button
                 type="button"
