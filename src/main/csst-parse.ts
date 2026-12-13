@@ -111,7 +111,9 @@ export function textOf(html: string, id: string): string | null {
 export function parseCsstAtHtml(html: string, steamId: string): LeetifyProfile | null {
   if (!html || !steamId) return null;
 
-  const textFor = (key: string) => textOf(html, `leetify-${key}-${steamId}`);
+  // A browser showing the page adds the pro comparison after each stat ("7.62° beats 24 of 33 pros"): cut it off,
+  // or its numbers would be read as the stat.
+  const textFor = (key: string) => textOf(html, `leetify-${key}-${steamId}`)?.replace(/\s*\bbeats\b[\s\S]*$/i, "") ?? null;
 
   /** The last number of the element's text ("585ms" is 585, "8.58°" is 8.58). */
   const getValue = (key: string): number | null => {

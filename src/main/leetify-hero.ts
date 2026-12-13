@@ -48,8 +48,8 @@ const DEFAULT_ORIGIN = "https://csst.at";
  * loading, or the page has had 8 seconds. A JavaScript expression run in the page (browser-fetch.ts renderPage).
  */
 export const CSST_READY = `(() => {
-  const slot = document.querySelector('[data-slot="cstracker"]');
-  return !slot || !slot.querySelector('.provider-loader') || performance.now() > 8000;
+  const loading = document.querySelector('[data-slot="cstracker"] .provider-loader, [data-slot="leetify"] .provider-loader');
+  return !loading || performance.now() > 12000;
 })()`;
 const REQUEST_TIMEOUT_MS = 20_000;
 /** The pause between one player's request to csst.at and the next, in ms. csst.at is a website, not an API: go easy on it. */
@@ -60,9 +60,9 @@ let fetchOverride: FetchImpl | null = null;
 let originOverride: string | null = null;
 /** Opens a page in a window and gives back its HTML once loaded (browser-fetch.ts renderPage); null: no windows (tests). */
 let renderOverride: ((url: string) => Promise<string | null>) | null = null;
-/** Players whose rendered page had no Premier either, and until when that is taken as the answer. */
-const noPremierUntil = new Map<string, number>();
-const NO_PREMIER_TTL_MS = 6 * 60 * 60 * 1000;
+/** Players whose page, opened in a window, had no Premier or Leetify numbers either, and until when that is the answer. */
+const nothingMoreUntil = new Map<string, number>();
+const NOTHING_MORE_TTL_MS = 6 * 60 * 60 * 1000;
 const statusListeners = new Set<(s: HeroStatus) => void>();
 
 /**
@@ -168,12 +168,14 @@ export async function scrapeCsstAtProfiles(steamIds: string[], delayMs = SCRAPE_
           const cf = isChallengeResponse(res.status, res.headers.get("cf-mitigated"), body);
           if (res.status === 200 && !cf) {
             readPage(sid, body);
-            // Premier comes from a block the page loads in the browser: open the page in a window for it, unless that
-            // was done lately and showed none (an unranked player).
-            if (renderOverride && summaries.get(sid)?.premier === null && (noPremierUntil.get(sid) ?? 0) < Date.now()) {
+            // Premier and, for a player csst.at hasn't shown lately, the Leetify numbers come from blocks the page loads
+            // in the browser: open the page in a window for them, unless that was done lately and showed nothing more
+            // (an unranked player without a Leetify profile).
+            const lacking = (sm: CsstSummary | undefined) => !!sm && (sm.premier === null || sm.aim === null);
+            if (renderOverride && lacking(summaries.get(sid)) && (nothingMoreUntil.get(sid) ?? 0) < Date.now()) {
               const rendered = await renderOverride(`${origin}/profile/${sid}`).catch(() => null);
               if (rendered) readPage(sid, rendered, { fillGaps: true });
-              if (rendered && summaries.get(sid)?.premier === null) noPremierUntil.set(sid, Date.now() + NO_PREMIER_TTL_MS);
+              if (rendered && lacking(summaries.get(sid))) nothingMoreUntil.set(sid, Date.now() + NOTHING_MORE_TTL_MS);
             }
           }
           else if (res.status !== 404) {

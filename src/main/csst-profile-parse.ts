@@ -125,7 +125,7 @@ export function parseCsstProfile(html: string, steamId: string): CsstSummary | n
     premierPeak: rated.peak,
     ...faceit(html),
     ...steam(html, steamId),
-    kd: toNumber(textOf(html, `leetify-kd-${steamId}`)?.match(/[\d.]+(?=\D*$)/)?.[0]),
+    kd: toNumber(textOf(html, `leetify-kd-${steamId}`)?.replace(/\s*\bbeats\b[\s\S]*$/i, "").match(/[\d.]+(?=\D*$)/)?.[0]),
     aim: leetify?.rating?.aim ?? null,
     preaim: leetify?.stats?.preaim ?? null,
     reactionMs: leetify?.stats?.reaction_time_ms ?? null,

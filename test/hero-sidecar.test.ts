@@ -87,6 +87,20 @@ describe("browserless csst.at fallback", () => {
     }
   });
 
+  it("opens the page in a window when the fetched page has no Leetify numbers yet (csst.at loads them later)", async () => {
+    const full = readFileSync(join(process.cwd(), "fixtures/csst-profile.html"), "utf8").replaceAll(S1MPLE, ID_A);
+    const noLeetify = full.replace(new RegExp(`id="leetify-(aim|preaim|reaction-time|kd)-${ID_A}"`, "g"), 'id="pending"');
+    const render = vi.fn(async () => full);
+    configureHero({ fetchImpl: (async () => new Response(noLeetify, { status: 200 })) as unknown as typeof fetch, renderImpl: render });
+    try {
+      const res = await scrapeCsstAtProfiles(["76561198000000777".replace("777", "777")].map(() => ID_A), 0);
+      expect(render).toHaveBeenCalledTimes(1);
+      expect(res.summaries?.get(ID_A)).toMatchObject({ aim: 96.6, preaim: 7.62, reactionMs: 461 });
+    } finally {
+      configureHero({ renderImpl: null });
+    }
+  });
+
   it("doesn't open a window when the fetched page already has Premier", async () => {
     const full = readFileSync(join(process.cwd(), "fixtures/csst-profile.html"), "utf8").replaceAll(S1MPLE, ID_A);
     const render = vi.fn(async () => full);

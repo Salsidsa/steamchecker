@@ -199,6 +199,28 @@ describe("SteamSource", () => {
     src.stop();
   });
 
+  it("keeps the players CS2 reported first when it reports the rest of the match minutes later (a real Mirage match)", async () => {
+    const t = () => Math.floor(Date.now() / 1000);
+    let entries: CoplayEntry[] = [];
+    const { src, push, matches } = make(() => entries);
+    src.start();
+    push({ map: "de_mirage", mode: "competitive", phase: "warmup" });
+    entries = [E(1, t() - 2), E(2, t() - 2)];                 // the first 2 reported at once
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(matches.at(-1)!.players.map((p) => p.name).sort()).toEqual(["Nova", "p1", "p2"]);
+
+    for (let i = 0; i < 10; i++) {                             // ~100 s later CS2 reports 5 more (the feed's heartbeat goes on)
+      await vi.advanceTimersByTimeAsync(10_000);
+      push({ map: "de_mirage", mode: "competitive", phase: "live" });
+    }
+    entries = [...entries, ...[3, 4, 5, 6, 7].map((n) => E(n, t() - 1))];
+    await vi.advanceTimersByTimeAsync(12_000);
+    push({ map: "de_mirage", mode: "competitive", phase: "live" });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(matches.at(-1)!.players.map((p) => p.name).sort()).toEqual(["Nova", "p1", "p2", "p3", "p4", "p5", "p6", "p7"]);
+    src.stop();
+  });
+
   it("keeps a player found earlier in the match when a later scan misses them", async () => {
     const t = () => Math.floor(Date.now() / 1000);
     let list = [1, 2, 3].map((n) => E(n, t() - 5));

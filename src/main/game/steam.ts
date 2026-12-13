@@ -13,6 +13,7 @@ import { matchProfileFriends } from "../steam/miniprofile";
 import { matchLobbyNames, type NameCandidate } from "../steam/name-match";
 import type { GameState } from "../steam/gsi";
 import type { FriendsWindow } from "../steam/friends-window";
+import { logLine } from "../logger";
 import { othersToFind, pickFriends, pickMatchPlayers } from "../steam/pick";
 import { matchFriends, type FriendMatch, type UiResult } from "../steam/steam-ui";
 import { MAX_MANUAL } from "../../shared/lobby-size";
@@ -433,12 +434,16 @@ export class SteamSource extends GameSource {
       });
       if (this.inMap) {
         // Detect a new match group: significant time gap from the previous group, or all current players
-        // have disappeared from the coplay list (a new server on the same map).
+        // have disappeared from the coplay list (a new server on the same map). Only while the game hasn't said
+        // when this map loaded: CS2 reports a match's players to Steam in batches minutes apart (seen on a real PC,
+        // 2026-12-13: 2 players, then 5 more ~100 s later), which looks exactly like that; with the map's start
+        // known, a new match comes with a new map from the game-state feed instead.
         const groupStart = picked.players.length > 0 ? Math.min(...picked.players.map((e) => e.time)) : 0;
-        if (picked.players.length > 0 && this.groupStart != null && groupStart - this.groupStart > 60) {
+        const guessNewMatch = this.matchStart == null;
+        if (guessNewMatch && picked.players.length > 0 && this.groupStart != null && groupStart - this.groupStart > 60) {
           // New match: time gap indicates a fresh game session.
           this.clearRoster();
-        } else if (picked.players.length > 0 && this.players.length > 0) {
+        } else if (guessNewMatch && picked.players.length > 0 && this.players.length > 0) {
           // Check if all current players have left (no overlap in Steam IDs).
           const currentIds = new Set(picked.players.map((e) => e.steamId));
           const allGone = this.players.every((p) => !p.steamId || !currentIds.has(p.steamId));
@@ -462,7 +467,10 @@ export class SteamSource extends GameSource {
         });
         for (const f of friends)
           byId.set(f.steamId, { slot: 0, name: f.name ?? "Неизвестный игрок", steamId: f.steamId, side: null, isLocal: false });
+        const before = this.players.length;
         this.players = [...byId.values()].slice(0, others).map((p, i) => ({ ...p, slot: i + 1 }));
+        if (this.players.length !== before)
+          logLine(`roster: ${this.players.length} of ${others} other players (Steam's list gave ${picked.players.length} this scan, ${friends.length} friends added)`);
         await this.updateStatusFriends(res.friends ?? [], local, others);
         this.openFriendsWindowInWarmup(res.friends ?? [], others);
         await this.updateUiFriends(res.friends ?? [], local);

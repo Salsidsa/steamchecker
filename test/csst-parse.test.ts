@@ -146,3 +146,18 @@ describe("parseCsstAtHtml: reading an element's text", () => {
     expect(parseCsstAtHtml(p("aim", "<svg stroke-width=\"1.75\"></svg>"), ID)).toBeNull();
   });
 });
+
+describe("csst.at stats as a browser shows them", () => {
+  it("reads the stat, not the pro comparison the page adds after it", async () => {
+    const { parseCsstAtHtml } = await import("../src/main/csst-parse");
+    const sid = "76561198034202275";
+    const html = `
+      <div id="leetify-preaim-${sid}"><p>Preaim</p><p>7.62° <span>beats 24 of 33 pros</span></p></div>
+      <div id="leetify-reaction-time-${sid}"><p>TTD</p><p>461ms <span>beats 8 of 33 pros</span></p></div>
+      <div id="leetify-aim-${sid}"><p>Aim</p><p>96.6 <span>beats 30 of 33 pros</span></p></div>`;
+    const p = parseCsstAtHtml(html, sid);
+    expect(p?.stats?.preaim).toBe(7.62);
+    expect(p?.stats?.reaction_time_ms).toBe(461);
+    expect(p?.rating?.aim).toBe(96.6);
+  });
+});
