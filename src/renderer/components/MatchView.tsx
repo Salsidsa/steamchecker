@@ -7,7 +7,7 @@ import { groupColor } from "../group-color";
 import { GroupStack } from "../group-stack";
 import { PlayerClass } from "../parts";
 import { PlayerRanks } from "../ranks";
-import { SiteChips } from "../sites";
+import { CsrepLine, CsstLine } from "../lobby-board";
 import { PlayerDetailsModal } from "./PlayerDetailsModal";
 
 const MODES: Record<string, string> = {
@@ -260,7 +260,6 @@ const LobbyLine = memo(function LobbyLine({
           <PlayerRanks m={r.detail?.metrics} faceit={r.faceit} csst={r.csst} />
           {(r.isLocal || r.via) && <PlayerTags r={r} />}
         </div>
-        <SiteChips r={r} sitesNeedingCheck={checks} />
       </div>
       <PlayerClass r={r} />
       <button
@@ -316,6 +315,12 @@ const LobbyLine = memo(function LobbyLine({
         <span title="SteamID неизвестен">
           <Search size={13} className="dim" />
         </span>
+      )}
+      {r.status === "ok" && (
+        <div className="match-stats">
+          <CsrepLine c={r.csrep} missing={checks.includes("csrep.gg") ? "нет доступа (проверка Cloudflare или ключ API)" : "нет данных"} />
+          <CsstLine c={r.csst} />
+        </div>
       )}
     </div>
   );

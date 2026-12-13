@@ -75,3 +75,9 @@ describe("parseCsstProfile (csst.at/profile/<id>)", () => {
     expect(r?.aim).toBeNull();
   });
 });
+
+describe("parseCsstProfile K/D", () => {
+  it("reads the Leetify K/D csst.at shows", () => {
+    expect(parseCsstProfile(PROFILE_HTML, S1MPLE)?.kd).toBe(1.35);
+  });
+});

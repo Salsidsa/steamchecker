@@ -15,12 +15,10 @@
 // default overlay is an ordinary see-through, click-through window kept on top of the game, which works
 // when CS2 runs in "Fullscreen Windowed" mode.
 
-import { app, BrowserWindow, globalShortcut, ipcMain, safeStorage, screen, session, shell, utilityProcess, type UtilityProcess } from "electron";
+import { app, BrowserWindow, ipcMain, safeStorage, screen, session, shell, utilityProcess, type UtilityProcess } from "electron";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Hotkeys } from "../shared/hotkeys";
-import { overlayShown } from "../shared/overlay-keys";
 import { OVERWOLF_HOTKEYS } from "../shared/overwolf-hotkeys";
 import type { AppState } from "../shared/types";
 import { BrowserFetcher } from "./browser-fetch";
@@ -28,10 +26,9 @@ import { CSREP_API_KEY_PAGE } from "./csrep-api";
 import { Controller, CSREP_HOST, CSST_HOST, type SettingsStore } from "./controller";
 import { checkHeroRuntime, configureHero, CSST_READY, onHeroStatus, scrapeCsstAtProfiles } from "./leetify-hero";
 import { keepClickThrough } from "./click-through";
-import { keepOverlayPositionedAndOnTop, linuxOverlayWindowOptions, overlayBounds, OVERLAY_SIZE } from "./overlay-window";
+import { linuxOverlayWindowOptions, overlayBounds, OVERLAY_SIZE } from "./overlay-window";
 import { logLine, setLogFile } from "./logger";
 import { playerCacheFileStore } from "./player-cache";
-import { TabWatcher } from "./tab-watch";
 import { startWebOverlayServer, WEB_OVERLAY_PORTS, type WebOverlayServer } from "./web-overlay-server";
 import { shouldUseWaylandLayerShell, WaylandLayerOverlay } from "./wayland-overlay";
 import { ensurePortableDataDir, portableDataDir } from "./portable";
@@ -269,13 +266,9 @@ let desktop: BrowserWindow | null = null;
 let overlayWin: BrowserWindow | null = null;
 let waylandOverlay: WaylandLayerOverlay | null = null;
 let controller: Controller;
-/** TAB held in CS2 shows the lobby next to the scoreboard (main/tab-watch.ts); Windows and the app's own overlay only. */
-let tabWatcher: TabWatcher | null = null;
 /** The player list for the Steam overlay's browser, on 127.0.0.1 (main/web-overlay-server.ts). */
 let webOverlay: WebOverlayServer | null = null;
 
-/** The screen edge the overlay was last put at, to move it when the setting changes while it shows. */
-let overlaySide: "left" | "right" | null = null;
 /** The siren ignore list in the app's data folder (main/siren-ignore.ts); made when the app starts. */
 let sirenIgnore: SirenIgnoreList | null = null;
 
@@ -350,22 +343,6 @@ function setupOverlay(): AppState["overlay"] {
   // Our own see-through window on top of the game, with global hotkeys (registered by the controller).
   app.whenReady().then(() => createOverlayWindow());
   return { ...base, mode: "window" };
-}
-
-/** Registers the overlay window's hotkeys system-wide; returns why not when one is taken. */
-function applyHotkeys(h: Hotkeys): string | null {
-  globalShortcut.unregisterAll();
-  const keys = [h.lobby, h.detail, h.cycle, h.previous];
-  const ok = [
-    globalShortcut.register(h.lobby, () => controller?.toggleOverlay()),
-    globalShortcut.register(h.detail, () => controller?.toggleDetail()),
-    globalShortcut.register(h.cycle, () => controller?.cyclePlayer()),
-    globalShortcut.register(h.previous, () => controller?.previousPlayer()),
-  ];
-  const taken = keys.filter((_, i) => !ok[i]);
-  if (taken.length === 0) return null;
-  globalShortcut.unregisterAll();
-  return `${taken.join(" и ")}: уже занято другой программой. Выберите другую клавишу.`;
 }
 
 function startOverwolfOverlay(overlayApi: any) {
@@ -462,26 +439,14 @@ function createOverlayWindow(): BrowserWindow {
   return overlayWin;
 }
 
-/** Shows or hides the overlay window to match the app state (hotkeys, warm-up, match going live). */
+/**
+ * The app's own overlay window never shows: CS2 in exclusive fullscreen would hide it anyway, and the list lives in the
+ * Steam overlay's browser (web-overlay-server.ts). The window stays, hidden, to play the siren.
+ */
 function syncOverlay() {
-  if (!controller) return;
   const win = overlayWin && !overlayWin.isDestroyed() ? overlayWin : null;
-  if (!win) return;
-  const want = overlayShown(controller.state.overlay);
-  if (waylandOverlay) {
-    if (want && !waylandOverlay.visible) waylandOverlay.show();
-    else if (!want && waylandOverlay.visible) waylandOverlay.hide();
-    return;
-  }
-  const side = controller.state.overlay.side;
-  const bounds = () => overlayBounds(screen.getPrimaryDisplay().workArea, side);
-  if (want && !win.isVisible()) {
-    win.showInactive();
-    keepOverlayPositionedAndOnTop(win, bounds());
-    keepClickThrough(win); // the window manager can undo it while it maps the window (main/click-through.ts)
-  } else if (!want && win.isVisible()) win.hide();
-  else if (want && side !== overlaySide) win.setBounds(bounds());
-  overlaySide = side;
+  if (win?.isVisible()) win.hide();
+  if (waylandOverlay?.visible) waylandOverlay.hide();
 }
 
 // ------------------------------------------------------------------ app
@@ -586,7 +551,6 @@ if (!app.requestSingleInstanceLock()) {
       csrepFetchImpl: sites.fetch as typeof fetch,
       csst: (steamIds) => scrapeCsstAtProfiles(steamIds),
       overlay,
-      applyHotkeys: overlay.mode === "window" ? applyHotkeys : undefined,
       // Store (MSIX) installs can't add a plain login item, so they don't offer it.
       startup: app.isPackaged && process.platform === "win32" && !process.windowsStore ? startup : undefined,
       sirenIgnore: () => sirenIgnore!.ids(),
@@ -604,14 +568,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle("hotkey:reset", () => controller.resetHotkeys());
     ipcMain.handle("startup:set", (_e, on: unknown) => controller.setStartWithWindows(on === true));
     ipcMain.handle("friends-window:set", (_e, on: unknown) => controller.setAutoOpenFriendsList(on === true));
-    ipcMain.handle("hotkey:pause", (_e, paused: unknown) => {
-      if (overlay.mode !== "window") return;
-      if (paused === true) globalShortcut.unregisterAll();
-      else {
-        const o = controller.state.overlay;
-        applyHotkeys({ lobby: o.hotkey, detail: o.detailHotkey, cycle: o.cycleHotkey, previous: o.previousHotkey });
-      }
-    });
+    ipcMain.handle("hotkey:pause", () => {}); // no hotkeys any more: the list is used with the mouse
     ipcMain.handle("overlay:toggle", () => controller.toggleOverlay());
     ipcMain.handle("overlay:detail", () => controller.toggleDetail());
     ipcMain.handle("overlay:cycle", () => controller.cyclePlayer());
@@ -707,15 +664,7 @@ if (!app.requestSingleInstanceLock()) {
         logLine(`Steam-overlay page on port ${new URL(s.url).port}`);
       })
       .catch((e: unknown) => logLine(`Steam-overlay page not started: ${e instanceof Error ? e.message : e}`));
-    if (overlay.mode === "window") {
-      tabWatcher = new TabWatcher(
-        (held) => controller.setTabHeld(held),
-        () => controller.state.game.running && controller.state.overlay.showOnTab,
-      );
-      tabWatcher.start();
-    }
     void checkHeroRuntime();
-    // Find out now, on the desktop, whether csrep.gg wants its check passed, rather than in the first match.
     // Find out now, on the desktop, whether csrep.gg wants its check passed, rather than in the first match.
     if (controller.csrep.enabled && !controller.csrep.apiKey)
       void sites.fetch(`https://${CSREP_HOST}/`, { headers: { Accept: "text/html" } }).then((r) => r.body?.cancel()).catch(() => {});
@@ -725,8 +674,6 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on("will-quit", () => {
-    globalShortcut.unregisterAll();
-    tabWatcher?.stop();
     webOverlay?.close();
     waylandOverlay?.dispose();
     waylandOverlay = null;

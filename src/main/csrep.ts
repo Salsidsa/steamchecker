@@ -265,6 +265,7 @@ export class CsrepScraper {
 /** Converts a parsed CSRep profile into the slim UI summary stored on a LobbyRow. */
 export function toCsrepSummary(p: CsrepProfile): CsrepSummary {
   return {
+    anomalies: p.anomalies ?? [],
     trustScore: p.trustScore,
     bansCount: p.bansCount,
     flagsCount: p.flagsCount,

@@ -624,3 +624,25 @@ describe("parseCsrepHtml on a real csrep.gg page", () => {
     expect(parseCsrepHtml(html, STEAM_A)).toMatchObject({ cs2Hours: 1383, inventoryUsd: 1234 });
   });
 });
+
+describe("csrep anomalies", () => {
+  const REAL = readFileSync(join(process.cwd(), "fixtures/csrep-player.html"), "utf8");
+
+  it("lists every anomaly check with its impact", () => {
+    expect(parseCsrepHtml(REAL, STEAM_A)?.anomalies).toEqual([
+      { name: "Skill-group Expectations", impact: "No" },
+      { name: "Match Manipulation", impact: "No" },
+      { name: "Lobby Quality", impact: "No" },
+      { name: "Medal Boosting", impact: "No" },
+    ]);
+  });
+
+  it("reads an anomaly that has an impact", () => {
+    const html = REAL.replace("<span>Match Manipulation</span></div>\n<div><span>No Impact", "<span>Match Manipulation</span></div>\n<div><span>High Impact");
+    expect(parseCsrepHtml(html, STEAM_A)?.anomalies).toContainEqual({ name: "Match Manipulation", impact: "High" });
+  });
+
+  it("is an empty list when the page has no anomaly section", () => {
+    expect(parseCsrepHtml(SAMPLE_CSREP_HTML, STEAM_A)?.anomalies).toEqual([]);
+  });
+});

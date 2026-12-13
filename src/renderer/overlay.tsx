@@ -1,14 +1,20 @@
-// The in-game overlay window's page (the app's own see-through window over CS2). The panel is in overlay-view.tsx.
+// The app's hidden overlay window: it shows nothing (the player list is in the Steam overlay's browser, web.html) and
+// only plays the siren when the app raises an alert.
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { Overlay } from "./overlay-view";
-import "./style.css";
+import { useAppState } from "./useAppState";
+import { useSiren } from "./use-siren";
+
+function SirenPlayer() {
+  useSiren(useAppState());
+  return null;
+}
 
 const root = document.getElementById("root");
 if (root)
   createRoot(root).render(
     <StrictMode>
-      <Overlay />
+      <SirenPlayer />
     </StrictMode>,
   );

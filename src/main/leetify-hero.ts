@@ -116,10 +116,10 @@ function csstOrigin(): string {
 }
 
 
-/** The newer read's values, and the older one's where the newer has none. */
-function mergeSummaries(older: CsstSummary, newer: CsstSummary): CsstSummary {
-  const known = Object.fromEntries(Object.entries(newer).filter(([, v]) => v !== null)) as Partial<CsstSummary>;
-  return { ...older, ...known };
+/** The first read's values, and the later one's only where the first had none. */
+function fillGaps(first: CsstSummary, later: CsstSummary): CsstSummary {
+  const known = Object.fromEntries(Object.entries(first).filter(([, v]) => v !== null && v !== undefined)) as Partial<CsstSummary>;
+  return { ...later, ...known };
 }
 
 /**
@@ -139,14 +139,18 @@ export async function scrapeCsstAtProfiles(steamIds: string[], delayMs = SCRAPE_
     let next = 0;
     let cloudflareBlocked = false;
 
-    /** Reads a page; with keepFetched, a field the new page lacks keeps what the first read found. */
-    const readPage = (sid: string, html: string, o: { keepFetched?: boolean } = {}) => {
+    /**
+     * Reads a page. `fillGaps`: the page as a browser window showed it, which only fills in what the fetched page
+     * lacked (Premier): its stats carry extra numbers the browser adds (the comparison with pros), so what the fetched
+     * page said is never replaced.
+     */
+    const readPage = (sid: string, html: string, o: { fillGaps?: boolean } = {}) => {
       const profile = parseCsstAtHtml(html, sid);
       const summary = parseCsstProfile(html, sid);
       debug("hero", sid, "→ parsed:", profile ? "leetify" : "-", summary ? "summary" : "-");
-      if (profile) profiles.set(sid, profile);
+      if (profile && !(o.fillGaps && profiles.has(sid))) profiles.set(sid, profile);
       const before = summaries.get(sid);
-      if (summary) summaries.set(sid, o.keepFetched && before ? mergeSummaries(before, summary) : summary);
+      if (summary) summaries.set(sid, o.fillGaps && before ? fillGaps(before, summary) : summary);
     };
 
     const worker = async () => {
@@ -168,7 +172,7 @@ export async function scrapeCsstAtProfiles(steamIds: string[], delayMs = SCRAPE_
             // was done lately and showed none (an unranked player).
             if (renderOverride && summaries.get(sid)?.premier === null && (noPremierUntil.get(sid) ?? 0) < Date.now()) {
               const rendered = await renderOverride(`${origin}/profile/${sid}`).catch(() => null);
-              if (rendered) readPage(sid, rendered, { keepFetched: true });
+              if (rendered) readPage(sid, rendered, { fillGaps: true });
               if (rendered && summaries.get(sid)?.premier === null) noPremierUntil.set(sid, Date.now() + NO_PREMIER_TTL_MS);
             }
           }

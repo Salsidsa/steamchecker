@@ -1,27 +1,7 @@
-// CSRep.GG and csst.at in the windows: a line of chips under a player's name (overlay and match list), and the two
-// sections of a player's card. Words and tones come from site-facts.ts.
+// CSRep.GG and csst.at on a player's card: the two sections of details (the lines under each name are in lobby-board.tsx).
 
-import type { CsrepSummary, CsstSummary, LobbyRow } from "../shared/types";
-import { csrepChips, csstChips, grouped, hoursText, type Chip } from "./site-facts";
-
-const CSREP_HOST = "csrep.gg";
-
-/** The chips of both sites for one player. Bans and flags first; nothing at all while the player is being looked up. */
-export function SiteChips({ r, sitesNeedingCheck }: { r: LobbyRow; sitesNeedingCheck: string[] }) {
-  if (r.status !== "ok") return null;
-  const chips: Chip[] = [
-    ...(r.csrep ? csrepChips(r.csrep) : []),
-    ...(r.csst ? csstChips(r.csst) : []),
-  ];
-  if (!r.csrep && sitesNeedingCheck.includes(CSREP_HOST))
-    chips.unshift({ text: "CSRep: нужна проверка", tone: "warn", title: "csrep.gg ждёт, пока вы пройдёте проверку Cloudflare в окне приложения" });
-  if (chips.length === 0) return null;
-  return (
-    <span className="chips">
-      {chips.map((c, i) => <span key={i} className={`chip tone-${c.tone}`} title={c.title}>{c.text}</span>)}
-    </span>
-  );
-}
+import type { CsrepSummary, CsstSummary } from "../shared/types";
+import { grouped, hoursText } from "./site-facts";
 
 const show = (v: number | null | undefined, digits = 0, unit = ""): string =>
   v == null ? "–" : `${digits ? v.toFixed(digits) : grouped(v)}${unit}`;

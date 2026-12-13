@@ -1,4 +1,4 @@
-import { Bell, BellOff, Layers, Volume2 } from "lucide-react";
+import { Bell, BellOff, Volume2 } from "lucide-react";
 import type { AppState } from "../../shared/types";
 import { mapName } from "../brand";
 import { bridge } from "../bridge";
@@ -7,7 +7,7 @@ import type { NavTab } from "./Sidebar";
 const TAB_TITLES: Record<NavTab, string> = {
   match: "Матч и лобби",
   keys: "Ключи API",
-  keybinds: "Клавиши и оверлей",
+  keybinds: "Оверлей Steam",
   settings: "Настройки",
 };
 
@@ -25,8 +25,6 @@ export function TopBar({ s, activeTab }: { s: AppState; activeTab: NavTab }) {
       ? "CS2 запущена — ждём матч"
       : "Ждём CS2";
 
-  const overlayCanToggle = s.overlay.mode === "window";
-  const overlayOn = s.overlay.visible;
 
   return (
     <header className="topbar">
@@ -59,23 +57,6 @@ export function TopBar({ s, activeTab }: { s: AppState; activeTab: NavTab }) {
           </button>
         </div>
 
-        {s.overlay.mode !== "none" && (
-          <button
-            type="button"
-            className={`overlay-toggle-btn${overlayOn ? " on" : ""}`}
-            disabled={!overlayCanToggle}
-            onClick={() => overlayCanToggle && void bridge.toggleOverlay()}
-            title={
-              overlayCanToggle
-                ? `Нажмите или ${s.overlay.hotkey}, чтобы ${overlayOn ? "скрыть" : "показать"} оверлей в игре`
-                : `Оверлей Overwolf в игре (${s.overlay.hotkey})`
-            }
-          >
-            <Layers size={14} />
-            <span>{overlayOn ? "Оверлей вкл" : "Оверлей выкл"}</span>
-            <kbd>{s.overlay.hotkey}</kbd>
-          </button>
-        )}
       </div>
     </header>
   );

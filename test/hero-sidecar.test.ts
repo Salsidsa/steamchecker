@@ -69,6 +69,24 @@ describe("browserless csst.at fallback", () => {
     }
   });
 
+  it("takes only what the fetched page lacked from the rendered one, never overwriting what it read", async () => {
+    const full = readFileSync(join(process.cwd(), "fixtures/csst-profile.html"), "utf8").replaceAll(S1MPLE, ID_A);
+    const withoutPremier = full.replace(/Premier rating over the last/g, "Premier pending");
+    // The page in a browser adds the pro comparison to the stats: their last number is no longer the stat.
+    const rendered = full
+      .replace(`id="leetify-preaim-${ID_A}"`, `id="leetify-preaim-${ID_A}" data-x="1"`)
+      .replace("7.62°", "7.62° Better than 32%")
+      .replace(">461ms<", ">461ms Better than 32<");
+    configureHero({ fetchImpl: (async () => new Response(withoutPremier, { status: 200 })) as unknown as typeof fetch, renderImpl: async () => rendered });
+    try {
+      const res = await scrapeCsstAtProfiles([ID_A], 0);
+      expect(res.summaries?.get(ID_A)).toMatchObject({ premier: 26235, preaim: 7.62, reactionMs: 461 });
+      expect(res.profiles.get(ID_A)?.stats?.preaim).toBe(7.62);
+    } finally {
+      configureHero({ renderImpl: null });
+    }
+  });
+
   it("doesn't open a window when the fetched page already has Premier", async () => {
     const full = readFileSync(join(process.cwd(), "fixtures/csst-profile.html"), "utf8").replaceAll(S1MPLE, ID_A);
     const render = vi.fn(async () => full);

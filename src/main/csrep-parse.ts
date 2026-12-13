@@ -1,7 +1,11 @@
 // Pure HTML parser for https://csrep.gg/player/<steamId> server-side rendered pages.
 
+import type { CsrepAnomaly } from "../shared/types";
+
 export interface CsrepProfile {
   steamId: string;
+  /** The anomaly checks of the page's Anomalies section, with their impact. */
+  anomalies?: CsrepAnomaly[];
   trustScore: number | null;
   bansCount: number;
   flagsCount: number;
@@ -54,6 +58,19 @@ export function parseNum(raw: string | undefined): number | null {
 /** A number in the page's text: digits with thousands spaces or separators and a decimal comma or point. */
 const NUM = "(\\d(?:[\\d.,\\u00a0\\u202f]|\\s(?=\\d{3}\\b))*)";
 const after = (label: string, unit = "") => new RegExp(`${label}\\s+${NUM}\\s*${unit}`, "i");
+
+/** A list of "<check> <level> Impact" (the Anomalies section), read from just after its heading. */
+function parseAnomalies(text: string): CsrepAnomaly[] {
+  // "Anomalies 99" is the breakdown's score; the section's heading is followed by its first check's name.
+  const start = text.search(/Anomalies\s+(?=[A-Za-z])/);
+  if (start === -1) return [];
+  const section = text.slice(start + "Anomalies".length, start + 800);
+  const out: CsrepAnomaly[] = [];
+  const re = /\s*([A-Z][\w-]*(?:\s+[A-Z][\w-]*)*?)\s+(\w+)\s+Impact\b/y;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(section))) out.push({ name: m[1], impact: m[2] });
+  return out;
+}
 
 /** Parses a rendered csrep.gg/player/<steamId> HTML document into a CsrepProfile, or null if unusable. */
 export function parseCsrepHtml(html: string, steamId: string): CsrepProfile | null {
@@ -124,6 +141,7 @@ export function parseCsrepHtml(html: string, steamId: string): CsrepProfile | nu
 
   return {
     steamId,
+    anomalies: parseAnomalies(text),
     trustScore,
     bansCount,
     flagsCount,

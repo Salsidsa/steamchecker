@@ -74,9 +74,8 @@ export function Sidebar({ s, activeTab, onSelectTab, themeMode, onCycleTheme }: 
     },
     {
       id: "keybinds",
-      label: "Клавиши и оверлей",
+      label: "Оверлей Steam",
       icon: Keyboard,
-      badge: s.overlay.mode !== "none" ? (s.overlay.visible ? "Вкл" : "Выкл") : undefined,
     },
     {
       id: "settings",

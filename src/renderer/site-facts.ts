@@ -1,21 +1,13 @@
-// What CSRep.GG and csst.at say about a player, as short chips for the overlay line and the cards: the words, a tone
-// (colour) and a tooltip. Pure functions, tested in test/site-facts.test.ts.
+// How CSRep.GG's and csst.at's numbers are worded and coloured on a player's card. Pure functions, tested in
+// test/site-facts.test.ts.
 
-import type { CsrepSummary, CsstSummary } from "../shared/types";
+import type { CsrepAnomaly, CsrepSummary, CsstSummary } from "../shared/types";
 
 export type Tone = "good" | "neutral" | "warn" | "bad";
 
-export interface Chip {
-  text: string;
-  tone: Tone;
-  title: string;
-}
-
-/** CSRep's trust score from this level is shown green; from TRUST_WARN orange; below it red. */
+/** CSRep's scores from this level are shown green; from TRUST_WARN orange; below it red. */
 const TRUST_GOOD = 80;
 const TRUST_WARN = 50;
-/** Fewer CS2 hours than this is worth a second look. */
-const LOW_HOURS = 200;
 /** A Steam account younger than this many months is shown as fresh. */
 const FRESH_MONTHS = 12;
 const MONTH_MS = 30.44 * 86_400_000;
@@ -58,27 +50,36 @@ export function accountAge(iso: string | null | undefined, now = Date.now()): { 
   return { text: `${years} ${plural(years, ["год", "года", "лет"])}`, fresh };
 }
 
-/** CSRep's chips: bans and flags first (they matter most), then the trust score and CS2 hours. */
-export function csrepChips(c: CsrepSummary): Chip[] {
-  const chips: Chip[] = [];
-  if (c.bansCount > 0)
-    chips.push({ text: `${c.bansCount} ${plural(c.bansCount, ["бан", "бана", "банов"])}`, tone: "bad", title: "Баны на аккаунте по данным CSRep.GG" });
-  if (c.flagsCount > 0)
-    chips.push({ text: `${c.flagsCount} ${plural(c.flagsCount, ["флаг", "флага", "флагов"])}`, tone: "warn", title: "Автоматические флаги CSRep.GG" });
-  if (c.trustScore !== null)
-    chips.push({ text: `CSRep ${Math.round(c.trustScore)}%`, tone: trustTone(c.trustScore), title: "Trust Score на CSRep.GG (100% — ничего подозрительного)" });
-  if (c.cs2Hours !== null)
-    chips.push({ text: hoursText(c.cs2Hours), tone: c.cs2Hours < LOW_HOURS ? "warn" : "neutral", title: "Часы в CS2 по данным CSRep.GG" });
-  return chips;
+/** CSRep's anomaly checks in Russian; a check the app doesn't know keeps its own name. */
+const ANOMALY_NAMES: Record<string, string> = {
+  "Skill-group Expectations": "Не по рангу",
+  "Match Manipulation": "Манипуляция матчами",
+  "Lobby Quality": "Качество лобби",
+  "Medal Boosting": "Буст медалей",
+};
+const IMPACTS: Record<string, string> = { no: "нет", low: "низкое", medium: "среднее", moderate: "среднее", high: "высокое", severe: "сильное", critical: "критическое" };
+
+export function anomalyText(a: CsrepAnomaly): string {
+  return `${ANOMALY_NAMES[a.name] ?? a.name}: ${IMPACTS[a.impact.toLowerCase()] ?? a.impact}`;
 }
 
-/** csst.at's chips: the Steam account's age and its Steam XP level (Premier and FACEIT go with the ranks). */
-export function csstChips(c: CsstSummary, now = Date.now()): Chip[] {
-  const chips: Chip[] = [];
-  const age = accountAge(c.steamCreatedAt, now);
-  if (age)
-    chips.push({ text: `Steam ${age.text}`, tone: age.fresh ? "warn" : "neutral", title: `Аккаунт Steam создан ${new Date(c.steamCreatedAt!).toLocaleDateString("ru-RU")} (csst.at)` });
-  if (c.xpLevel !== null)
-    chips.push({ text: `XP ${c.xpLevel}`, tone: "neutral", title: "Уровень XP в CS2 (csst.at)" });
-  return chips;
+/** The anomaly checks that found something (an impact other than "No"). */
+export function notableAnomalies(list: CsrepAnomaly[] | undefined): CsrepAnomaly[] {
+  return (list ?? []).filter((a) => a.impact.toLowerCase() !== "no");
+}
+
+/** CSRep's 0-100 scores (trust, statistical trust, account flags, anomalies): 100 is clean. */
+export function scoreTone(score: number | null | undefined): Tone {
+  return score == null ? "neutral" : trustTone(score);
+}
+
+/** csst.at's aim, crosshair placement, time to damage and K/D (Leetify's, else FACEIT's), as shown on a player's card. */
+export function csstLine(c: CsstSummary): { label: string; value: string }[] {
+  const fmt = (v: number | null | undefined, digits: number, unit = "") => (v == null ? "–" : `${v.toFixed(digits)}${unit}`);
+  return [
+    { label: "Aim", value: fmt(c.aim, 1) },
+    { label: "Preaim", value: fmt(c.preaim, 1, "°") },
+    { label: "TTD", value: fmt(c.reactionMs, 0, " мс") },
+    { label: "K/D", value: fmt(c.kd ?? c.faceitKd, 2) },
+  ];
 }

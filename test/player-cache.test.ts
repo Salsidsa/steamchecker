@@ -68,3 +68,24 @@ describe("playerCacheFileStore", () => {
     expect(store.load().size).toBe(0);
   });
 });
+
+describe("player cache format", () => {
+  it("drops a cache written by an older version (its csst.at numbers may be wrong)", async () => {
+    const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { playerCacheFileStore } = await import("../src/main/player-cache");
+    const dir = mkdtempSync(join(tmpdir(), "sc-cache-"));
+    try {
+      const file = join(dir, "player-cache.json");
+      const entry = { classification: "NORMAL", totalMatches: 5, name: null, detail: null, reputation: null, csrep: null, note: null, at: Date.now(), recheckAfterMs: null };
+      writeFileSync(file, JSON.stringify({ "76561198000000301": entry }));
+      expect(playerCacheFileStore(file).load().size).toBe(0);
+      const store = playerCacheFileStore(file);
+      store.save(new Map([["76561198000000301", entry as never]]));
+      expect(store.load().size).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

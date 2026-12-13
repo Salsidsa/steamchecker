@@ -124,8 +124,16 @@ export interface FaceitRankInfo {
   elo: number | null;
 }
 
+/** One of CSRep's anomaly checks and how much it weighs ("No", "Low", "Medium", "High"...). */
+export interface CsrepAnomaly {
+  name: string;
+  impact: string;
+}
+
 export interface CsrepSummary {
   trustScore: number | null;
+  /** CSRep's anomaly checks (Match Manipulation, Medal Boosting...); empty when the page has none. */
+  anomalies?: CsrepAnomaly[];
   bansCount: number;
   flagsCount: number;
   cs2Hours: number | null;
@@ -167,7 +175,8 @@ export interface CsstSummary {
   xpLevel: number | null;
   commendations: number | null;
   country: string | null;
-  /** The Leetify numbers csst.at mirrors: aim rating, crosshair placement (°), time to damage (ms), rating, HS kills (%). */
+  /** The Leetify numbers csst.at mirrors: aim rating, crosshair placement (°), time to damage (ms), rating, HS kills (%), K/D. */
+  kd?: number | null;
   aim: number | null;
   preaim: number | null;
   reactionMs: number | null;

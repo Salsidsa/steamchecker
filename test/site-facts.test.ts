@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { accountAge, csrepChips, csstChips, hoursText, plural, trustTone } from "../src/renderer/site-facts";
-import type { CsrepSummary, CsstSummary } from "../src/shared/types";
+import { accountAge, hoursText, plural, trustTone } from "../src/renderer/site-facts";
+import type { CsstSummary } from "../src/shared/types";
 
 const NOW = Date.parse("2026-12-12T12:00:00Z");
 
@@ -10,7 +10,6 @@ const CSST: CsstSummary = {
   xpLevel: 40, commendations: 120, country: "DE", aim: 70, preaim: 9, reactionMs: 520, leetifyRating: 1.2, hsKills: 40,
 };
 
-const CSREP: CsrepSummary = { trustScore: 92, bansCount: 0, flagsCount: 0, cs2Hours: 1383.4, inventoryUsd: 701 };
 
 describe("plural (Russian)", () => {
   it("picks the right form of the noun", () => {
@@ -53,39 +52,40 @@ describe("accountAge", () => {
   });
 });
 
-describe("csrepChips", () => {
-  it("shows trust, hours, and nothing alarming for a clean account", () => {
-    expect(csrepChips(CSREP)).toEqual([
-      { text: "CSRep 92%", tone: "good", title: expect.any(String) },
-      { text: "1 383 ч", tone: "neutral", title: expect.any(String) },
-    ]);
+describe("anomalies", () => {
+  it("names CSRep's checks and impacts in Russian", async () => {
+    const { anomalyText } = await import("../src/renderer/site-facts");
+    expect(anomalyText({ name: "Match Manipulation", impact: "High" })).toBe("Манипуляция матчами: высокое");
+    expect(anomalyText({ name: "Skill-group Expectations", impact: "Low" })).toBe("Не по рангу: низкое");
+    expect(anomalyText({ name: "Something New", impact: "Medium" })).toBe("Something New: среднее");
   });
 
-  it("puts bans and flags first, in red and orange", () => {
-    const chips = csrepChips({ ...CSREP, trustScore: 30, bansCount: 2, flagsCount: 1, cs2Hours: 90 });
-    expect(chips.map((c) => [c.text, c.tone])).toEqual([
-      ["2 бана", "bad"],
-      ["1 флаг", "warn"],
-      ["CSRep 30%", "bad"],
-      ["90 ч", "warn"],
-    ]);
-  });
-
-  it("leaves out what CSRep didn't say", () => {
-    expect(csrepChips({ trustScore: null, bansCount: 0, flagsCount: 0, cs2Hours: null, inventoryUsd: null })).toEqual([]);
+  it("keeps only the checks that found something", async () => {
+    const { notableAnomalies } = await import("../src/renderer/site-facts");
+    expect(notableAnomalies([{ name: "Lobby Quality", impact: "No" }, { name: "Medal Boosting", impact: "Low" }])).toEqual([{ name: "Medal Boosting", impact: "Low" }]);
+    expect(notableAnomalies(undefined)).toEqual([]);
   });
 });
 
-describe("csstChips", () => {
-  it("shows the Steam account's age and XP level", () => {
-    expect(csstChips(CSST, NOW).map((c) => [c.text, c.tone])).toEqual([
-      ["Steam 11 лет", "neutral"],
-      ["XP 40", "neutral"],
-    ]);
+describe("scoreTone", () => {
+  it("colours CSRep's 0-100 scores like the trust score", async () => {
+    const { scoreTone } = await import("../src/renderer/site-facts");
+    expect(scoreTone(99)).toBe("good");
+    expect(scoreTone(60)).toBe("warn");
+    expect(scoreTone(20)).toBe("bad");
+    expect(scoreTone(null)).toBe("neutral");
   });
+});
 
-  it("warns about a fresh account", () => {
-    const chips = csstChips({ ...CSST, steamCreatedAt: "2026-10-20T00:00:00+00:00", xpLevel: null }, NOW);
-    expect(chips.map((c) => [c.text, c.tone])).toEqual([["Steam 1 мес.", "warn"]]);
+describe("csstLine", () => {
+  it("is aim, preaim, time to damage and K/D, with a dash for what's missing", async () => {
+    const { csstLine } = await import("../src/renderer/site-facts");
+    expect(csstLine({ ...CSST, aim: 96.6, preaim: 7.62, reactionMs: 461, kd: 1.35 })).toEqual([
+      { label: "Aim", value: "96.6" },
+      { label: "Preaim", value: "7.6°" },
+      { label: "TTD", value: "461 мс" },
+      { label: "K/D", value: "1.35" },
+    ]);
+    expect(csstLine({ ...CSST, aim: null, preaim: null, reactionMs: null, kd: null, faceitKd: 1.1 }).map((x) => x.value)).toEqual(["–", "–", "–", "1.10"]);
   });
 });

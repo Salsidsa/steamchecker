@@ -28,6 +28,12 @@ export interface PlayerCacheStore {
 const DEFAULT_TTL_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_MAX_ENTRIES = 500;
 const STEAM64_RE = /^\d{17}$/;
+/**
+ * The cache's format. A file without this one is dropped: 1.0.2 could store wrong csst.at numbers (read from the page as a
+ * browser shows it), and the next lookup of those players would otherwise wait up to six hours.
+ */
+const FORMAT = 3;
+const FORMAT_KEY = "__format";
 
 function isValidEntry(v: unknown): v is CachedPlayerEntry {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
@@ -51,6 +57,7 @@ export function playerCacheFileStore(
       try {
         const raw = JSON.parse(readFileSync(file, "utf8")) as unknown;
         if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+        if ((raw as Record<string, unknown>)[FORMAT_KEY] !== FORMAT) return out;
         const t = now();
         const fresh: [string, CachedPlayerEntry][] = [];
         for (const [id, entry] of Object.entries(raw as Record<string, unknown>)) {
@@ -74,7 +81,7 @@ export function playerCacheFileStore(
           .filter(([id]) => STEAM64_RE.test(id))
           .sort((a, b) => b[1].at - a[1].at)
           .slice(0, maxEntries);
-        const obj: Record<string, CachedPlayerEntry> = {};
+        const obj: Record<string, CachedPlayerEntry | number> = { [FORMAT_KEY]: FORMAT };
         for (const [id, entry] of sorted) obj[id] = entry;
         mkdirSync(dirname(file), { recursive: true });
         const tmp = `${file}.tmp`;
