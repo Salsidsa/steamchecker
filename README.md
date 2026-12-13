@@ -17,7 +17,17 @@
 - **Начало/конец разминки** — через официальный Game State Integration CS2 (файл `gamestate_integration_steamchecker.cfg` в папке `cfg` игры).
 - **csrep.gg и csst.at закрыты Cloudflare** — приложение открывает их во встроенном Chromium (отдельная сессия, cookie сохраняются). Если сайт просит отметить «Подтвердите, что вы человек», приложение **само не кликает**: в окне появится кнопка «Пройти проверку», галочку ставите вы, один раз — дальше cookie переиспользуется. Лучше сделать это до матча. Сами сайты опрашиваются с паузами, ответы кэшируются на 6 часов.
 
-## Запуск
+## Установка и обновления
+
+1. Скачайте `SteamChecker-Setup-<версия>.exe` со страницы [Releases](https://github.com/Salsidsa/steamchecker/releases) и установите. На последней странице установщика можно включить запуск вместе с Windows.
+2. Программа живёт в трее: окно открывается щелчком по значку, закрытие окна сворачивает её обратно в трей.
+3. **Обновляется сама.** Через несколько секунд после запуска и потом раз в 3 часа она проверяет релизы этого репозитория. Новая версия скачивается в фоне (файл сверяется с контрольной суммой SHA-512 из `latest.yml`) и ставится тихо, когда CS2 закрыт, а окно программы не в фокусе, — посреди матча перезапуска не будет. В «Настройках → О программе» видно, что сейчас происходит, и есть кнопки «Проверить обновления» и «Обновить сейчас».
+
+## Статусы игроков
+
+«Нормальный», «Повышенный», «Высокий», «Очень высокий» — по рейтингам Leetify (или их копии на csst.at), репутации и данным CSRep. Пороги рассчитаны по статистике профессиональных игроков, поэтому сильные игроки (например, FACEIT 10 с aim около 90) обычно получают «Повышенный» — в том числе вы сами. Это не обвинение: «Повышенный» значит «цифры выше среднего». FACEIT-аккаунт без матчей больше года тоже поднимает статус до «Повышенного». Сирена по умолчанию срабатывает на «Высокий» и выше и никогда на вас.
+
+## Запуск из исходников
 
 ```bash
 npm install
@@ -84,7 +94,7 @@ A desktop companion and in-game overlay for CS2 that automatically checks player
 - **Configurable hotkeys & customization** — all overlay keys (with individual reset buttons), overlay opacity/scale/auto-hide, and desktop themes (Dark/Light/System, presets, custom accent, density) can be customized in the app
 - **Start with Windows** — optional auto-start, minimized to the taskbar (Windows only)
 
-The app checks for updates on startup (at most once per day). You can also trigger a manual check from Settings.
+SteamChecker updates itself from this repository's releases (see «Установка и обновления» above).
 
 ## Is it safe?
 
@@ -96,7 +106,7 @@ CS2Clean doesn't touch the game itself. In plain terms:
 
 ## Installation
 
-Download the latest release from the [GitHub releases page](https://github.com/papelblume/CS2Clean/releases), then follow the steps for your system and the [first run](#first-run) steps below.
+Download the latest release from the [GitHub releases page](https://github.com/Salsidsa/steamchecker/releases), then follow the steps for your system and the [first run](#first-run) steps below.
 
 ### Windows
 

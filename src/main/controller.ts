@@ -8,7 +8,7 @@ import { isSameMatch } from "../shared/match-identity";
 import { pressViewKey } from "../shared/overlay-keys";
 import { MAX_MANUAL } from "../shared/lobby-size";
 import { parseSteamInput } from "../shared/steam-id";
-import type { AppState, LobbyRow, MatchState, SirenThreshold } from "../shared/types";
+import type { AppState, LobbyRow, MatchState, SirenThreshold, UpdateStatus } from "../shared/types";
 import type { GameSource } from "./game/source";
 import { CsrepScraper, normalizeFlaresolverrUrl } from "./csrep";
 import { FaceitClient } from "./faceit";
@@ -19,7 +19,7 @@ import { lookupLobbyPlayers, type SiteReport } from "./lobby-lookup";
 import { validateSteamKey } from "./steam/friends";
 import { lookupPlayerName } from "./steam/player-name";
 import { resolveVanity } from "./steam/vanity";
-import type { UpdateResult } from "./update-checker";
+import { INITIAL_UPDATE_STATUS } from "./auto-update";
 
 export interface Settings {
   /** The user's Leetify API key (https://leetify.com/app/developer). */
@@ -170,7 +170,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       sitesNeedingCheck: [],
       webOverlayUrl: null,
       alert: { seq: 0, names: [] },
-      update: { available: false, remoteVersion: null, checked: false },
+      update: INITIAL_UPDATE_STATUS,
     };
   }
 
@@ -224,15 +224,8 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.update({ leetify: { ...this.state.leetify, fallback: next } });
   }
 
-  /**
-   * What an update check found: a newer release shows a banner with its version and a link to the releases page, and
-   * "up to date" takes a banner down. A check that failed says nothing about either, so the window keeps what it had.
-   */
-  setUpdateResult(result: UpdateResult): void {
-    if (result.status === "failed") return;
-    const update = result.status === "available"
-      ? { available: true, remoteVersion: result.remoteVersion, checked: true }
-      : { available: false, remoteVersion: null, checked: true };
+  /** Where updating stands (main/auto-update.ts). */
+  setUpdateStatus(update: UpdateStatus): void {
     this.update({ update });
   }
 

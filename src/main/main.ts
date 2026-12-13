@@ -17,7 +17,7 @@
 
 import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, session, shell, Tray, utilityProcess, type UtilityProcess } from "electron";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { OVERWOLF_HOTKEYS } from "../shared/overwolf-hotkeys";
 import type { AppState } from "../shared/types";
@@ -30,12 +30,12 @@ import { linuxOverlayWindowOptions, overlayBounds, OVERLAY_SIZE } from "./overla
 import { logLine, setLogFile } from "./logger";
 import { playerCacheFileStore } from "./player-cache";
 import { APP_USER_MODEL_ID, AUTOSTART_ARG, startupMode } from "./startup-mode";
+import { RELEASES_URL } from "./repo";
 import { startWebOverlayServer, WEB_OVERLAY_PORTS, type WebOverlayServer } from "./web-overlay-server";
 import { shouldUseWaylandLayerShell, WaylandLayerOverlay } from "./wayland-overlay";
 import { ensurePortableDataDir, portableDataDir } from "./portable";
-import { noteUpdateCheck, settingsFileStore, type KeyCrypto } from "./settings-file";
-import { checkForUpdate, OWNER, REPO } from "./update-checker";
-import type { UpdateResult } from "./update-checker";
+import { settingsFileStore, type KeyCrypto } from "./settings-file";
+import { AutoUpdate, UPDATES_OFF } from "./auto-update";
 import { OverwolfSource, type OverwolfPackages } from "./game/overwolf";
 import { record } from "./game/recorder";
 import { ReplaySource } from "./game/replay";
@@ -315,6 +315,66 @@ function createDesktopWindow(showNow: boolean) {
   load(desktop, "index");
 }
 
+/** A Windows notification, where the system has them. */
+function notify(title: string, body: string): void {
+  if (Notification.isSupported()) new Notification({ title, body }).show();
+}
+
+/** The longest text the window may put on the clipboard (an address or a Steam ID is far shorter). */
+const MAX_CLIPBOARD_CHARS = 2_000;
+
+let updates: AutoUpdate | null = null;
+
+/**
+ * Whether the app's own folder takes new files without administrator rights: true for an install for the current user
+ * (the installer's default, %LOCALAPPDATA%\Programs), false in Program Files. Tried for real: on Windows, Node's
+ * access check only looks at the read-only flag, not at who may write.
+ */
+function installFolderWritable(): boolean {
+  const probe = join(dirname(process.execPath), `.update-probe-${process.pid}`);
+  try {
+    writeFileSync(probe, "");
+    rmSync(probe, { force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Updates from the GitHub releases (main/auto-update.ts), for the installed Windows app only: a development build or the
+ * portable zip has no installer to run. A downloaded update installs itself while CS2 is closed and the window isn't
+ * open (it lives in the tray then), and the app starts again.
+ */
+function startUpdates(ctrl: Controller): void {
+  const installed = app.isPackaged && process.platform === "win32" && !portableData;
+  if (!installed) {
+    ctrl.setUpdateStatus(UPDATES_OFF);
+    return;
+  }
+  // Loaded only here: electron-updater reads the app's packaging on first use.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { autoUpdater } = require("electron-updater") as typeof import("electron-updater");
+  autoUpdater.logger = { info: () => {}, debug: () => {}, warn: (m: unknown) => logLine(`updater: ${String(m)}`), error: () => {} };
+  updates = new AutoUpdate({
+    updater: autoUpdater,
+    onStatus: (st) => ctrl.setUpdateStatus(st),
+    // The window open on screen (focused or not, on any monitor) is in use; hidden in the tray or minimized it isn't.
+    busy: async () => ctrl.state.game.running || windowOnScreen() || (await isCs2Running()),
+    silentInstall: installFolderWritable(),
+    // The windows hide to the tray on close; they must really close for the installer to run.
+    beforeInstall: () => { quitting = true; },
+    installFailed: () => { quitting = false; },
+    log: logLine,
+  });
+  updates.start();
+}
+
+/** The app's window is up on screen. */
+function windowOnScreen(): boolean {
+  return !!desktop && !desktop.isDestroyed() && desktop.isVisible() && !desktop.isMinimized();
+}
+
 /** Brings the window up (from the tray, or when the app is started again). */
 function showDesktop(): void {
   if (!desktop || desktop.isDestroyed()) return;
@@ -333,7 +393,12 @@ function createTray(): void {
     {
       label: "Скопировать адрес для оверлея Steam",
       enabled: !!controller?.state.webOverlayUrl,
-      click: () => controller?.state.webOverlayUrl && clipboard.writeText(controller.state.webOverlayUrl),
+      click: () => {
+        const url = controller?.state.webOverlayUrl;
+        if (!url) return;
+        clipboard.writeText(url);
+        notify("Адрес скопирован", "Вставьте его в адресную строку браузера оверлея Steam (Shift+Tab → веб-браузер).");
+      },
     },
     { type: "separator" },
     { label: "Выход", click: () => { quitting = true; app.quit(); } },
@@ -522,22 +587,6 @@ const startup = {
   set: (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, args: STARTUP_ARGS }),
 };
 
-/**
- * Asks GitHub for a newer release now and tells the window what it found. Only an answer from GitHub (a newer release,
- * or none) is noted in settings.json for the once-a-day limit: a check that failed, say with no network yet at
- * start-up, must not hold off the next one.
- */
-async function checkUpdate(ctrl: Controller): Promise<UpdateResult> {
-  const result = await checkForUpdate(ctrl.state.version);
-  ctrl.setUpdateResult(result);
-  if (result.status !== "failed") {
-    try {
-      noteUpdateCheck(settingsPath(), Date.now());
-    } catch { /* ignore */ }
-  }
-  return result;
-}
-
 // The portable zip keeps its data beside the exe (main/portable.ts). Electron wants the folders set before anything
 // asks for them, and before the single-instance lock, which is per data folder.
 const portableData = portableDataDir(dirname(process.execPath));
@@ -689,9 +738,20 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle("faceit:open-developer", () => {
       openSafeExternal("https://developers.faceit.com/");
     });
-    ipcMain.handle("update:check", () => checkUpdate(controller));
+    // Only the app's own window: the overlay window shares the preload, and must not restart the app mid-match.
+    ipcMain.handle("update:check", (e) => {
+      if (e.sender === desktop?.webContents) return updates?.check();
+    });
+    ipcMain.handle("update:install", (e) => {
+      if (e.sender === desktop?.webContents) updates?.installNow();
+    });
     ipcMain.handle("update:open-releases", () => {
-      openSafeExternal(`https://github.com/${OWNER}/${REPO}/releases`);
+      openSafeExternal(RELEASES_URL);
+    });
+    ipcMain.handle("clipboard:write", (e, text: unknown) => {
+      if (e.sender !== desktop?.webContents || typeof text !== "string" || text.length === 0 || text.length > MAX_CLIPBOARD_CHARS) return false;
+      clipboard.writeText(text);
+      return true;
     });
 
     // The window follows the fallback's status, and a broken one shows up now, not at the first unknown player.
@@ -709,8 +769,8 @@ if (!app.requestSingleInstanceLock()) {
       logLine(`tray icon not created: ${e instanceof Error ? e.message : e}`);
       desktop?.once("ready-to-show", showDesktop);
     }
-    if (mode.notify && Notification.isSupported())
-      new Notification({ title: "SteamChecker запущен", body: "Программа работает в трее. Нажмите на значок, чтобы открыть окно." }).show();
+    if (mode.notify) notify("SteamChecker запущен", "Программа работает в трее. Нажмите на значок, чтобы открыть окно.");
+    if (mode.updated) notify(`SteamChecker обновлён до ${app.getVersion()}`, "Программа работает в трее, как и раньше.");
     controller.start();
     // CS2 in exclusive fullscreen hides every window over it; Steam's own overlay doesn't. The list is served as a page for
     // its browser (Shift+Tab -> web browser -> pin), on this PC only.
@@ -725,8 +785,7 @@ if (!app.requestSingleInstanceLock()) {
     // Find out now, on the desktop, whether csrep.gg wants its check passed, rather than in the first match.
     if (controller.csrep.enabled && !controller.csrep.apiKey)
       void sites.fetch(`https://${CSREP_HOST}/`, { headers: { Accept: "text/html" } }).then((r) => r.body?.cancel()).catch(() => {});
-    // No automatic update check: it asks the original CS2Clean's releases, which this fork doesn't follow by itself.
-    // Settings has a button for it.
+    startUpdates(controller);
     snapshotWindows(process.env.SC_SNAPSHOT_DIR);
   });
 

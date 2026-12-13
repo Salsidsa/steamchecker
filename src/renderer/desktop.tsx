@@ -36,16 +36,19 @@ function App() {
 
         <main className="view-scroll">
           <div className="view-container">
-            {s.update.available && (
+            {s.update.state === "ready" && (
               <div className="banner info">
                 <div className="banner-body">
                   <Download size={15} style={{ flexShrink: 0, marginTop: 2 }} />
                   <span>
-                    Вышла новая версия оригинального CS2Clean (<strong>{s.update.remoteVersion}</strong>).
+                    Скачана новая версия <strong>{s.update.version ?? ""}</strong>.{" "}
+                    {s.update.autoInstall
+                      ? "Она установится сама, когда CS2 будет закрыт, а это окно — свёрнуто или закрыто в трей."
+                      : "Программа установлена для всех пользователей, поэтому Windows спросит разрешение: нажмите «Обновить сейчас», когда удобно."}
                   </span>
                 </div>
-                <button type="button" className="btn btn-xs btn-primary" onClick={() => void bridge.openReleases()}>
-                  Релиз
+                <button type="button" className="btn btn-xs btn-primary" onClick={() => void bridge.installUpdate()}>
+                  Обновить сейчас
                 </button>
               </div>
             )}

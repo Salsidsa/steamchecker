@@ -1,9 +1,8 @@
 // settings.json in the app's data folder, kept free of Electron so the tests can run it (main.ts passes in the real
 // OS keychain).
 //
-// Two writers share the file: the settings store below (keys, siren, hotkeys...) and the update check, which notes
-// when it last asked GitHub (`lastUpdateCheck`). Each one must leave the other's entries alone, so a save starts from
-// what is on disk and only replaces the entries it owns.
+// A save starts from what is on disk and only replaces the entries the store owns: an entry it doesn't know (one an
+// older build wrote, such as `lastUpdateCheck`) is left as it is.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { Settings, SettingsStore } from "./controller";
@@ -16,7 +15,7 @@ export interface KeyCrypto {
   decrypt(base64: string): string;
 }
 
-/** The entries `save` writes itself. Everything else in the file (lastUpdateCheck, say) belongs to someone else. */
+/** The entries `save` writes itself. Everything else in the file is left alone. */
 const OWN_KEYS = new Set([
   "leetifyKey", "leetifyKeyEnc", "steamApiKey", "steamApiKeyEnc", "csrepApiKey", "csrepApiKeyEnc", "flaresolverrUrl",
   "siren", "sirenVolume", "sirenThreshold", "overlayOpacity", "overlayScale", "autoHideOnLive",
@@ -105,17 +104,4 @@ export function settingsFileStore(file: string, keychain: KeyCrypto): SettingsSt
       writeFileSync(file, JSON.stringify(out, null, 2), { encoding: "utf8", mode: 0o600 });
     },
   };
-}
-
-/** When GitHub was last asked for a newer release (ms since the epoch), or null when it never was. */
-export function readLastUpdateCheck(file: string): number | null {
-  const at = readRaw(file).lastUpdateCheck;
-  return typeof at === "number" ? at : null;
-}
-
-/** Notes that GitHub was asked at `at`, keeping everything else in the file. */
-export function noteUpdateCheck(file: string, at: number): void {
-  const raw = readRaw(file);
-  raw.lastUpdateCheck = at;
-  writeFileSync(file, JSON.stringify(raw, null, 2));
 }

@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { noteUpdateCheck, readLastUpdateCheck, settingsFileStore, type KeyCrypto } from "../src/main/settings-file";
+import { settingsFileStore, type KeyCrypto } from "../src/main/settings-file";
 
 /** A keychain that "encrypts" by wrapping the text, so a test can tell encrypted from plain. */
 function keychain(available = true): KeyCrypto {
@@ -77,10 +77,10 @@ describe("settings file: save and load", () => {
 });
 
 describe("settings file: what a save leaves alone", () => {
-  it("keeps the time of the last update check (the once-a-day limit must survive a settings save)", () => {
-    noteUpdateCheck(file, 1_700_000_000_000);
+  it("keeps what an older build wrote, such as the time of its last update check", () => {
+    writeFileSync(file, JSON.stringify({ lastUpdateCheck: 1_700_000_000_000 }));
     settingsFileStore(file, keychain()).save({ siren: false, leetifyKey: "L-key" });
-    expect(readLastUpdateCheck(file)).toBe(1_700_000_000_000);
+    expect(onDisk()).toMatchObject({ siren: false, lastUpdateCheck: 1_700_000_000_000 });
   });
 
   it("keeps entries it doesn't know, such as ones a newer version wrote", () => {
@@ -129,36 +129,5 @@ describe("settings file: what a save leaves alone", () => {
     expect(loaded.overlayOpacity).toBeUndefined();
     expect(loaded.overlayScale).toBeUndefined();
     expect(loaded.autoHideOnLive).toBeUndefined();
-  });
-});
-
-describe("settings file: the update check time", () => {
-  it("is unknown before any check, and for a file that is missing, broken or holds something else", () => {
-    expect(readLastUpdateCheck(file)).toBeNull();
-    writeFileSync(file, "{ not json");
-    expect(readLastUpdateCheck(file)).toBeNull();
-    writeFileSync(file, JSON.stringify({ lastUpdateCheck: "yesterday" }));
-    expect(readLastUpdateCheck(file)).toBeNull();
-    writeFileSync(file, "null");
-    expect(readLastUpdateCheck(file)).toBeNull();
-  });
-
-  it("is noted in a new file, and read back", () => {
-    noteUpdateCheck(file, 123);
-    expect(readLastUpdateCheck(file)).toBe(123);
-  });
-
-  it("is noted without touching the keys and settings already saved", () => {
-    const store = settingsFileStore(file, keychain());
-    store.save({ leetifyKey: "L-key", siren: false, hotkeys: { lobby: "F3" } });
-    noteUpdateCheck(file, 456);
-    expect(store.load()).toMatchObject({ leetifyKey: "L-key", siren: false, hotkeys: { lobby: "F3" } });
-    expect(readLastUpdateCheck(file)).toBe(456);
-  });
-
-  it("is replaced by a later check", () => {
-    noteUpdateCheck(file, 1);
-    noteUpdateCheck(file, 2);
-    expect(readLastUpdateCheck(file)).toBe(2);
   });
 });

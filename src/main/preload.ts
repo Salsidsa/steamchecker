@@ -52,8 +52,10 @@ const bridge: Bridge = {
   setFaceitApiKey: (key) => ipcRenderer.invoke("faceit:set-key", key),
   clearFaceitApiKey: () => ipcRenderer.invoke("faceit:clear-key"),
   openFaceitDeveloper: () => ipcRenderer.invoke("faceit:open-developer"),
-  updateCheck: () => ipcRenderer.invoke("update:check"),
+  checkForUpdates: () => ipcRenderer.invoke("update:check"),
+  installUpdate: () => ipcRenderer.invoke("update:install"),
   openReleases: () => ipcRenderer.invoke("update:open-releases"),
+  copyText: (text) => ipcRenderer.invoke("clipboard:write", text),
 };
 
 contextBridge.exposeInMainWorld("cs2clean", bridge);

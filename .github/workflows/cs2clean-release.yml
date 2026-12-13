@@ -69,9 +69,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: cs2clean-${{ steps.version.outputs.version }}-win
+          # latest.yml and the blockmap are what installed copies read to update themselves (electron-updater).
           path: |
             release/*.exe
             release/*.zip
+            release/*.blockmap
+            release/latest.yml
           # No installer is a failed build, not an empty upload.
           if-no-files-found: error
 
@@ -108,7 +111,7 @@ jobs:
       - run: npm test
       - run: npm version "${{ steps.version.outputs.version }}" --no-git-tag-version --allow-same-version
       - run: npm run build
-      - run: npx electron-builder --linux --x64
+      - run: npx electron-builder --linux --x64 --publish never
       - run: ls -l release
 
       - uses: actions/upload-artifact@v4
@@ -117,6 +120,7 @@ jobs:
           path: |
             release/*.AppImage
             release/*.tar.gz
+            release/latest-linux.yml
           if-no-files-found: error
 
   # One release for both platforms, made only when both builds (their tests and sidecar checks included) have passed.
@@ -146,5 +150,8 @@ jobs:
           files: |
             release/*.exe
             release/*.zip
+            release/*.blockmap
+            release/latest.yml
             release/*.AppImage
             release/*.tar.gz
+            release/latest-linux.yml

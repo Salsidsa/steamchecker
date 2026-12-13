@@ -50,6 +50,16 @@ describe("parseCsstProfile (csst.at/profile/<id>)", () => {
     });
   });
 
+  it("leaves out the level 0 and Elo 0 csst.at shows for an account with too few FACEIT matches", () => {
+    const at = PROFILE_HTML.indexOf('data-header-rank="faceit"');
+    const unranked = PROFILE_HTML.slice(0, at)
+      + PROFILE_HTML.slice(at).replace(/(data-header-rank="faceit"[^>]*>\s*)[\d,]+/, "$10").replace(/alt="Faceit level \d+"/gi, 'alt="Faceit level 0"');
+    const r = parseCsstProfile(unranked, S1MPLE);
+    expect(r?.faceitElo).toBeNull();
+    expect(r?.faceitLevel).toBeNull();
+    expect(r?.faceitMatches).toBe(5811);
+  });
+
   it("is null for Cloudflare's challenge page", () => {
     const challenge = `<html><head><title>Just a moment...</title></head><body><script>window._cf_chl_opt={}</script></body></html>`;
     expect(parseCsstProfile(challenge, S1MPLE)).toBeNull();

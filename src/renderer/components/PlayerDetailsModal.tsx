@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Check, Copy, Database, ExternalLink, ShieldAlert, X } from "lucide-react";
 import type { AxisLevel, LobbyRow } from "../../shared/types";
 import { ClassBadge, mapName, SideEmblem, TIER_LABELS } from "../brand";
 import { bridge } from "../bridge";
+import { useCopy } from "../copy-text";
 import {
   ago,
   clutchDisplay,
@@ -28,7 +29,7 @@ interface PlayerDetailsModalProps {
 }
 
 export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalProps) {
-  const [copied, setCopied] = useState(false);
+  const { result: copied, copy } = useCopy();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -45,14 +46,7 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
   const rep = r.reputation && r.reputation.score !== null ? r.reputation : null;
 
   const copySteamId = async () => {
-    if (!r.steamId) return;
-    try {
-      await navigator.clipboard.writeText(r.steamId);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* clipboard unavailable */
-    }
+    if (r.steamId) await copy(r.steamId);
   };
 
   const statsSourceLabel = d
@@ -191,8 +185,8 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
                       onClick={() => void copySteamId()}
                       title="Скопировать SteamID64"
                     >
-                      {copied ? <Check size={11} /> : <Copy size={11} />}
-                      <span>{copied ? "Скопировано" : "Копировать"}</span>
+                      {copied === "copied" ? <Check size={11} /> : copied === "failed" ? <X size={11} /> : <Copy size={11} />}
+                      <span>{copied === "copied" ? "Скопировано" : copied === "failed" ? "Не вышло" : "Копировать"}</span>
                     </button>
                   </dd>
                 </>

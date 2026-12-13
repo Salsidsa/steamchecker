@@ -76,7 +76,7 @@ interface AppState {
   startWithWindows: boolean | null;
   autoOpenFriendsList: boolean;
   alert: { seq: number; names: string[] };
-  update: { available: boolean; remoteVersion: string | null; checked: boolean };
+  update: UpdateStatus;  // off | idle | checking | current | downloading | ready | error (main/auto-update.ts)
 }
 ```
 

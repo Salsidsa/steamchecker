@@ -35,6 +35,9 @@ function toNumber(raw: string | undefined | null): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** The number when it is above zero, else null. */
+const positive = (n: number | null): number | null => (n !== null && n > 0 ? n : null);
+
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The visible text of the <p> right after a <p>label</p>, inside `html`; null when the label isn't there. */
@@ -73,8 +76,9 @@ function faceit(html: string): Pick<CsstSummary, "faceitElo" | "faceitLevel" | "
   if (start === -1) return none;
   const slotEnd = html.indexOf('data-slot="', start);
   const block = html.slice(start, slotEnd === -1 ? start + FACEIT_BLOCK_CHARS : Math.min(slotEnd, start + FACEIT_BLOCK_CHARS));
-  const elo = toNumber(/^[^>]*>\s*([\d,]+)/.exec(block)?.[1]);
-  const level = toNumber(/alt="Faceit level (\d+)"/i.exec(block)?.[1]);
+  // An account with too few FACEIT matches has no level yet: csst.at then shows level 0 and Elo 0, which are no rating.
+  const elo = positive(toNumber(/^[^>]*>\s*([\d,]+)/.exec(block)?.[1]));
+  const level = positive(toNumber(/alt="Faceit level (\d+)"/i.exec(block)?.[1]));
   const pct = (label: string) => toNumber(valueAfterLabel(block, label)?.match(/[\d.]+/)?.[0]);
   return {
     faceitElo: elo,

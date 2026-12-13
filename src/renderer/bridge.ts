@@ -158,7 +158,7 @@ function simulated(): Bridge {
     sitesNeedingCheck: new URLSearchParams(location.search).get("check") === "csrep" ? ["csrep.gg"] : [],
     webOverlayUrl: "http://127.0.0.1:37216/demo-token/",
     alert: { seq: 0, names: [] },
-    update: { available: false, remoteVersion: null, checked: false },
+    update: { state: "current", version: null, percent: null, error: null, checkedAt: Date.now(), autoInstall: true },
   };
   const listeners = new Set<(s: AppState) => void>();
   const set = (patch: Partial<AppState>) => {
@@ -237,8 +237,10 @@ function simulated(): Bridge {
     },
     clearFaceitApiKey: async () => set({ faceit: { hasKey: false, reachable: null } }),
     openFaceitDeveloper: async () => {},
-    updateCheck: async () => ({ status: "current" }),
+    checkForUpdates: async () => set({ update: { ...state.update, state: "current", checkedAt: Date.now() } }),
+    installUpdate: async () => {},
     openReleases: async () => {},
+    copyText: async () => false,
   };
 }
 

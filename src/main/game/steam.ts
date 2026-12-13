@@ -470,7 +470,7 @@ export class SteamSource extends GameSource {
         const before = this.players.length;
         this.players = [...byId.values()].slice(0, others).map((p, i) => ({ ...p, slot: i + 1 }));
         if (this.players.length !== before)
-          logLine(`roster: ${this.players.length} of ${others} other players (Steam's list gave ${picked.players.length} this scan, ${friends.length} friends added)`);
+          logLine(`roster: ${this.players.length} of ${others} other players (Steam's list gave ${picked.players.length} this scan, ${friends.length} friends added; mode ${this.game?.mode ?? "unknown"})`);
         await this.updateStatusFriends(res.friends ?? [], local, others);
         this.openFriendsWindowInWarmup(res.friends ?? [], others);
         await this.updateUiFriends(res.friends ?? [], local);

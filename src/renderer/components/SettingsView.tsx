@@ -11,7 +11,7 @@ import {
   Sun,
   Volume2,
 } from "lucide-react";
-import type { AppState, SirenThreshold } from "../../shared/types";
+import type { AppState, SirenThreshold, UpdateStatus } from "../../shared/types";
 import { bridge } from "../bridge";
 import { THEME_PRESETS, type ThemeMode, type ThemePresetId, type ThemeState } from "../theme";
 
@@ -288,6 +288,7 @@ export function SettingsView({ s, theme }: SettingsViewProps) {
             </p>
           </div>
         </div>
+        <UpdateRow u={s.update} />
       </section>
     </>
   );
@@ -357,5 +358,41 @@ function SitesSection({ s }: { s: AppState }) {
         </div>
       </div>
     </section>
+  );
+}
+
+/** What updating is doing, and buttons to check now, install a downloaded version now, or see every release. */
+function UpdateRow({ u }: { u: UpdateStatus }) {
+  const time = u.checkedAt ? new Date(u.checkedAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : null;
+  const text = {
+    off: "Автообновление работает только в установленной программе.",
+    idle: "Обновления проверяются автоматически.",
+    checking: "Проверяю обновления…",
+    current: `Установлена последняя версия${time ? ` (проверено в ${time})` : ""}.`,
+    downloading: `Скачивается версия ${u.version ?? ""}${u.percent != null ? `: ${u.percent}%` : "…"}`,
+    ready: u.autoInstall
+      ? `Версия ${u.version ?? ""} скачана. Установится сама, когда CS2 будет закрыт, а окно — свёрнуто или закрыто в трей.`
+      : `Версия ${u.version ?? ""} скачана. Программа установлена для всех пользователей: нажмите «Обновить сейчас», Windows спросит разрешение.`,
+    error: `Не удалось проверить обновления: ${u.error ?? "неизвестная ошибка"}.`,
+  }[u.state];
+  const canCheck = u.state !== "off" && u.state !== "checking" && u.state !== "downloading" && u.state !== "ready";
+  return (
+    <div className="row" style={{ marginTop: 6, gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+      <span className="small muted" style={{ flex: "1 1 260px" }}>{text}</span>
+      {u.state === "ready" ? (
+        <button type="button" className="btn btn-sm btn-primary" onClick={() => void bridge.installUpdate()}>
+          Обновить сейчас
+        </button>
+      ) : (
+        <button type="button" className="btn btn-sm" disabled={!canCheck} onClick={() => void bridge.checkForUpdates()}>
+          {u.state === "checking" ? <Loader2 size={13} /> : <RotateCcw size={13} />}
+          <span>Проверить обновления</span>
+        </button>
+      )}
+      <button type="button" className="btn btn-sm" onClick={() => void bridge.openReleases()}>
+        <FileText size={13} />
+        <span>Все версии</span>
+      </button>
+    </div>
   );
 }

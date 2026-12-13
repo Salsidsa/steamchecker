@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { Check, Copy, MonitorPlay } from "lucide-react";
+import { Check, Copy, MonitorPlay, X } from "lucide-react";
 import type { AppState } from "../../shared/types";
+import { useCopy } from "../copy-text";
 
 /** The "Оверлей Steam" tab: where the player list for the Steam overlay's browser is, and how to open it in the game. */
 export function KeybindsOverlayView({ s }: { s: AppState }) {
@@ -8,17 +8,7 @@ export function KeybindsOverlayView({ s }: { s: AppState }) {
 }
 
 function SteamOverlaySection({ url }: { url: string | null }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    if (!url) return;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* clipboard unavailable: the address can still be selected by hand */
-    }
-  };
+  const { result, copy } = useCopy();
   return (
     <section className="panel">
       <div className="panel-header">
@@ -40,9 +30,9 @@ function SteamOverlaySection({ url }: { url: string | null }) {
             <div className="input-wrap">
               <input className="input" type="text" readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Адрес для браузера Steam" />
             </div>
-            <button type="button" className="btn btn-primary" onClick={() => void copy()}>
-              {copied ? <Check size={14} /> : <Copy size={14} />}
-              <span>{copied ? "Скопировано" : "Копировать"}</span>
+            <button type="button" className="btn btn-primary" onClick={() => void copy(url)}>
+              {result === "copied" ? <Check size={14} /> : result === "failed" ? <X size={14} /> : <Copy size={14} />}
+              <span>{result === "copied" ? "Скопировано" : result === "failed" ? "Не вышло — выделите адрес" : "Копировать"}</span>
             </button>
           </div>
           <ol className="small muted" style={{ margin: "10px 0 0", paddingLeft: 18, lineHeight: 1.6 }}>

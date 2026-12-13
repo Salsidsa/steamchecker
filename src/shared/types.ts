@@ -1,7 +1,6 @@
 // State shared by the main process and the windows (desktop window and in-game overlay).
 
 import type { PlayerReputation } from "./reputation-types";
-import type { UpdateResult } from "../main/update-checker";
 
 /**
  * Classes from a player's public Leetify data: the more severe of how far above average they perform
@@ -313,8 +312,28 @@ export interface AppState {
   webOverlayUrl: string | null;
   /** Bumped when a HIGH player is found in the current match; the overlay plays the siren on a change. */
   alert: { seq: number; names: string[] };
-  /** The newest release GitHub reported: `available` shows the banner; `checked` once GitHub has answered (a failed check is no answer). */
-  update: { available: boolean; remoteVersion: string | null; checked: boolean };
+  /** Updates from the app's GitHub releases (main/auto-update.ts). */
+  update: UpdateStatus;
+}
+
+/**
+ * Where updating stands. off: not offered here (a development build, or not Windows); idle: not checked yet; checking;
+ * current: nothing newer; downloading: a newer version is on its way (`version`, `percent`); ready: downloaded, and it
+ * installs itself once CS2 is closed and the window isn't in use; error: the last check or download failed (`error`).
+ */
+export interface UpdateStatus {
+  state: "off" | "idle" | "checking" | "current" | "downloading" | "ready" | "error";
+  /** The newer version, while downloading and once ready. */
+  version: string | null;
+  /** 0-100 while downloading. */
+  percent: number | null;
+  /** What went wrong, short; only in the error state. */
+  error: string | null;
+  /** When GitHub last answered (ms since the epoch); null before that. */
+  checkedAt: number | null;
+  /** A downloaded update installs by itself. False for an install for all users: Windows would ask for permission, so
+   * it waits for the person's click. */
+  autoInstall: boolean;
 }
 
 /** What the windows may ask the main process to do (exposed by the preload script). */
@@ -393,8 +412,12 @@ export interface Bridge {
   clearFaceitApiKey(): Promise<void>;
   /** Opens developers.faceit.com in the browser. */
   openFaceitDeveloper(): Promise<void>;
-  /** Checks for a newer release now (the once-a-day limit is for the automatic check at start-up only). */
-  updateCheck(): Promise<UpdateResult>;
+  /** Checks GitHub for a newer version now; a newer one downloads by itself (see AppState.update). */
+  checkForUpdates(): Promise<void>;
+  /** Restarts the app into the downloaded update now, CS2 running or not. Nothing happens without one. */
+  installUpdate(): Promise<void>;
   /** Opens the GitHub releases page. */
   openReleases(): Promise<void>;
+  /** Puts text on the clipboard; false when it couldn't. */
+  copyText(text: string): Promise<boolean>;
 }
