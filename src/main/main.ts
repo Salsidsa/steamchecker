@@ -16,6 +16,7 @@
 // when CS2 runs in "Fullscreen Windowed" mode.
 
 import { app, BrowserWindow, globalShortcut, ipcMain, safeStorage, screen, session, shell, utilityProcess, type UtilityProcess } from "electron";
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Hotkeys } from "../shared/hotkeys";
@@ -31,6 +32,7 @@ import { keepOverlayPositionedAndOnTop, linuxOverlayWindowOptions, overlayBounds
 import { logLine, setLogFile } from "./logger";
 import { playerCacheFileStore } from "./player-cache";
 import { TabWatcher } from "./tab-watch";
+import { startWebOverlayServer, WEB_OVERLAY_PORTS, type WebOverlayServer } from "./web-overlay-server";
 import { shouldUseWaylandLayerShell, WaylandLayerOverlay } from "./wayland-overlay";
 import { ensurePortableDataDir, portableDataDir } from "./portable";
 import { noteUpdateCheck, settingsFileStore, type KeyCrypto } from "./settings-file";
@@ -105,6 +107,20 @@ function gameSource(): GameSource {
   const packages = overwolfPackages();
   if (useOverwolf && packages) return new OverwolfSource(packages);
   return steamSource();
+}
+
+/** The Steam-overlay page's token in <userData>/web-overlay.json: kept, so the page pinned in Steam keeps working. */
+function webOverlayToken(): string {
+  const file = join(app.getPath("userData"), "web-overlay.json");
+  try {
+    const t = JSON.parse(readFileSync(file, "utf8")).token;
+    if (typeof t === "string" && /^[\w-]{32,}$/.test(t)) return t;
+  } catch {
+    /* first start */
+  }
+  const token = randomBytes(24).toString("base64url");
+  writeFileSync(file, JSON.stringify({ token }), { mode: 0o600 });
+  return token;
 }
 
 /** A random token in <userData>/gsi.json, so only CS2 (reading our cfg file) can post game state. */
@@ -255,6 +271,8 @@ let waylandOverlay: WaylandLayerOverlay | null = null;
 let controller: Controller;
 /** TAB held in CS2 shows the lobby next to the scoreboard (main/tab-watch.ts); Windows and the app's own overlay only. */
 let tabWatcher: TabWatcher | null = null;
+/** The player list for the Steam overlay's browser, on 127.0.0.1 (main/web-overlay-server.ts). */
+let webOverlay: WebOverlayServer | null = null;
 
 /** The screen edge the overlay was last put at, to move it when the setting changes while it shows. */
 let overlaySide: "left" | "right" | null = null;
@@ -680,6 +698,15 @@ if (!app.requestSingleInstanceLock()) {
     onHeroStatus((s) => controller.setFallback(s));
     createDesktopWindow();
     controller.start();
+    // CS2 in exclusive fullscreen hides every window over it; Steam's own overlay doesn't. The list is served as a page for
+    // its browser (Shift+Tab -> web browser -> pin), on this PC only.
+    startWebOverlayServer({ token: webOverlayToken(), ports: WEB_OVERLAY_PORTS, staticDir: rendererDir, getState: () => controller.state })
+      .then((s) => {
+        webOverlay = s;
+        controller.setWebOverlayUrl(s.url);
+        logLine(`Steam-overlay page on port ${new URL(s.url).port}`);
+      })
+      .catch((e: unknown) => logLine(`Steam-overlay page not started: ${e instanceof Error ? e.message : e}`));
     if (overlay.mode === "window") {
       tabWatcher = new TabWatcher(
         (held) => controller.setTabHeld(held),
@@ -700,6 +727,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("will-quit", () => {
     globalShortcut.unregisterAll();
     tabWatcher?.stop();
+    webOverlay?.close();
     waylandOverlay?.dispose();
     waylandOverlay = null;
     stopCoplayWorker();

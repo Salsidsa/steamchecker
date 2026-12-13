@@ -156,6 +156,7 @@ function simulated(): Bridge {
     startWithWindows: false,
     autoOpenFriendsList: true,
     sitesNeedingCheck: new URLSearchParams(location.search).get("check") === "csrep" ? ["csrep.gg"] : [],
+    webOverlayUrl: "http://127.0.0.1:37216/demo-token/",
     alert: { seq: 0, names: [] },
     update: { available: false, remoteVersion: null, checked: false },
   };
@@ -241,4 +242,13 @@ function simulated(): Bridge {
   };
 }
 
-export const bridge: Bridge = window.cs2clean ?? simulated();
+/**
+ * The app's API (window.cs2clean, from the preload script or the Steam-overlay page's web-bridge.ts), else the browser
+ * simulation. Chosen on first use, not when this module loads: the bundler may load this module before the page's own
+ * bridge has registered itself.
+ */
+let chosen: Bridge | null = null;
+const current = (): Bridge => (chosen ??= window.cs2clean ?? simulated());
+export const bridge: Bridge = new Proxy({} as Bridge, {
+  get: (_target, key) => current()[key as keyof Bridge],
+});

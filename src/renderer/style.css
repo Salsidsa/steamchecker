@@ -1682,3 +1682,7 @@ html:has(.overlay-body), .overlay-body {
 .player-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .player-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .player-main .chips { font-size: 1.1em; }
+
+/* The Steam-overlay page (web.html): the panel fills the pinned browser window */
+html:has(.web-body), .web-body { background: #0c0e12; margin: 0; color-scheme: dark; }
+.web-body .ov { margin: 0; border-radius: 0; border: 0; box-shadow: none; min-height: 100vh; }

@@ -167,6 +167,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       startWithWindows: deps.startup ? deps.startup.get() : null,
       autoOpenFriendsList: this.settings.autoOpenFriendsList ?? true,
       sitesNeedingCheck: [],
+      webOverlayUrl: null,
       alert: { seq: 0, names: [] },
       update: { available: false, remoteVersion: null, checked: false },
     };
@@ -232,6 +233,11 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       ? { available: true, remoteVersion: result.remoteVersion, checked: true }
       : { available: false, remoteVersion: null, checked: true };
     this.update({ update });
+  }
+
+  /** The local server for the Steam overlay's browser is up at this address (main.ts). */
+  setWebOverlayUrl(url: string | null): void {
+    this.update({ webOverlayUrl: url });
   }
 
   // ------------------------------------------------------------------ Cloudflare checks

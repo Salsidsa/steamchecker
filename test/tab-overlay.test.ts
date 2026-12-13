@@ -123,3 +123,12 @@ describe("Controller and CSRep on/off", () => {
     expect(c.state.csrep.enabled).toBe(false);
   });
 });
+
+describe("Controller and the Steam-overlay page", () => {
+  it("has no address until the local server has one, then shows it", () => {
+    const { c } = controller();
+    expect(c.state.webOverlayUrl).toBeNull();
+    c.setWebOverlayUrl("http://127.0.0.1:37216/abc/");
+    expect(c.state.webOverlayUrl).toBe("http://127.0.0.1:37216/abc/");
+  });
+});

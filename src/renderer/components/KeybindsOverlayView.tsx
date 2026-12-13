@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertCircle, Info, Keyboard, Layers, RotateCcw } from "lucide-react";
+import { AlertCircle, Check, Copy, Info, Keyboard, Layers, MonitorPlay, RotateCcw } from "lucide-react";
 import { DEFAULT_HOTKEYS, hotkeyFromEvent, hotkeyProblem, type HotkeyName } from "../../shared/hotkeys";
 import type { AppState } from "../../shared/types";
 import { bridge } from "../bridge";
@@ -76,6 +76,8 @@ export function KeybindsOverlayView({ s }: { s: AppState }) {
 
   return (
     <>
+      <SteamOverlaySection url={s.webOverlayUrl} />
+
       <section className="panel">
         <div className="panel-header">
           <div>
@@ -343,5 +345,65 @@ function HotkeyRow({ label, description, value, defaultValue, editable, onAssign
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * The player list in Steam's own overlay, for CS2 in exclusive fullscreen (stretched 4:3, say), where no window can show
+ * over the game: Steam's overlay browser opens the app's local page and pins it in the game.
+ */
+function SteamOverlaySection({ url }: { url: string | null }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard unavailable: the address can still be selected by hand */
+    }
+  };
+  return (
+    <section className="panel">
+      <div className="panel-header">
+        <div>
+          <h2 className="panel-title">
+            <MonitorPlay size={15} />
+            <span>Оверлей Steam — для полноэкранного режима</span>
+          </h2>
+          <p className="panel-desc">
+            В полноэкранном режиме CS2 (например, растянутое 4:3) обычный оверлей не виден. Тогда список игроков
+            можно закрепить прямо в оверлее Steam — он рисуется в игре в любом режиме.
+          </p>
+        </div>
+      </div>
+
+      {url ? (
+        <>
+          <div className="row" style={{ marginTop: 4 }}>
+            <div className="input-wrap">
+              <input className="input" type="text" readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Адрес для браузера Steam" />
+            </div>
+            <button type="button" className="btn btn-primary" onClick={() => void copy()}>
+              {copied ? <Check size={14} /> : <Copy size={14} />}
+              <span>{copied ? "Скопировано" : "Копировать"}</span>
+            </button>
+          </div>
+          <ol className="small muted" style={{ margin: "10px 0 0", paddingLeft: 18, lineHeight: 1.6 }}>
+            <li>В игре нажмите <kbd>Shift</kbd>+<kbd>Tab</kbd> и откройте <strong>веб-браузер</strong> Steam.</li>
+            <li>Вставьте этот адрес в адресную строку и откройте.</li>
+            <li>Нажмите значок <strong>булавки</strong> (закрепить), задайте размер, место и прозрачность окна.</li>
+            <li>Закройте <kbd>Shift</kbd>+<kbd>Tab</kbd> — список останется в игре и будет обновляться сам.</li>
+          </ol>
+          <p className="xs dim" style={{ margin: "8px 0 0" }}>
+            Адрес открывается только на этом компьютере и только читает данные программы. F8 / F7 / F6 переключают вид и
+            здесь.
+          </p>
+        </>
+      ) : (
+        <p className="small muted" style={{ margin: 0 }}>Страница запускается…</p>
+      )}
+    </section>
   );
 }

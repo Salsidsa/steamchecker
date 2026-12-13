@@ -300,6 +300,8 @@ export interface AppState {
   autoOpenFriendsList: boolean;
   /** Sites (csrep.gg, csst.at) waiting for the person to pass Cloudflare's check; the window offers a button for each. */
   sitesNeedingCheck: string[];
+  /** The player list's address for the Steam overlay's browser (main/web-overlay-server.ts); null until it is up. */
+  webOverlayUrl: string | null;
   /** Bumped when a HIGH player is found in the current match; the overlay plays the siren on a change. */
   alert: { seq: number; names: string[] };
   /** The newest release GitHub reported: `available` shows the banner; `checked` once GitHub has answered (a failed check is no answer). */
