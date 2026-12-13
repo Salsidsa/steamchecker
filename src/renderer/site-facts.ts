@@ -12,15 +12,8 @@ const TRUST_WARN = 50;
 const FRESH_MONTHS = 12;
 const MONTH_MS = 30.44 * 86_400_000;
 
-/** The Russian form of a noun for a count: plural(1, ["бан", "бана", "банов"]) is "бан", 2 "бана", 5 "банов". */
-export function plural(n: number, forms: readonly [string, string, string]): string {
-  const abs = Math.abs(n) % 100;
-  const last = abs % 10;
-  if (abs > 10 && abs < 20) return forms[2];
-  if (last === 1) return forms[0];
-  if (last >= 2 && last <= 4) return forms[1];
-  return forms[2];
-}
+export { plural } from "../shared/plural";
+import { plural } from "../shared/plural";
 
 /** 12345 as "12 345", with a narrow no-break space between the thousands. */
 export function grouped(n: number): string {

@@ -3,6 +3,7 @@
 // time to damage and K/D. Driven by the mouse: a click on a player opens their details.
 
 import { memo, useMemo, useState } from "react";
+import { faceitIdle } from "../shared/faceit-idle";
 import type { AppState, CsrepSummary, CsstSummary, LobbyRow } from "../shared/types";
 import { ClassBadge, mapName, SideEmblem } from "./brand";
 import { PlayerRanks } from "./ranks";
@@ -33,15 +34,17 @@ export function CsrepLine({ c, missing }: { c: CsrepSummary | null | undefined; 
   );
 }
 
-/** csst.at's line: aim, preaim, time to damage, K/D. */
+/** csst.at's line: aim, preaim, time to damage, K/D, and a red mark for a FACEIT account idle a year or more. */
 export function CsstLine({ c }: { c: CsstSummary | null | undefined }) {
   if (!c) return <div className="pl-line"><span className="pl-src">csst</span><span className="pl-missing">нет данных</span></div>;
+  const idle = faceitIdle(c.faceitLastMatch);
   return (
     <div className="pl-line">
       <span className="pl-src">csst</span>
       {csstLine(c).map((x) => (
         <span key={x.label} className="pl-stat"><span className="pl-k">{x.label}</span> {x.value}</span>
       ))}
+      {idle && <span className="pl-flag tone-bad" title="Давно не играл на FACEIT: так выглядят купленные и «оживлённые» аккаунты">FACEIT: последний матч {idle.text}</span>}
     </div>
   );
 }

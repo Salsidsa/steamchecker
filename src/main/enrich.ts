@@ -1,6 +1,7 @@
 // Adds what other sites say to a player's lobby answer: CSRep.GG (bans, flags, trust), FACEIT (level and Elo) and
 // csst.at (Premier, FACEIT, the Steam account). Pure functions over LobbyAnswer, used by the controller.
 
+import { faceitIdle } from "../shared/faceit-idle";
 import type { CsstSummary, FaceitRankInfo } from "../shared/types";
 import { toCsrepSummary, type CsrepProfile } from "./csrep";
 import type { LobbyAnswer } from "./lobby";
@@ -81,21 +82,36 @@ export function enrichAnswerWithFaceit(answer: LobbyAnswer, info: FaceitRankInfo
 }
 
 /**
+ * A FACEIT account idle for a year or more (csst.at's last match date): the class goes up to at least ELEVATED, and
+ * the reputation says why. The answer is left as it is otherwise.
+ */
+function withFaceitIdle(answer: LobbyAnswer, csst: CsstSummary): LobbyAnswer {
+  const idle = faceitIdle(csst.faceitLastMatch);
+  if (!idle) return answer;
+  const sev = answer.classification ? CLASS_SEVERITY[answer.classification] : -2;
+  const classification = sev < CLASS_SEVERITY.ELEVATED ? "ELEVATED" : answer.classification;
+  const reason = `Последний матч на FACEIT ${idle.text}`;
+  const reputation = answer.reputation ? { ...answer.reputation, reasons: [...answer.reputation.reasons, reason] } : answer.reputation;
+  return { ...answer, classification, reputation, note: answer.note ?? reason };
+}
+
+/**
  * Adds csst.at's summary to an answer. Where Leetify's API had no Premier rating or FACEIT level for the card, csst.at's
  * fill in; Leetify's own numbers are never replaced.
  */
 export function enrichAnswerWithCsst(answer: LobbyAnswer, csst: CsstSummary | undefined): LobbyAnswer {
   if (!csst) return answer;
-  const detail = answer.detail
+  const base = withFaceitIdle(answer, csst);
+  const detail = base.detail
     ? {
-      ...answer.detail,
+      ...base.detail,
       metrics: {
-        ...answer.detail.metrics,
-        premier: answer.detail.metrics.premier ?? csst.premier,
-        faceit: answer.detail.metrics.faceit ?? csst.faceitLevel,
-        faceitElo: answer.detail.metrics.faceitElo ?? csst.faceitElo,
+        ...base.detail.metrics,
+        premier: base.detail.metrics.premier ?? csst.premier,
+        faceit: base.detail.metrics.faceit ?? csst.faceitLevel,
+        faceitElo: base.detail.metrics.faceitElo ?? csst.faceitElo,
       },
     }
-    : answer.detail ?? null;
-  return { ...answer, detail, csst };
+    : base.detail ?? null;
+  return { ...base, detail, csst };
 }

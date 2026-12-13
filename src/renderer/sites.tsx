@@ -1,5 +1,6 @@
 // CSRep.GG and csst.at on a player's card: the two sections of details (the lines under each name are in lobby-board.tsx).
 
+import { faceitIdle } from "../shared/faceit-idle";
 import type { CsrepSummary, CsstSummary } from "../shared/types";
 import { grouped, hoursText } from "./site-facts";
 
@@ -47,7 +48,9 @@ export function CsstSection({ c, className = "ov-facts" }: { c: CsstSummary; cla
       <Row label="FACEIT Elo (уровень)" value={c.faceitElo === null ? "–" : `${grouped(c.faceitElo)}${c.faceitLevel ? ` (${c.faceitLevel})` : ""}`} />
       {c.faceitMatches !== null && <Row label="FACEIT матчи / винрейт" value={`${show(c.faceitMatches)} / ${show(c.faceitWinrate, 1, "%")}`} />}
       {c.faceitKd !== null && <Row label="FACEIT K/D · HS · ADR" value={`${show(c.faceitKd, 2)} · ${show(c.faceitHsPct, 0, "%")} · ${show(c.faceitAdr, 1)}`} />}
-      {c.faceitLastMatch && <Row label="Последний матч FACEIT" value={date(c.faceitLastMatch)} />}
+      {c.faceitLastMatch && (
+        <Row label="Последний матч FACEIT" value={date(c.faceitLastMatch)} tone={faceitIdle(c.faceitLastMatch) ? "bad" : undefined} />
+      )}
       <Row label="Аккаунт Steam создан" value={date(c.steamCreatedAt)} />
       {c.xpLevel !== null && <Row label="Уровень XP" value={String(c.xpLevel)} />}
       {c.commendations !== null && <Row label="Похвалы" value={grouped(c.commendations)} />}

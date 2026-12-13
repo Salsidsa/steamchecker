@@ -144,3 +144,33 @@ describe("Controller when Leetify wants a key and there is none", () => {
     controller.stop();
   });
 });
+
+describe("enrichAnswerWithCsst and a long-idle FACEIT account", () => {
+  const idle = { ...SUMMARY, faceitLastMatch: "2023-01-01T00:00:00Z" };
+  const rep = { score: 90, tier: "NORMAL", confidence: 0.9, reasons: ["something"] } as LobbyAnswer["reputation"];
+
+  it("raises the class to at least ELEVATED and says why", () => {
+    const out = enrichAnswerWithCsst({ steamId: KNOWN, classification: "NORMAL", totalMatches: 10, reputation: rep }, idle);
+    expect(out.classification).toBe("ELEVATED");
+    expect(out.reputation?.reasons.at(-1)).toMatch(/^Последний матч на FACEIT \d+ (год|года|лет) назад$/);
+    expect(rep?.reasons).toEqual(["something"]); // the original answer is left as it was
+  });
+
+  it("raises a player without a class too, and never lowers a higher one", () => {
+    expect(enrichAnswerWithCsst({ steamId: KNOWN, classification: null, totalMatches: 0 }, idle).classification).toBe("ELEVATED");
+    expect(enrichAnswerWithCsst({ steamId: KNOWN, classification: "INSUFFICIENT_DATA", totalMatches: 0 }, idle).classification).toBe("ELEVATED");
+    expect(enrichAnswerWithCsst({ steamId: KNOWN, classification: "HIGH", totalMatches: 10 }, idle).classification).toBe("HIGH");
+  });
+
+  it("leaves a recently active player alone", () => {
+    const fresh = { ...SUMMARY, faceitLastMatch: new Date().toISOString() };
+    expect(enrichAnswerWithCsst({ steamId: KNOWN, classification: "NORMAL", totalMatches: 10, reputation: rep }, fresh).classification).toBe("NORMAL");
+  });
+});
+
+describe("enrichAnswerWithCsst keeps the summary whole", () => {
+  it("keeps csst.at's last FACEIT match date on the answer, for the card", () => {
+    const idle = { ...SUMMARY, faceitLastMatch: "2023-01-01T00:00:00Z" };
+    expect(enrichAnswerWithCsst({ steamId: KNOWN, classification: "NORMAL", totalMatches: 1 }, idle).csst?.faceitLastMatch).toBe("2023-01-01T00:00:00Z");
+  });
+});
