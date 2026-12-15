@@ -121,7 +121,7 @@ function simulated(): Bridge {
       reachable: true,
       needsKey: false,
       fallback: fallbackOff
-        ? { working: false, reason: "A native module was built for a different Node version (module ABI 127; the Node that runs it needs 137). Reinstall the sidecar with Node 22 (npm run hero:install)." }
+        ? { working: false, reason: "Причина: HTTP 500." }
         : { working: true, reason: null },
     },
     steam: { hasKey: false },

@@ -8,8 +8,8 @@ import type { EvidenceClass } from "../shared/types";
 import { assessProfile } from "./assess";
 import type { LobbyAnswer } from "./lobby";
 import { assessReputation, toEvidenceClass, toPlayerReputation, type Reputation } from "./reputation";
-import { scrapeCsstAtProfiles, unexpectedHeroFailure, type HeroProblem, type HeroScrape } from "./leetify-hero";
 import { debug } from "./logger";
+import type { PlayerAnswers } from "./player-source";
 
 export const LEETIFY_BASE = "https://api-public.cs-prod.leetify.com";
 
@@ -205,8 +205,8 @@ export interface LookupOptions {
   onSource?: (steamId: string, source: DataSource | null) => void;
   /** Called with false when Leetify couldn't be reached at all, true when it answered (even with an error). */
   onReach?: (ok: boolean) => void;
-  /** The csst.at fallback for players Leetify doesn't know. Tests pass a stand-in so none of them start the sidecar. */
-  scrape?: (steamIds: string[], delayMs?: number) => Promise<HeroScrape>;
+  /** csst.at's answers for the players Leetify doesn't know (see PlayerSource.lookup); without it they have no data. */
+  fallback?: (steamIds: string[]) => Promise<PlayerAnswers<LeetifyProfile>>;
   /**
    * Called once, when Leetify has answered for everybody and the csst.at fallback is about to start, with the answers
    * that are settled by then. The fallback can take a minute or more, and these players should not wait for it. The
@@ -224,14 +224,12 @@ export interface LookupOptions {
 
 const KEYLESS_NOTE = "Leetify без ключа API не отвечает";
 
-/** Fallback problems that can clear up by themselves: the lobby asks again later instead of settling on "no data". */
-const FALLBACK_RETRYABLE: readonly HeroProblem[] = ["site-unreachable", "timeout"];
+/** A player csst.at missed is not an answer: the lobby asks again after this long (ms) instead of settling on "no data". */
 const FALLBACK_RETRY_MS = 60_000;
 /**
- * Every other fallback problem (the sidecar crashed, wouldn't start, was built for another Node...) settles the answer
- * as "no data", but not for the cache's six hours: a one-off crash or a fix made meanwhile would go unnoticed for the
- * whole session. The player is looked at again after this. Long enough that a broken fallback isn't started over and
- * over, and that the lobby's other players aren't held up by it (a transient answer would hold them).
+ * A csst.at answer the app couldn't make sense of settles as "no data", but not for the cache's six hours: a fix made
+ * meanwhile would go unnoticed for the whole session. The player is looked at again after this. Long enough that the
+ * lobby's other players aren't held up by it (a transient answer would hold them).
  */
 const FALLBACK_RECHECK_MS = 5 * 60_000;
 
@@ -333,12 +331,11 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
   if (steamIds.length >= FORBIDDEN_MIN_PLAYERS && forbidden === steamIds.length)
     throw new LeetifyError("invalid-key", "Leetify отклонил все запросы (HTTP 403). Проверьте ключ API и его доступ в разделе «Ключи API».", 403);
 
-  // Fallback: scrape not-found players from csst.at using Hero.
+  // csst.at answers for the players Leetify doesn't know.
   if (notFound.length > 0) {
-    const idsToScrape = notFound.map((i) => steamIds[i]);
-    debug("leetify", "Hero fallback for:", idsToScrape.join(", "));
-    // The scrape takes a while.
-    debug("leetify", "Starting Hero fallback for:", idsToScrape.length, "players");
+    const ids = notFound.map((i) => steamIds[i]);
+    debug("leetify", "csst.at fallback for:", ids.join(", "));
+    // It can take a while: whoever is settled already doesn't wait for it.
     const waiting = new Set(notFound);
     const early = out.filter((_, i) => !waiting.has(i));
     if (early.length > 0) {
@@ -348,63 +345,38 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
         debug("leetify", "onEarly threw:", e); // a listener's bug is not a failed lookup
       }
     }
-    let scraped: HeroScrape;
-    try {
-      // No delay given: scrapeCsstAtProfiles' own (SCRAPE_DELAY_MS) applies.
-      scraped = await (o.scrape ?? scrapeCsstAtProfiles)(idsToScrape);
-    } catch (e) {
-      // scrapeCsstAtProfiles never throws, but a stand-in or a bug might: that is a broken fallback, not a failed lobby.
-      scraped = { profiles: new Map(), status: unexpectedHeroFailure(e) };
-    }
-    const { profiles: heroProfiles, status } = scraped;
-    debug("leetify", "Hero returned:", heroProfiles.size, "profiles; fallback", status.state, status.reason ?? "");
+    const answers: PlayerAnswers<LeetifyProfile> = (await o.fallback?.(ids)) ?? new Map();
     for (const idx of notFound) {
       const steamId = steamIds[idx];
-      const profile = heroProfiles.get(steamId);
-      if (profile) {
-        const answer = analyse(steamId, profile, "Данные с csst.at (у Leetify нет профиля)");
+      const found = answers.get(steamId);
+      if (found?.kind === "data") {
+        const answer = analyse(steamId, found.data, "Данные с csst.at (у Leetify нет профиля)");
         o.onSource?.(steamId, answer ? "scrape" : null);
         out[idx] = answer ?? unreadable(steamId, "csst.at");
-        debug("leetify", "Hero profile for", steamId, "→", out[idx].classification, "(", out[idx].totalMatches, "matches)",
-          "reputation:", out[idx].reputation?.tier, out[idx].reputation?.score);
-      } else if (scraped.failed?.has(steamId)) {
-        // csst.at answered for other players but not for this one: that is not "no data", so ask again soon.
-        const why = (scraped.failed.get(steamId) ?? "").split(/\r?\n/)[0].slice(0, 200);
-        debug("leetify", "Hero couldn't answer for", steamId, "(will retry):", why);
+      } else if (found?.kind === "missed" && found.reason !== "broken") {
         out[idx] = {
           steamId,
           classification: null,
           totalMatches: 0,
-          note: `Нет на Leetify, и csst.at не ответил по этому игроку${why ? `: ${why}` : ""}`,
-          transient: true,
-          retryAfterMs: FALLBACK_RETRY_MS,
-        };
-      } else if (status.state === "unavailable" && status.problem && FALLBACK_RETRYABLE.includes(status.problem)) {
-        // The fallback couldn't look (yet): not an answer. Keep what was known and ask again later.
-        debug("leetify", "Hero unavailable for", steamId, "(will retry):", status.reason);
-        out[idx] = {
-          steamId,
-          classification: null,
-          totalMatches: 0,
-          note: `Нет на Leetify, а csst.at сейчас недоступен: ${status.reason}`,
+          note: `Нет на Leetify, и csst.at не ответил: ${found.detail}`,
           transient: true,
           retryAfterMs: FALLBACK_RETRY_MS,
         };
       } else {
-        debug("leetify", "Hero found nothing for", steamId);
+        const broken = found?.kind === "missed" ? found : null;
         o.onSource?.(steamId, null);
         out[idx] = {
           steamId,
           classification: "INSUFFICIENT_DATA",
           totalMatches: 0,
-          // When the fallback itself is broken, "not public" would be a guess: say what actually happened.
-          note: status.state === "unavailable"
-            ? `Нет на Leetify или профиль скрыт. csst.at проверить не смог: ${status.reason}`
+          // When csst.at's answer couldn't be read, "not public" would be a guess: say what actually happened.
+          note: broken
+            ? `Нет на Leetify или профиль скрыт. csst.at проверить не смог: ${broken.detail}`
             : keyless ? "Нет статистики на csst.at (Leetify без ключа не проверялся)" : "Нет на Leetify или профиль скрыт",
-          // Only a real "csst.at has nothing" is remembered for good; a broken fallback is looked at again.
-          ...(status.state === "unavailable" ? { recheckAfterMs: FALLBACK_RECHECK_MS } : {}),
+          ...(broken ? { recheckAfterMs: FALLBACK_RECHECK_MS } : {}),
         };
       }
+      debug("leetify", "csst.at for", steamId, "→", found?.kind ?? "nothing", out[idx].classification, out[idx].note ?? "");
     }
   }
 

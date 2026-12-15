@@ -32,7 +32,7 @@ npm run start:overwolf -- --record         # ...and saves what Overwolf reports 
 
 ## The csst.at fallback
 
-The fallback fetches player stats directly from `csst.at` in-process (`src/main/leetify-hero.ts` + `src/main/csst-parse.ts`) using Electron's `net.fetch` (Chromium's TLS/HTTP2 stack). No external browser download or sidecar is required.
+The fallback fetches player stats directly from `csst.at` in-process (`src/main/csst.ts` + `src/main/csst-parse.ts`) using Electron's `net.fetch` (Chromium's TLS/HTTP2 stack). No external browser download or sidecar is required.
 
 If the window says "csst.at fallback unavailable", `csst.at` was unreachable, timed out, or returned a Cloudflare challenge (HTTP 403).
 

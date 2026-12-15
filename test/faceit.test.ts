@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Controller, type Settings } from "../src/main/controller";
-import { FaceitClient, FaceitError, parseFaceitPlayer } from "../src/main/faceit";
+import { FaceitClient, parseFaceitPlayer } from "../src/main/faceit";
 import { GameSource } from "../src/main/game/source";
-import { HERO_READY } from "../src/main/leetify-hero";
 import type { MatchState } from "../src/shared/types";
 import { AVERAGE } from "./profiles";
 
@@ -58,29 +57,26 @@ describe("FaceitClient", () => {
       return jsonResponse(200, { games: { cs2: { skill_level: 9, faceit_elo: 1920 } } });
     }) as typeof fetch);
 
-    const res = await client.fetchPlayer("76561198000000001");
+    const res = await client.lookup(["76561198000000001"]);
     expect(seenUrl).toBe("https://open.faceit.com/data/v4/players?game=cs2&game_player_id=76561198000000001");
     expect(seenAuth).toBe("Bearer secret-key");
-    expect(res).toEqual({ level: 9, elo: 1920 });
+    expect(res.get("76561198000000001")).toEqual({ kind: "data", data: { level: 9, elo: 1920 } });
   });
 
-  it("returns null on 404 and throws FaceitError on 401/403", async () => {
-    const client404 = new FaceitClient("k", (async () => jsonResponse(404, {})) as typeof fetch);
-    expect(await client404.fetchPlayer("76561198000000001")).toBeNull();
-
-    const client401 = new FaceitClient("bad", (async () => jsonResponse(401, {})) as typeof fetch);
-    await expect(client401.fetchPlayer("76561198000000001")).rejects.toBeInstanceOf(FaceitError);
+  it("is off without a key", () => {
+    expect(new FaceitClient(null).enabled).toBe(false);
+    expect(new FaceitClient("  ").enabled).toBe(false);
+    expect(new FaceitClient("k").enabled).toBe(true);
   });
 
-  it("fetchPlayers skips 404s and collects found players", async () => {
-    const client = new FaceitClient("k", (async (url: string) => {
-      if (url.includes("001")) return jsonResponse(200, { games: { cs2: { skill_level: 7, faceit_elo: 1600 } } });
-      return jsonResponse(404, {});
-    }) as typeof fetch);
-
-    const map = await client.fetchPlayers(["76561198000000001", "76561198000000002"]);
-    expect(map.size).toBe(1);
-    expect(map.get("76561198000000001")).toEqual({ level: 7, elo: 1600 });
+  it("tells a player without FACEIT from a refused key and from a failure", async () => {
+    const answer = async (status: number) =>
+      (await new FaceitClient("k", (async () => jsonResponse(status, {})) as typeof fetch).lookup(["76561198000000001"])).get("76561198000000001");
+    expect(await answer(404)).toEqual({ kind: "nothing" });
+    expect(await answer(200)).toEqual({ kind: "nothing" }); // a FACEIT account that never played CS2
+    expect(await answer(401)).toMatchObject({ kind: "missed", reason: "key" });
+    expect(await answer(403)).toMatchObject({ kind: "missed", reason: "key" });
+    expect(await answer(429)).toMatchObject({ kind: "missed", reason: "unavailable", detail: "HTTP 429" });
   });
 });
 
@@ -121,7 +117,6 @@ describe("Controller FACEIT fallback", () => {
       source,
       store: memStore({ faceitKey: "faceit-key" }),
       fetchImpl,
-      scrape: async () => ({ profiles: new Map(), failed: new Map(), status: HERO_READY }),
       lobby: { debounceMs: 0 },
       overlay: { hotkey: "Shift+F2", detailHotkey: "F7", cycleHotkey: "F6", previousHotkey: "Shift+F6", mode: "none", visible: false, view: "lobby", focusSlot: null },
     });

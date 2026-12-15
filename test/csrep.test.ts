@@ -3,11 +3,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Controller } from "../src/main/controller";
-import { CsrepError, CsrepScraper, toCsrepSummary } from "../src/main/csrep";
+import { CsrepSite, toCsrepSummary } from "../src/main/csrep";
 import { parseCsrepHtml, type CsrepProfile } from "../src/main/csrep-parse";
 import type { GameSource } from "../src/main/game/source";
 import { mergeCsrepReputation } from "../src/main/reputation";
 import type { MatchState } from "../src/shared/types";
+import { csstWith } from "./sources";
 
 const STEAM_A = "76561198149190660";
 const STEAM_B = "76561198000000001";
@@ -88,21 +89,19 @@ describe("parseCsrepHtml", () => {
   });
 });
 
-describe("CsrepScraper", () => {
-  it("is off without the Cloudflare-aware fetch, and asks nothing", async () => {
-    const scraper = new CsrepScraper(null);
-    expect(scraper.enabled).toBe(false);
-    expect((await scraper.fetchPlayers([STEAM_A], 0)).size).toBe(0);
-  });
+const CHALLENGE = () => new Response("<html><title>Just a moment...</title><script>window._cf_chl_opt={}</script></html>", {
+  status: 403,
+  headers: { "cf-mitigated": "challenge" },
+});
+const site = (fetchImpl: unknown) => new CsrepSite(fetchImpl as typeof fetch, { delayMs: 0 });
 
-  it("asks nothing when switched off in Settings", async () => {
-    const fetchSpy = vi.fn();
-    const scraper = new CsrepScraper(fetchSpy as unknown as typeof fetch);
-    scraper.off = true;
-    expect(scraper.enabled).toBe(false);
-    expect((await scraper.fetchPlayers([STEAM_A], 0)).size).toBe(0);
-    expect(await scraper.fetchPlayer(STEAM_A)).toBeNull();
-    expect(fetchSpy).not.toHaveBeenCalled();
+describe("CsrepSite", () => {
+  it("is off without the Cloudflare-aware fetch, or when switched off in Settings", () => {
+    expect(new CsrepSite(null).enabled).toBe(false);
+    const csrep = site(vi.fn());
+    expect(csrep.enabled).toBe(true);
+    csrep.off = true;
+    expect(csrep.enabled).toBe(false);
   });
 
   it("reads csrep.gg/player/<id> through the given fetch", async () => {
@@ -113,30 +112,29 @@ describe("CsrepScraper", () => {
       if (url === `https://csrep.gg/player/${STEAM_B}`) return new Response("Player not found", { status: 404 });
       throw new Error(`Unexpected URL: ${url}`);
     });
-    const scraper = new CsrepScraper(fetchSpy as unknown as typeof fetch);
-    const map = await scraper.fetchPlayers([STEAM_A, STEAM_B], 0);
-    expect(map.get(STEAM_A)?.trustScore).toBe(99);
-    expect(map.has(STEAM_B)).toBe(false);
+    const out = await site(fetchSpy).lookup([STEAM_A, STEAM_B]);
+    expect(out.get(STEAM_A)).toMatchObject({ kind: "data", data: { trustScore: 99 } });
+    expect(out.get(STEAM_B)).toEqual({ kind: "nothing" });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
-  it("stops the batch with cloudflare-blocked when csrep.gg still shows its challenge", async () => {
-    const fetchSpy = vi.fn(async () => new Response("<html><title>Just a moment...</title><script>window._cf_chl_opt={}</script></html>", {
-      status: 403,
-      headers: { "cf-mitigated": "challenge" },
-    }));
-    const scraper = new CsrepScraper(fetchSpy as unknown as typeof fetch);
-    await expect(scraper.fetchPlayers([STEAM_A, STEAM_B], 0)).rejects.toMatchObject({ kind: "cloudflare-blocked" });
+  it("asks about one player only while csrep.gg still shows its challenge", async () => {
+    const fetchSpy = vi.fn(async () => CHALLENGE());
+    const out = await site(fetchSpy).lookup([STEAM_A, STEAM_B]);
+    expect([...out.values()].map((a) => a.kind === "missed" && a.reason)).toEqual(["check", "check"]);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("reports a page that can't be fetched as a network error", async () => {
-    const fetchSpy = vi.fn(async () => {
-      throw new Error("ECONNRESET");
-    });
-    const scraper = new CsrepScraper(fetchSpy as unknown as typeof fetch);
-    await expect(scraper.fetchPlayers([STEAM_A], 0)).rejects.toBeInstanceOf(CsrepError);
-    await expect(scraper.fetchPlayers([STEAM_A], 0)).rejects.toMatchObject({ kind: "network" });
+  it("says why a page couldn't be fetched", async () => {
+    const out = await site(async () => { throw new Error("ECONNRESET"); }).lookup([STEAM_A]);
+    expect(out.get(STEAM_A)).toEqual({ kind: "missed", reason: "unavailable", detail: "ошибка сети (ECONNRESET)" });
+  });
+
+  it("doesn't take being switched off halfway through a lobby for csrep.gg knowing nobody", async () => {
+    const csrep = site(async () => { csrep.off = true; return new Response(SAMPLE_CSREP_HTML); });
+    const out = await csrep.lookup([STEAM_A, STEAM_B]);
+    expect(out.get(STEAM_A)?.kind).toBe("data");
+    expect(out.get(STEAM_B)?.kind).toBe("missed");
   });
 });
 
@@ -274,7 +272,6 @@ describe("Controller and CSRep", () => {
       overlay,
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
-      scrape: async () => ({ ok: false, reason: "disabled in test" }),
     });
 
     controller.start();
@@ -303,7 +300,6 @@ describe("Controller and CSRep", () => {
       overlay,
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
-      scrape: async () => ({ ok: false, reason: "disabled in test" }),
     });
 
     controller.start();
@@ -329,7 +325,6 @@ describe("Controller and CSRep", () => {
       overlay,
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
-      scrape: async () => ({ ok: false, reason: "disabled in test" }),
     });
     expect(controller.state.csrep.enabled).toBe(false);
 
@@ -358,7 +353,6 @@ describe("Controller and CSRep", () => {
       overlay: { hotkey: "F8", detailHotkey: "F7", cycleHotkey: "F6", previousHotkey: "Shift+F6", mode: "none", visible: false, view: "lobby", focusSlot: null, siren: false },
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
-      scrape: async () => ({ profiles: new Map(), status: { state: "ready", problem: null, reason: null, detail: null } }),
     });
 
     controller.start();
@@ -397,7 +391,6 @@ describe("Controller and CSRep", () => {
       overlay,
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
-      scrape: async () => ({ profiles: new Map(), status: { state: "ready", problem: null, reason: null, detail: null } }),
     });
 
     controller.start();
@@ -428,10 +421,8 @@ describe("Controller and CSRep", () => {
         <div>CS2 Hours <span>1383h</span></div>
       </body></html>
     `;
-    let resolveScrape!: (value: { profiles: Map<string, never>; status: { state: "ready"; problem: null; reason: null; detail: null } }) => void;
-    const scrapePromise = new Promise<{ profiles: Map<string, never>; status: { state: "ready"; problem: null; reason: null; detail: null } }>((resolve) => {
-      resolveScrape = resolve;
-    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
 
     const csrepFetch = vi.fn(async () => new Response(csrepHtml, { status: 200 }));
     const fetchImpl = vi.fn(async (input: string | URL | Request) => {
@@ -470,7 +461,7 @@ describe("Controller and CSRep", () => {
       lobby: { debounceMs: 0 },
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
-      scrape: () => scrapePromise,
+      csst: csstWith(() => null, () => gate),
     });
 
     controller.start();
@@ -491,7 +482,7 @@ describe("Controller and CSRep", () => {
       expect(row?.csrep?.trustScore).toBe(99);
     }, { timeout: 3000 });
 
-    resolveScrape({ profiles: new Map(), status: { state: "ready", problem: null, reason: null, detail: null } });
+    release();
     await vi.waitFor(() => expect(controller.state.lobby.rows[1]?.status).toBe("ok"));
     expect(controller.state.lobby.rows[0]?.csrep?.trustScore).toBe(99);
     controller.stop();
@@ -555,20 +546,6 @@ describe("csrep anomalies", () => {
 
   it("is an empty list when the page has no anomaly section", () => {
     expect(parseCsrepHtml(SAMPLE_CSREP_HTML, STEAM_A)?.anomalies).toEqual([]);
-  });
-});
-
-describe("csrep when Cloudflare steps in mid-batch", () => {
-  it("keeps the players already read, and still says the site wants its check", async () => {
-    let n = 0;
-    const fetchSpy = vi.fn(async () => (++n <= 2
-      ? new Response(SAMPLE_CSREP_HTML, { status: 200 })
-      : new Response("<html><title>Just a moment...</title><script>window._cf_chl_opt={}</script></html>", { status: 403, headers: { "cf-mitigated": "challenge" } })));
-    const scraper = new CsrepScraper(fetchSpy as unknown as typeof fetch);
-    const ids = ["76561198000000401", "76561198000000402", "76561198000000403", "76561198000000404"];
-    const err = await scraper.fetchPlayers(ids, 0).then(() => null, (e: unknown) => e as CsrepError);
-    expect(err?.kind).toBe("cloudflare-blocked");
-    expect(err?.partial?.size).toBe(2);
   });
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LeetifyClient, LeetifyError, lookupLobby, type LeetifyProfile } from "../src/main/leetify";
 import type { LobbyAnswer } from "../src/main/lobby";
-import { HERO_READY, type HeroProblem, type HeroScrape, type HeroStatus } from "../src/main/leetify-hero";
+import { missed, NOTHING, type Missed, type PlayerAnswer } from "../src/main/player-source";
 import { AVERAGE, HIGH } from "./profiles";
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -33,21 +33,16 @@ function fake(answers: Record<string, unknown>, o: { key?: string; delayMs?: num
 
 const ID = (n: number) => String(76561198000000000n + BigInt(n));
 
-/** A stand-in for the csst.at fallback: `found` are the profiles it returns, `status` how the fallback itself fared. */
-function scraper(found: Record<string, LeetifyProfile>, status: HeroStatus = HERO_READY, failed: Record<string, string> = {}) {
+/** A stand-in for the csst.at fallback: `found` are the profiles it knows, `failed` the players it missed; `before` holds it back. */
+function csstAt(found: Record<string, LeetifyProfile>, failed: Record<string, Missed> = {}, before?: Promise<void>) {
   const calls: string[][] = [];
-  const scrape = async (ids: string[]): Promise<HeroScrape> => {
+  const fallback = async (ids: string[]): Promise<Map<string, PlayerAnswer<LeetifyProfile>>> => {
     calls.push(ids);
-    return {
-      profiles: new Map(Object.entries(found).filter(([id]) => ids.includes(id))),
-      status,
-      failed: new Map(Object.entries(failed).filter(([id]) => ids.includes(id))),
-    };
+    await before;
+    return new Map(ids.map((id) => [id, failed[id] ?? (found[id] ? { kind: "data", data: found[id] } : NOTHING)]));
   };
-  return { scrape, calls };
+  return { fallback, calls };
 }
-
-const broken = (problem: HeroProblem, reason: string): HeroStatus => ({ state: "unavailable", problem, reason, detail: null });
 
 describe("LeetifyClient", () => {
   it("asks for /v3/profile with the SteamID64 and sends the key both ways", async () => {
@@ -99,7 +94,7 @@ describe("lookupLobby", () => {
   });
 
   it("treats a player without a public profile as an answer, not a failure", async () => {
-    const out = await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1)], { scrape: scraper({}).scrape });
+    const out = await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1)], { fallback: csstAt({}).fallback });
     expect(out[0]).toMatchObject({ classification: "INSUFFICIENT_DATA", note: "Нет на Leetify или профиль скрыт" });
     expect(out[0].transient).toBeUndefined();
   });
@@ -120,11 +115,11 @@ describe("lookupLobby", () => {
 
   describe("without a key, when Leetify wants one", () => {
     it("sends every player to csst.at instead of stopping the lobby, and says so once", async () => {
-      const sc = scraper({ [ID(2)]: HIGH() as LeetifyProfile });
+      const sc = csstAt({ [ID(2)]: HIGH() as LeetifyProfile });
       const f = fake({ [ID(1)]: HIGH() }, { key: "required" });
       const needed: number[] = [];
       const out = await lookupLobby(new LeetifyClient(null, f.fetchImpl), [ID(1), ID(2)], {
-        concurrency: 1, scrape: sc.scrape, onKeyRequired: () => needed.push(1),
+        concurrency: 1, fallback: sc.fallback, onKeyRequired: () => needed.push(1),
       });
       expect(needed.length).toBeGreaterThan(0);
       expect(sc.calls).toEqual([[ID(1), ID(2)]]);
@@ -133,9 +128,9 @@ describe("lookupLobby", () => {
     });
 
     it("doesn't ask Leetify at all when told to skip it", async () => {
-      const sc = scraper({});
+      const sc = csstAt({});
       const f = fake({ [ID(1)]: HIGH() });
-      await lookupLobby(new LeetifyClient(null, f.fetchImpl), [ID(1), ID(2)], { scrape: sc.scrape, skipLeetify: true });
+      await lookupLobby(new LeetifyClient(null, f.fetchImpl), [ID(1), ID(2)], { fallback: sc.fallback, skipLeetify: true });
       expect(f.log.urls).toHaveLength(0);
       expect(sc.calls).toEqual([[ID(1), ID(2)]]);
     });
@@ -145,17 +140,17 @@ describe("lookupLobby", () => {
     const forbid = (...ns: number[]) => Object.fromEntries(ns.map((n) => [ID(n), json(403, { error: "forbidden" })]));
 
     it("is a missing profile for one player among others that Leetify answers", async () => {
-      const sc = scraper({});
-      const out = await lookupLobby(new LeetifyClient("k", fake({ ...forbid(2), [ID(1)]: HIGH(), [ID(3)]: AVERAGE() }).fetchImpl), [ID(1), ID(2), ID(3)], { scrape: sc.scrape });
+      const sc = csstAt({});
+      const out = await lookupLobby(new LeetifyClient("k", fake({ ...forbid(2), [ID(1)]: HIGH(), [ID(3)]: AVERAGE() }).fetchImpl), [ID(1), ID(2), ID(3)], { fallback: sc.fallback });
       expect(out.map((a) => a.classification)).toEqual(["HIGH", "INSUFFICIENT_DATA", "NORMAL"]);
       expect(sc.calls).toEqual([[ID(2)]]); // and csst.at is asked about that one
     });
 
     it("is a refused key when it is the answer for every player of a lobby, and the fallback is left out of it", async () => {
-      const sc = scraper({});
+      const sc = csstAt({});
       const ids = [1, 2, 3, 4, 5].map(ID);
       const f = fake(forbid(1, 2, 3, 4, 5));
-      await expect(lookupLobby(new LeetifyClient("k", f.fetchImpl), ids, { scrape: sc.scrape })).rejects.toMatchObject({
+      await expect(lookupLobby(new LeetifyClient("k", f.fetchImpl), ids, { fallback: sc.fallback })).rejects.toMatchObject({
         kind: "invalid-key",
         message: expect.stringMatching(/отклонил все запросы \(HTTP 403\)/),
       });
@@ -163,12 +158,12 @@ describe("lookupLobby", () => {
     });
 
     it("is still a missing profile when the lobby is too small to say (one or two players)", async () => {
-      const out = await lookupLobby(new LeetifyClient("k", fake(forbid(1, 2)).fetchImpl), [ID(1), ID(2)], { scrape: scraper({}).scrape });
+      const out = await lookupLobby(new LeetifyClient("k", fake(forbid(1, 2)).fetchImpl), [ID(1), ID(2)], { fallback: csstAt({}).fallback });
       expect(out.map((a) => a.classification)).toEqual(["INSUFFICIENT_DATA", "INSUFFICIENT_DATA"]);
     });
 
     it("is still a missing profile when some of the others are plain 404s", async () => {
-      const out = await lookupLobby(new LeetifyClient("k", fake(forbid(1, 2)).fetchImpl), [ID(1), ID(2), ID(3)], { scrape: scraper({}).scrape });
+      const out = await lookupLobby(new LeetifyClient("k", fake(forbid(1, 2)).fetchImpl), [ID(1), ID(2), ID(3)], { fallback: csstAt({}).fallback });
       expect(out.map((a) => a.classification)).toEqual(["INSUFFICIENT_DATA", "INSUFFICIENT_DATA", "INSUFFICIENT_DATA"]);
     });
   });
@@ -183,10 +178,10 @@ describe("lookupLobby", () => {
 
   describe("the csst.at fallback", () => {
     it("is asked only about players Leetify doesn't know, and its profile becomes the answer", async () => {
-      const sc = scraper({ [ID(2)]: AVERAGE() });
+      const sc = csstAt({ [ID(2)]: AVERAGE() });
       const sources: [string, string | null][] = [];
       const out = await lookupLobby(new LeetifyClient("k", fake({ [ID(1)]: HIGH() }).fetchImpl), [ID(1), ID(2)], {
-        scrape: sc.scrape,
+        fallback: sc.fallback,
         onSource: (id, s) => sources.push([id, s]),
       });
       expect(sc.calls).toEqual([[ID(2)]]);
@@ -196,32 +191,26 @@ describe("lookupLobby", () => {
     });
 
     it("is not asked at all when Leetify knows everybody", async () => {
-      const sc = scraper({});
-      await lookupLobby(new LeetifyClient("k", fake({ [ID(1)]: HIGH() }).fetchImpl), [ID(1)], { scrape: sc.scrape });
+      const sc = csstAt({});
+      await lookupLobby(new LeetifyClient("k", fake({ [ID(1)]: HIGH() }).fetchImpl), [ID(1)], { fallback: sc.fallback });
       expect(sc.calls).toEqual([]);
     });
 
     describe("while it is still running", () => {
       /** A fallback that answers only when the test lets it. */
-      function slowScraper(found: Record<string, LeetifyProfile>) {
+      function slow(found: Record<string, LeetifyProfile>) {
         let release!: () => void;
         const gate = new Promise<void>((resolve) => (release = resolve));
-        const calls: [string[], number | undefined][] = [];
-        const scrape = async (ids: string[], delayMs?: number): Promise<HeroScrape> => {
-          calls.push([ids, delayMs]);
-          await gate;
-          return { profiles: new Map(Object.entries(found).filter(([id]) => ids.includes(id))), status: HERO_READY };
-        };
-        return { scrape, release, calls };
+        return { ...csstAt(found, {}, gate), release };
       }
       const tick = () => new Promise((r) => setTimeout(r, 20));
 
       it("hands over the players Leetify answered for, without waiting for it", async () => {
-        const sc = slowScraper({ [ID(2)]: AVERAGE() });
+        const sc = slow({ [ID(2)]: AVERAGE() });
         const early: LobbyAnswer[][] = [];
         let finished = false;
         const done = lookupLobby(new LeetifyClient("k", fake({ [ID(1)]: HIGH() }).fetchImpl), [ID(1), ID(2)], {
-          scrape: sc.scrape,
+          fallback: sc.fallback,
           onEarly: (a) => early.push(a),
         }).then((out) => ((finished = true), out));
         await tick();
@@ -237,10 +226,10 @@ describe("lookupLobby", () => {
       });
 
       it("includes a temporary failure among the early answers, so the caller can tell it from 'still out'", async () => {
-        const sc = slowScraper({});
+        const sc = slow({});
         const early: LobbyAnswer[][] = [];
         const f = fake({ [ID(1)]: json(429, {}, { "Retry-After": "12" }) });
-        const done = lookupLobby(new LeetifyClient("k", f.fetchImpl), [ID(1), ID(2)], { scrape: sc.scrape, onEarly: (a) => early.push(a) });
+        const done = lookupLobby(new LeetifyClient("k", f.fetchImpl), [ID(1), ID(2)], { fallback: sc.fallback, onEarly: (a) => early.push(a) });
         await tick();
         expect(early[0]).toHaveLength(1);
         expect(early[0][0]).toMatchObject({ steamId: ID(1), transient: true, retryAfterMs: 12_000 });
@@ -250,68 +239,48 @@ describe("lookupLobby", () => {
 
       it("says nothing early when Leetify knows everybody, or when nobody was settled", async () => {
         const early: LobbyAnswer[][] = [];
-        await lookupLobby(new LeetifyClient("k", fake({ [ID(1)]: HIGH() }).fetchImpl), [ID(1)], { scrape: scraper({}).scrape, onEarly: (a) => early.push(a) });
-        await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1), ID(2)], { scrape: scraper({}).scrape, onEarly: (a) => early.push(a) });
+        await lookupLobby(new LeetifyClient("k", fake({ [ID(1)]: HIGH() }).fetchImpl), [ID(1)], { fallback: csstAt({}).fallback, onEarly: (a) => early.push(a) });
+        await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1), ID(2)], { fallback: csstAt({}).fallback, onEarly: (a) => early.push(a) });
         expect(early).toEqual([]);
       });
 
       it("is not failed by a listener that throws", async () => {
         const out = await lookupLobby(new LeetifyClient("k", fake({ [ID(1)]: HIGH() }).fetchImpl), [ID(1), ID(2)], {
-          scrape: scraper({ [ID(2)]: AVERAGE() }).scrape,
+          fallback: csstAt({ [ID(2)]: AVERAGE() }).fallback,
           onEarly: () => { throw new Error("listener bug"); },
         });
         expect(out.map((a) => a.classification)).toEqual(["HIGH", "NORMAL"]);
       });
-
-      it("leaves the pause between players to the fallback", async () => {
-        const sc = slowScraper({});
-        sc.release();
-        await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1)], { scrape: sc.scrape });
-        expect(sc.calls).toEqual([[[ID(1)], undefined]]);
-      });
     });
 
-    it("says why when it is broken for good, instead of guessing the profile is private", async () => {
-      const reason = "A native module was built for a different Node version (module ABI 127; the Node that runs it needs 137).";
-      const sc = scraper({}, broken("abi-mismatch", reason));
-      const out = await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1)], { scrape: sc.scrape });
-      expect(out[0]).toMatchObject({ classification: "INSUFFICIENT_DATA" });
-      expect(out[0].note).toContain("csst.at проверить не смог");
-      expect(out[0].note).toContain(reason);
-      expect(out[0].transient).toBeUndefined(); // settled: asking again in a minute wouldn't change a build problem
-      expect(out[0].recheckAfterMs).toBe(5 * 60_000); // but not for the cache's six hours either: a fix made meanwhile is noticed
+    it("says why when its answer can't be read, instead of guessing the profile is private, and looks again in five minutes", async () => {
+      const sc = csstAt({}, { [ID(1)]: missed("broken", "Unexpected token < in JSON") });
+      const out = await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1)], { fallback: sc.fallback });
+      expect(out[0]).toMatchObject({ classification: "INSUFFICIENT_DATA", recheckAfterMs: 5 * 60_000 });
+      expect(out[0].note).toBe("Нет на Leetify или профиль скрыт. csst.at проверить не смог: Unexpected token < in JSON");
+      expect(out[0].transient).toBeUndefined(); // a transient answer would hold the rest of the lobby back
     });
 
-    it.each<HeroProblem>(["crashed", "bad-output"])(
-      "settles the answer but looks again in five minutes when the fallback broke without saying why (%s)", async (problem) => {
-        const sc = scraper({}, broken(problem, "stopped unexpectedly"));
-        const out = await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1)], { scrape: sc.scrape });
-        expect(out[0]).toMatchObject({ classification: "INSUFFICIENT_DATA", recheckAfterMs: 5 * 60_000 });
-        expect(out[0].transient).toBeUndefined(); // a transient answer would hold the rest of the lobby back
-        expect(out[0].note).toContain("stopped unexpectedly");
-      });
-
-    it.each<HeroProblem>(["site-unreachable", "timeout"])(
-      "asks again later when the problem can clear up by itself (%s)", async (problem) => {
-        const sc = scraper({}, broken(problem, "try later"));
-        const out = await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1)], { scrape: sc.scrape });
-        expect(out[0]).toMatchObject({ classification: null, transient: true, retryAfterMs: 60_000 });
-        expect(out[0].note).toContain("try later");
-      });
+    it.each(["unavailable", "check"] as const)("asks again later when the problem can clear up by itself (%s)", async (reason) => {
+      const sc = csstAt({}, { [ID(1)]: missed(reason, "try later") });
+      const out = await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1)], { fallback: sc.fallback });
+      expect(out[0]).toMatchObject({ classification: null, transient: true, retryAfterMs: 60_000 });
+      expect(out[0].note).toBe("Нет на Leetify, и csst.at не ответил: try later");
+    });
 
     it("keeps the plain answer when the fallback works and csst.at has nothing on the player", async () => {
-      const out = await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1)], { scrape: scraper({}).scrape });
+      const out = await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1)], { fallback: csstAt({}).fallback });
       expect(out[0].note).toBe("Нет на Leetify или профиль скрыт");
       expect(out[0].recheckAfterMs).toBeUndefined(); // a real "nothing there" keeps the usual cache time
     });
 
     it("asks again soon about a player csst.at failed for, not about the ones it has nothing on", async () => {
-      const sc = scraper({ [ID(2)]: AVERAGE() }, HERO_READY, { [ID(3)]: "HTTP 503\n    at somewhere" });
-      const out = await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1), ID(2), ID(3)], { scrape: sc.scrape });
+      const sc = csstAt({ [ID(2)]: AVERAGE() }, { [ID(3)]: missed("unavailable", "HTTP 503") });
+      const out = await lookupLobby(new LeetifyClient("k", fake({}).fetchImpl), [ID(1), ID(2), ID(3)], { fallback: sc.fallback });
       expect(out[0]).toMatchObject({ classification: "INSUFFICIENT_DATA", note: "Нет на Leetify или профиль скрыт" });
       expect(out[1].classification).toBe("NORMAL");
       expect(out[2]).toMatchObject({ classification: null, transient: true, retryAfterMs: 60_000 });
-      expect(out[2].note).toBe("Нет на Leetify, и csst.at не ответил по этому игроку: HTTP 503");
+      expect(out[2].note).toBe("Нет на Leetify, и csst.at не ответил: HTTP 503");
     });
   });
 
@@ -329,21 +298,11 @@ describe("lookupLobby", () => {
       expect(seen).not.toContainEqual([ID(2), "api"]);
     });
 
-    it("does the same for a scraped profile", async () => {
-      const sc = scraper({ [ID(2)]: unreadable, [ID(3)]: HIGH() });
-      const out = await lookupLobby(new LeetifyClient("k", fake({ [ID(1)]: AVERAGE() }).fetchImpl), [ID(1), ID(2), ID(3)], { scrape: sc.scrape });
+    it("does the same for a profile from csst.at", async () => {
+      const sc = csstAt({ [ID(2)]: unreadable, [ID(3)]: HIGH() });
+      const out = await lookupLobby(new LeetifyClient("k", fake({ [ID(1)]: AVERAGE() }).fetchImpl), [ID(1), ID(2), ID(3)], { fallback: sc.fallback });
       expect(out.map((a) => a.classification)).toEqual(["NORMAL", "INSUFFICIENT_DATA", "HIGH"]);
       expect(out[1].note).toBe("csst.at прислал профиль, который приложение не смогло прочитать");
-      expect(out[1].transient).toBeUndefined();
-    });
-
-    it("keeps the others' answers when the fallback itself throws", async () => {
-      const scrape = async (): Promise<HeroScrape> => { throw new Error("boom"); };
-      const out = await lookupLobby(new LeetifyClient("k", fake({ [ID(1)]: HIGH() }).fetchImpl), [ID(1), ID(2)], { scrape });
-      expect(out[0].classification).toBe("HIGH");
-      expect(out[1]).toMatchObject({ classification: "INSUFFICIENT_DATA" });
-      expect(out[1].note).toContain("csst.at проверить не смог");
-      expect(out[1].note).toContain("boom");
       expect(out[1].transient).toBeUndefined();
     });
 

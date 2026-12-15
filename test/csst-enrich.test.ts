@@ -3,9 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { Controller } from "../src/main/controller";
 import { enrichAnswerWithCsst } from "../src/main/enrich";
 import type { GameSource } from "../src/main/game/source";
-import type { HeroScrape } from "../src/main/leetify-hero";
+import type { CsstPage } from "../src/main/csst";
 import type { LobbyAnswer } from "../src/main/lobby";
 import type { CsstSummary, MatchState, PlayerDetail } from "../src/shared/types";
+import { fakeSource as fakeSite } from "./sources";
 
 const KNOWN = "76561198000000011"; // on Leetify
 const UNKNOWN = "76561198000000012"; // not on Leetify: csst.at's Leetify numbers stand in
@@ -69,12 +70,11 @@ describe("Controller with csst.at for every player", () => {
       if (url.includes(KNOWN)) return new Response(JSON.stringify(leetifyProfile(KNOWN)), { status: 200, headers: { "content-type": "application/json" } });
       return new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { "content-type": "application/json" } });
     });
-    const csst = vi.fn(async (ids: string[]): Promise<HeroScrape> => ({
-      profiles: new Map([[UNKNOWN, { steam64_id: UNKNOWN, name: null, source: "csst.at" as const, total_matches: 30, winrate: 0.5,
-        ranks: { leetify: 1.1 }, rating: { aim: 60, utility: 50 }, stats: { preaim: 10, reaction_time_ms: 540 } }]]),
-      summaries: new Map(ids.map((id) => [id, { ...SUMMARY, name: id }])),
-      status: { state: "ready", problem: null, reason: null, detail: null },
-    }));
+    const csst = fakeSite<CsstPage>((id) => ({ kind: "data", data: {
+      summary: { ...SUMMARY, name: id },
+      leetify: id !== UNKNOWN ? null : { steam64_id: UNKNOWN, name: null, source: "csst.at", total_matches: 30, winrate: 0.5,
+        ranks: { leetify: 1.1 }, rating: { aim: 60, utility: 50 }, stats: { preaim: 10, reaction_time_ms: 540 } },
+    } }));
 
     const { source, emitMatch } = fakeSource();
     const controller = new Controller({
@@ -92,8 +92,7 @@ describe("Controller with csst.at for every player", () => {
 
     await vi.waitFor(() => expect(controller.state.lobby.rows.every((r) => r.status === "ok")).toBe(true));
     const rows = controller.state.lobby.rows;
-    expect(csst).toHaveBeenCalledTimes(1);
-    expect(csst.mock.calls[0][0].sort()).toEqual([KNOWN, UNKNOWN].sort());
+    expect(csst.calls.map((ids) => ids.sort())).toEqual([[KNOWN, UNKNOWN].sort()]);
     expect(rows.find((r) => r.steamId === KNOWN)?.csst?.premier).toBe(18500);
     expect(rows.find((r) => r.steamId === UNKNOWN)?.csst?.faceitElo).toBe(2100);
     expect(rows.find((r) => r.steamId === UNKNOWN)?.detail?.source).toBe("csst.at");
@@ -108,11 +107,7 @@ describe("Controller when Leetify wants a key and there is none", () => {
       leetifyCalls.push(String(input));
       return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "content-type": "application/json" } });
     });
-    const csst = vi.fn(async (ids: string[]): Promise<HeroScrape> => ({
-      profiles: new Map(),
-      summaries: new Map(ids.map((id) => [id, { ...SUMMARY, name: id }])),
-      status: { state: "ready", problem: null, reason: null, detail: null },
-    }));
+    const csst = fakeSite<CsstPage>((id) => ({ kind: "data", data: { summary: { ...SUMMARY, name: id }, leetify: null } }));
     const source = new EventEmitter() as GameSource;
     source.kind = "steam";
     source.start = () => {};

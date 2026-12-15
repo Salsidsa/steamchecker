@@ -6,11 +6,13 @@ import { Controller, type ControllerDeps, type Settings } from "../src/main/cont
 import { ReplaySource } from "../src/main/game/replay";
 import { GameSource, type AddPlayerResult, type RecordedLine } from "../src/main/game/source";
 import type { LeetifyProfile } from "../src/main/leetify";
-import { HERO_READY, type HeroScrape } from "../src/main/leetify-hero";
+import { missed, type PlayerAnswer } from "../src/main/player-source";
+import type { CsstPage } from "../src/main/csst";
 import { SirenIgnoreList } from "../src/main/siren-ignore";
 import { cycleHints, listOrder } from "../src/shared/lobby-order";
 import type { MatchState } from "../src/shared/types";
 import { AVERAGE, ELEVATED, HIGH, VERY_HIGH } from "./profiles";
+import { csstWith, fakeSource } from "./sources";
 
 // The two Steam Web API calls behind the Steam key: checking a key, and the friendship groups.
 const steam = vi.hoisted(() => ({
@@ -83,8 +85,6 @@ function setup(settings: Settings = {}, source: GameSource = new ReplaySource(LI
     overlay: { hotkey: "Shift+F2", detailHotkey: "F7", cycleHotkey: "F6", previousHotkey: "Shift+F6", mode: "window", visible: false, view: "lobby", focusSlot: null, siren: true },
     fetchImpl: server.fetchImpl,
     lobby: { debounceMs: 5 },
-    // No test goes to the real csst.at: it has nothing on these players.
-    scrape: async () => ({ profiles: new Map(), status: { state: "ready", problem: null, reason: null, detail: null } }),
     ...extra,
   });
   return { c, server, saved: () => saved };
@@ -111,11 +111,7 @@ describe("Controller", () => {
     const src = new FakeSource();
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
-    const scrape = async (ids: string[]): Promise<HeroScrape> => {
-      await gate;
-      return { profiles: new Map(ids.map((id) => [id, AVERAGE()])), status: HERO_READY, failed: new Map() };
-    };
-    const { c, server } = setup({}, src, { scrape });
+    const { c, server } = setup({}, src, { csst: csstWith(() => AVERAGE(), () => gate) });
     server.s.missing.add(P(2).steamId); // not on Leetify: only csst.at may know them
     server.s.profiles[P(1).steamId] = VERY_HIGH();
     c.start();
@@ -390,21 +386,67 @@ describe("Controller", () => {
     c.stop();
   });
 
-  it("shows when the csst.at fallback can't be used, why, and when it recovers", () => {
-    const { c } = setup();
-    const seen: unknown[] = [];
-    c.on("state", (s) => seen.push(s.leetify.fallback));
-    expect(c.state.leetify.fallback).toEqual({ working: null, reason: null }); // not checked yet: no accusation
+  it("shows when csst.at can't be used, why, and when it recovers by itself", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let answer: PlayerAnswer<CsstPage> = missed("unavailable", "HTTP 500");
+    const csst = fakeSource<CsstPage>(() => answer);
+    const src = new FakeSource();
+    const { c, server } = setup({}, src, { csst });
+    c.start();
+    expect(c.state.leetify.fallback).toEqual({ working: null, reason: null }); // not asked yet: no accusation
+    src.send({ players: [P(1), P(2)] });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(c.state.leetify.fallback).toEqual({ working: false, reason: "Причина: HTTP 500." });
+    expect(c.state.lobby.rows.map((r) => r.classification)).toEqual(["NORMAL", "NORMAL"]); // Leetify's answers stand
 
-    c.setFallback({ state: "unavailable", reason: "Couldn't start Node 22: the file isn't there (ENOENT)." });
-    expect(c.state.leetify.fallback).toEqual({ working: false, reason: "Couldn't start Node 22: the file isn't there (ENOENT)." });
-
-    const n = seen.length;
-    c.setFallback({ state: "unavailable", reason: "Couldn't start Node 22: the file isn't there (ENOENT)." });
-    expect(seen).toHaveLength(n); // same status again: the window isn't told twice
-
-    c.setFallback({ state: "ready", reason: null });
+    // The match goes on; three minutes later csst.at is back, and the rows get its data without anybody asking for it.
+    answer = { kind: "data", data: { summary: { premier: 18500 } as CsstPage["summary"], leetify: null } };
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    src.send({ players: [P(1), P(2)] });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(c.state.lobby.rows.map((r) => r.csst?.premier)).toEqual([18500, 18500]);
     expect(c.state.leetify.fallback).toEqual({ working: true, reason: null });
+
+    const asked = csst.calls.length, leetify = server.s.lookups.length;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    src.send({ players: [P(1), P(2)] });
+    await vi.advanceTimersByTimeAsync(50);
+    expect([csst.calls.length, server.s.lookups.length]).toEqual([asked, leetify]); // and now it is settled
+    c.stop();
+  });
+
+  it("offers Cloudflare's check for csst.at when that is what it wants, until it answers again", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let answer: PlayerAnswer<CsstPage> = missed("check", "нужна проверка Cloudflare");
+    const src = new FakeSource();
+    const { c } = setup({}, src, { csst: fakeSource<CsstPage>(() => answer) });
+    c.start();
+    src.send({ players: [P(1)] });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(c.state.sitesNeedingCheck).toEqual(["csst.at"]);
+    answer = { kind: "data", data: { summary: { premier: 18500 } as CsstPage["summary"], leetify: null } };
+    c.siteVerified("csst.at"); // the person passed it: no waiting for the three minutes
+    await vi.advanceTimersByTimeAsync(50);
+    expect(c.state.sitesNeedingCheck).toEqual([]);
+    expect(c.state.lobby.rows[0].csst?.premier).toBe(18500);
+    c.stop();
+  });
+
+  it("says so when FACEIT refuses the key", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const src = new FakeSource();
+    const leetify = fakeLeetify();
+    const fetchImpl = (async (url: string, init?: RequestInit) =>
+      new URL(url).hostname === "open.faceit.com" ? new Response("{}", { status: 403 }) : leetify.fetchImpl(url, init)) as typeof fetch;
+    const { c } = setup({ faceitKey: "bad" }, src, { fetchImpl });
+    const p = AVERAGE();
+    leetify.s.profiles[P(1).steamId] = { ...p, ranks: { ...p.ranks, faceit: null, faceit_elo: null } };
+    c.start();
+    src.send({ players: [P(1)] });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(c.state.notice).toBe("FACEIT не принял ключ API.");
+    expect(c.state.faceit).toEqual({ hasKey: true, reachable: false });
+    c.stop();
   });
 
   it("builds Leetify profile links only for Steam IDs", async () => {
@@ -853,10 +895,7 @@ describe("Controller", () => {
      */
     async function mixedLobby() {
       const src = new FakeSource();
-      const scrape = async (ids: string[]): Promise<HeroScrape> => ({
-        profiles: new Map(ids.filter((id) => id !== P(5).steamId).map((id) => [id, AVERAGE()])), status: HERO_READY, failed: new Map(),
-      });
-      const { c, server } = setup({}, src, { scrape });
+      const { c, server } = setup({}, src, { csst: csstWith((id) => (id === P(5).steamId ? null : AVERAGE())) });
       for (const n of [0, 3, 5]) server.s.missing.add(P(n).steamId);
       c.start();
       await vi.advanceTimersByTimeAsync(20);

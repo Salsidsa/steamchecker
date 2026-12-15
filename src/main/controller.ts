@@ -8,14 +8,15 @@ import { isSameMatch } from "../shared/match-identity";
 import { pressViewKey } from "../shared/overlay-keys";
 import { MAX_MANUAL } from "../shared/lobby-size";
 import { parseSteamInput } from "../shared/steam-id";
-import type { AppState, LobbyRow, MatchState, SirenThreshold, UpdateStatus } from "../shared/types";
+import type { AppState, FaceitRankInfo, LobbyRow, MatchState, SirenThreshold, UpdateStatus } from "../shared/types";
 import type { GameSource } from "./game/source";
-import { CsrepScraper } from "./csrep";
+import { CsrepSite, type CsrepProfile } from "./csrep";
+import type { CsstPage } from "./csst";
 import { FaceitClient } from "./faceit";
-import { LeetifyClient, type DataSource, type LookupOptions } from "./leetify";
-import type { HeroScrape } from "./leetify-hero";
+import { LeetifyClient, type DataSource } from "./leetify";
 import { LobbyService, type LobbyAnswer, type LobbyOptions } from "./lobby";
-import { lookupLobbyPlayers, type SiteReport } from "./lobby-lookup";
+import { lookupLobbyPlayers } from "./lobby-lookup";
+import { NO_SOURCE, WatchedSource, type PlayerSource, type SourceStatus } from "./player-source";
 import { validateSteamKey } from "./steam/friends";
 import { lookupPlayerName } from "./steam/player-name";
 import { resolveVanity } from "./steam/vanity";
@@ -76,17 +77,15 @@ export interface ControllerDeps {
   /** The Cloudflare-aware fetch for csrep.gg's pages (main.ts passes browser-fetch.ts's); without it CSRep is off. */
   csrepFetchImpl?: typeof fetch;
   /**
-   * csst.at for every player of the lobby (main.ts passes scrapeCsstAtProfiles): its summaries go on the rows, and its
-   * Leetify numbers are the fallback for players Leetify's API doesn't know, so csst.at is asked once per player.
+   * csst.at (main.ts passes a CsstSite): its summaries go on the rows, and its Leetify numbers are the fallback for
+   * players Leetify's API doesn't know. Without it csst.at isn't asked.
    */
-  csst?: (steamIds: string[]) => Promise<HeroScrape>;
+  csst?: PlayerSource<CsstPage>;
   overlay: Omit<AppState["overlay"], OptionalOverlay> & Partial<Pick<AppState["overlay"], OptionalOverlay>>;
   fetchImpl?: typeof fetch;
   lobby?: LobbyOptions;
   /** Requests to Leetify in flight at once. */
   leetifyConcurrency?: number;
-  /** The csst.at fallback; absent in the app (the real one), a stand-in in tests. */
-  scrape?: LookupOptions["scrape"];
   /** Registers the overlay hotkeys with the system; returns why it failed (e.g. taken by another program). */
   applyHotkeys?: (h: Hotkeys) => string | null;
   /** Starting with Windows (a login item); absent where it isn't offered. */
@@ -100,8 +99,10 @@ type OptionalOverlay = "sirenVolume" | "sirenThreshold" | "opacity" | "scale" | 
 
 export class Controller extends EventEmitter<{ state: [AppState] }> {
   readonly leetify: LeetifyClient;
-  readonly csrep: CsrepScraper;
+  readonly csrep: CsrepSite;
   readonly faceit: FaceitClient;
+  /** The sites as lookups use them: how each one fares shows in the window, and what it said is remembered a while. */
+  private readonly sites: { csrep: PlayerSource<CsrepProfile>; csst: PlayerSource<CsstPage>; faceit: PlayerSource<FaceitRankInfo> };
   private lobby: LobbyService;
   /** Takes this controller's listeners off the game source; null while they aren't on it (before start(), after stop()). */
   private detachSource: (() => void) | null = null;
@@ -123,10 +124,15 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.settings = { ...deps.store.load() };
     const key = this.settings.leetifyKey || deps.envKey || null;
     this.leetify = new LeetifyClient(key, deps.fetchImpl);
-    this.csrep = new CsrepScraper(deps.csrepFetchImpl ?? null);
+    this.csrep = new CsrepSite(deps.csrepFetchImpl ?? null);
     this.csrep.off = this.settings.csrepEnabled === false;
     const faceitKey = this.settings.faceitKey || deps.faceitKey || null;
     this.faceit = new FaceitClient(faceitKey, deps.fetchImpl);
+    this.sites = {
+      csrep: new WatchedSource(CSREP_HOST, this.csrep, { onStatus: (s) => this.onCsrepStatus(s) }),
+      csst: new WatchedSource(CSST_HOST, deps.csst ?? NO_SOURCE, { onStatus: (s) => this.onCsstStatus(s) }),
+      faceit: new WatchedSource("FACEIT", this.faceit, { onStatus: (s) => this.onFaceitStatus(s) }),
+    };
     const steamKey = this.steamKey;
     this.lobby = this.createLobby();
     this.state = {
@@ -201,14 +207,6 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.detachSource = null;
     this.deps.source.stop();
     this.lobby.dispose();
-  }
-
-  /** The csst.at fallback's status (main/leetify-hero.ts): the window shows when it can't be used, and why. */
-  setFallback(s: { state: "ready" | "unavailable"; reason: string | null }): void {
-    const next = { working: s.state === "ready", reason: s.state === "ready" ? null : s.reason };
-    const cur = this.state.leetify.fallback;
-    if (cur.working === next.working && cur.reason === next.reason) return;
-    this.update({ leetify: { ...this.state.leetify, fallback: next } });
   }
 
   /** Where updating stands (main/auto-update.ts). */
@@ -653,10 +651,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     const keyless = this.state.leetify.needsKey && !this.leetify.apiKey;
     return lookupLobbyPlayers({
       leetify: this.leetify,
-      csrep: this.csrep,
-      faceit: this.faceit,
-      scrape: this.deps.scrape,
-      csst: this.deps.csst,
+      ...this.sites,
       leetifyConcurrency: this.deps.leetifyConcurrency,
       // Without a key Leetify is left out, but asked again now and then in case it stops wanting one.
       skipLeetify: keyless && Date.now() - this.leetifyKeyAskedAt < LEETIFY_KEY_REPROBE_MS,
@@ -671,28 +666,35 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       onLeetifyReach: (ok) => {
         if (this.state.leetify.reachable !== ok) this.state.leetify = { ...this.state.leetify, reachable: ok };
       },
-      report: (r) => this.onSiteReport(r),
     }, steamIds, onEarly);
   }
 
-  /** What a lookup found out about CSRep and FACEIT, for the window. */
-  private onSiteReport(r: SiteReport): void {
-    if (r.site === "faceit") {
-      const reachable = r.kind === "ok";
-      if (r.kind === "ok" && this.state.faceit.reachable === true) return;
-      this.update({ faceit: { ...this.state.faceit, reachable }, notice: r.kind === "error" ? r.notice ?? this.state.notice : this.state.notice });
-      return;
-    }
-    if (r.kind === "ok") {
-      if (this.state.csrep.reachable !== true) this.update({ csrep: { ...this.state.csrep, reachable: true } });
-      if (this.state.sitesNeedingCheck.includes(CSREP_HOST)) this.siteVerified(CSREP_HOST);
-      return;
-    }
-    this.update({
-      csrep: { ...this.state.csrep, reachable: false },
-      notice: r.kind === "error" ? r.notice ?? this.state.notice : this.state.notice,
-    });
-    if (r.kind === "blocked") this.siteNeedsVerification(CSREP_HOST);
+  // How each site fared when it was last asked (WatchedSource), for the window.
+
+  private onCsrepStatus(s: SourceStatus): void {
+    if (!this.csrep.enabled) return; // switched off while it was being asked
+    this.followCheck(CSREP_HOST, s);
+    const reachable = s.state === "ok";
+    if (this.state.csrep.reachable !== reachable) this.update({ csrep: { ...this.state.csrep, reachable } });
+  }
+
+  private onCsstStatus(s: SourceStatus): void {
+    this.followCheck(CSST_HOST, s);
+    const next = { working: s.state === "ok", reason: s.detail && `Причина: ${s.detail}.` };
+    const cur = this.state.leetify.fallback;
+    if (cur.working !== next.working || cur.reason !== next.reason) this.update({ leetify: { ...this.state.leetify, fallback: next } });
+  }
+
+  private onFaceitStatus(s: SourceStatus): void {
+    const reachable = s.state === "ok";
+    if (s.state === "key") this.update({ faceit: { ...this.state.faceit, reachable }, notice: s.detail });
+    else if (this.state.faceit.reachable !== reachable) this.update({ faceit: { ...this.state.faceit, reachable } });
+  }
+
+  /** Cloudflare's check wants the person: the window offers a button for it, until the site answers again. */
+  private followCheck(host: string, s: SourceStatus): void {
+    if (s.state === "check") this.siteNeedsVerification(host);
+    else if (s.state === "ok" && this.state.sitesNeedingCheck.includes(host)) this.siteVerified(host);
   }
 
   // ------------------------------------------------------------------ state

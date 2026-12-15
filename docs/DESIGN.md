@@ -176,13 +176,31 @@ HTTP client for Leetify's Public API:
 - Validates API keys
 - Fetches player profiles by Steam ID (concurrency 6)
 - Handles rate limiting and retries
-- Scrapes csst.at as a fallback, in-process via `net.fetch` (see below)
+- Takes csst.at's numbers for players Leetify has no profile for (see below)
 
-### csst.at fallback (`src/main/leetify-hero.ts`)
+### Player sources (`src/main/player-source.ts`)
 
-Players Leetify has no profile for are looked up on csst.at directly in-process using Electron's `net.fetch` (which carries Chromium's TLS/HTTP2 stack), requesting `https://csst.at/<steamId>/leetify-extra` with HTMX headers. Up to 2 workers run with a 1200–1600 ms jittered delay between requests, and abort early if Cloudflare returns a 403 challenge.
+csrep.gg (`csrep.ts`), csst.at (`csst.ts`) and FACEIT (`faceit.ts`) are adapters of one interface, `PlayerSource`: give it
+Steam IDs, get an answer for each of them. There are three kinds of answer, and the difference between the last two matters:
 
-**Failures are never silent.** Every way the fallback can break ends as a `HeroStatus` with a problem kind (`site-unreachable`, `timeout`, `crashed`), a reason in plain words, and the raw error text. It is logged via `warn("hero", ...)` and the desktop window shows "csst.at fallback unavailable" with the reason. A player the fallback couldn't check gets a note saying so, not "profile isn't public".
+- `data`: what the site says about the player.
+- `nothing`: the site answered that it doesn't know the player. Worth remembering (the lobby cache's 6 hours).
+- `missed`: the site said nothing (Cloudflare's `check`, a refused `key`, `unavailable`, or an answer the app couldn't read,
+  `broken`). The player is asked about again after `ENRICHMENT_RECHECK_MS` (3 minutes), except after a refused key.
+
+A lookup never throws and never leaves a player out. `askEach` holds the rules the adapters share (pace, one player's
+failure costs only that player, the check and a refused key stop the batch); `site-page.ts` reads one page of a site behind
+Cloudflare. The controller wraps each adapter in a `WatchedSource`, which reports how the site fared to the window and
+remembers what it said for 30 minutes, so looking a player up again for one site's sake costs the others no request.
+
+### csst.at (`src/main/csst.ts`)
+
+Read once per player, for two things: the summary on the rows, and Leetify's numbers for players Leetify has no profile for.
+It fetches `https://csst.at/profile/<steamId>` with 2 workers and a 1200-1600 ms pause between requests. Premier, and
+sometimes the Leetify numbers, only load in a browser: a page without them is opened in a hidden window as well.
+
+**Failures are never silent.** They are logged (`warn("csst.at", ...)`) and the window shows "csst.at недоступен" with the
+reason. A player csst.at couldn't answer for gets a note saying so, not "profile isn't public".
 
 ### csst.at HTML parser (`src/main/csst-parse.ts`)
 
@@ -365,7 +383,7 @@ npm test      # Run vitest tests
 npm run typecheck  # TypeScript type checking
 ```
 
-**Fallback tests**: `test/hero-sidecar.test.ts` covers `scrapeCsstAtProfiles`, Cloudflare 403 detection, timeouts, and failure reporting with mocked `fetch`.
+**Source tests**: `test/player-source.test.ts` covers the rules every site shares, `test/csst.test.ts`, `test/csrep.test.ts` and `test/faceit.test.ts` the adapters with a fake `fetch`, and `test/lobby-lookup.test.ts` what a site's hiccup does to the players' answers.
 
 **Replay fixture**: `fixtures/premier-mirage.jsonl` — hand-written test data for replay mode without CS2.
 

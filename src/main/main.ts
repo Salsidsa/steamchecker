@@ -8,7 +8,7 @@
 //   ... --minimized                started by Windows (autostart): into the tray without a notification
 //
 // Player data comes from Leetify's Public API (main/leetify.ts), csrep.gg (main/csrep.ts) and csst.at
-// (main/leetify-hero.ts). The two websites sit behind Cloudflare and are read through Electron's own Chromium
+// (main/csst.ts). The two websites sit behind Cloudflare and are read through Electron's own Chromium
 // (main/browser-fetch.ts); when one wants the person to pass its check, the window offers a button for it.
 //
 // Hard rule: nothing here reads or changes CS2's memory, injects into it or hooks its drawing. The
@@ -23,7 +23,7 @@ import { OVERWOLF_HOTKEYS } from "../shared/overwolf-hotkeys";
 import type { AppState } from "../shared/types";
 import { BrowserFetcher } from "./browser-fetch";
 import { Controller, CSREP_HOST, CSST_HOST, type SettingsStore } from "./controller";
-import { checkHeroRuntime, configureHero, CSST_READY, onHeroStatus, scrapeCsstAtProfiles } from "./leetify-hero";
+import { CSST_READY, CsstSite } from "./csst";
 import { keepClickThrough } from "./click-through";
 import { linuxOverlayWindowOptions, overlayBounds, OVERLAY_SIZE } from "./overlay-window";
 import { logLine, setLogFile } from "./logger";
@@ -621,11 +621,6 @@ if (!app.requestSingleInstanceLock()) {
         else controller.siteVerified(host);
       },
     });
-    configureHero({
-      fetchImpl: sites.fetch,
-      // Premier on csst.at loads in the browser: such a page is opened in a hidden window of the same session.
-      renderImpl: async (url) => (await sites.renderPage(url, CSST_READY, 12_000))?.html ?? null,
-    });
     sirenIgnore = new SirenIgnoreList(join(app.getPath("userData"), SIREN_IGNORE_FILE));
     sirenIgnore.ensureFile();
     controller = new Controller({
@@ -639,7 +634,11 @@ if (!app.requestSingleInstanceLock()) {
       steamApiKey: process.env.STEAM_API_KEY?.trim() || null,
       faceitKey: process.env.FACEIT_API_KEY?.trim() || null,
       csrepFetchImpl: sites.fetch as typeof fetch,
-      csst: (steamIds) => scrapeCsstAtProfiles(steamIds),
+      csst: new CsstSite({
+        fetchImpl: sites.fetch,
+        // Premier on csst.at loads in the browser: such a page is opened in a hidden window of the same session.
+        render: async (url) => (await sites.renderPage(url, CSST_READY, 12_000))?.html ?? null,
+      }),
       overlay,
       // Store (MSIX) installs can't add a plain login item, so they don't offer it.
       startup: app.isPackaged && process.platform === "win32" && !process.windowsStore ? startup : undefined,
@@ -746,8 +745,6 @@ if (!app.requestSingleInstanceLock()) {
       return true;
     });
 
-    // The window follows the fallback's status, and a broken one shows up now, not at the first unknown player.
-    onHeroStatus((s) => controller.setFallback(s));
     // An autostart entry an earlier build may have written under Electron's default name: the one that counts now is
     // named after APP_USER_MODEL_ID (Settings and the installer's checkbox).
     if (app.isPackaged && process.platform === "win32")
@@ -773,7 +770,6 @@ if (!app.requestSingleInstanceLock()) {
         logLine(`Steam-overlay page on port ${new URL(s.url).port}`);
       })
       .catch((e: unknown) => logLine(`Steam-overlay page not started: ${e instanceof Error ? e.message : e}`));
-    void checkHeroRuntime();
     // Find out now, on the desktop, whether csrep.gg wants its check passed, rather than in the first match.
     if (controller.csrep.enabled)
       void sites.fetch(`https://${CSREP_HOST}/`, { headers: { Accept: "text/html" } }).then((r) => r.body?.cancel()).catch(() => {});

@@ -1,17 +1,11 @@
 // FACEIT Data API v4 client for looking up CS2 skill level and Elo by Steam64 ID.
 
 import type { FaceitRankInfo } from "../shared/types";
+import { askEach, missed, NOTHING, type PlayerAnswer, type PlayerAnswers, type PlayerSource } from "./player-source";
 
 const BASE_URL = "https://open.faceit.com/data/v4";
-const DEFAULT_TIMEOUT_MS = 8_000;
-const DEFAULT_CONCURRENCY = 4;
-
-export class FaceitError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message);
-    this.name = "FaceitError";
-  }
-}
+const TIMEOUT_MS = 8_000;
+const CONCURRENCY = 4;
 
 interface FaceitGameStats {
   skill_level?: unknown;
@@ -47,81 +41,37 @@ export function parseFaceitPlayer(data: unknown): FaceitRankInfo | null {
 }
 
 /** Queries FACEIT Data API v4 for CS2 skill levels and Elo using a server-side Bearer API key. */
-export class FaceitClient {
+export class FaceitClient implements PlayerSource<FaceitRankInfo> {
   constructor(
     public apiKey: string | null,
     private readonly fetchImpl: typeof fetch = fetch,
-    private readonly timeoutMs = DEFAULT_TIMEOUT_MS,
   ) {}
 
-  /** Looks up a single Steam64 ID. Returns null when the player has no CS2 FACEIT profile (404). */
-  async fetchPlayer(steamId: string): Promise<FaceitRankInfo | null> {
-    const key = this.apiKey?.trim();
-    if (!key) return null;
-
-    const url = `${BASE_URL}/players?game=cs2&game_player_id=${encodeURIComponent(steamId)}`;
-    const res = await this.fetchImpl(url, {
-      headers: {
-        Authorization: `Bearer ${key}`,
-        Accept: "application/json",
-      },
-      signal: AbortSignal.timeout(this.timeoutMs),
-    });
-
-    if (res.status === 404) return null;
-    if (res.status === 401 || res.status === 403) {
-      throw new FaceitError("FACEIT rejected the API key.", res.status);
-    }
-    if (res.status === 429) {
-      throw new FaceitError("FACEIT rate limit reached.", 429);
-    }
-    if (!res.ok) {
-      throw new FaceitError(`FACEIT returned HTTP ${res.status}.`, res.status);
-    }
-
-    const body = (await res.json()) as unknown;
-    return parseFaceitPlayer(body);
+  get enabled(): boolean {
+    return !!this.apiKey?.trim();
   }
 
-  /**
-   * Looks up multiple Steam64 IDs with bounded concurrency.
-   * Re-throws auth errors (401/403); swallows per-player 404s; throws if every request fails with a transport/server error.
-   */
-  async fetchPlayers(steamIds: string[], concurrency = DEFAULT_CONCURRENCY): Promise<Map<string, FaceitRankInfo>> {
-    const out = new Map<string, FaceitRankInfo>();
-    if (!this.apiKey?.trim() || steamIds.length === 0) return out;
+  async lookup(steamIds: string[]): Promise<PlayerAnswers<FaceitRankInfo>> {
+    return askEach(steamIds, (id) => this.ask(id), { concurrency: CONCURRENCY });
+  }
 
-    const unique = [...new Set(steamIds)];
-    let idx = 0;
-    let firstErr: unknown = null;
-    let anySettled = false;
-    let aborted = false;
-
-    const worker = async (): Promise<void> => {
-      while (!aborted) {
-        const i = idx++;
-        if (i >= unique.length) return;
-        const id = unique[i];
-        try {
-          const info = await this.fetchPlayer(id);
-          anySettled = true;
-          if (info) out.set(id, info);
-        } catch (e) {
-          if (e instanceof FaceitError && (e.status === 401 || e.status === 403)) {
-            aborted = true;
-            firstErr = e;
-            return;
-          }
-          firstErr ??= e;
-        }
-      }
-    };
-
-    const count = Math.min(Math.max(1, concurrency), unique.length);
-    await Promise.all(Array.from({ length: count }, () => worker()));
-
-    if (aborted && firstErr) throw firstErr;
-    if (!anySettled && firstErr) throw firstErr;
-    return out;
+  private async ask(steamId: string): Promise<PlayerAnswer<FaceitRankInfo>> {
+    const key = this.apiKey?.trim();
+    if (!key) return missed("key", "ключа FACEIT нет");
+    let body: unknown;
+    try {
+      const res = await this.fetchImpl(`${BASE_URL}/players?game=cs2&game_player_id=${encodeURIComponent(steamId)}`, {
+        headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (res.status === 404) return NOTHING; // no CS2 FACEIT profile
+      if (res.status === 401 || res.status === 403) return missed("key", "FACEIT не принял ключ API.");
+      if (!res.ok) return missed("unavailable", `HTTP ${res.status}`);
+      body = await res.json();
+    } catch (e) {
+      return missed("unavailable", e instanceof Error ? e.message : String(e));
+    }
+    const rank = parseFaceitPlayer(body);
+    return rank ? { kind: "data", data: rank } : NOTHING;
   }
 }

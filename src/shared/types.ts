@@ -219,8 +219,8 @@ export interface AppState {
     /** Leetify answered that it wants an API key and none is set: it is skipped, csst.at answers instead. */
     needsKey: boolean;
     /**
-     * The csst.at fallback for players Leetify has no profile for (main/leetify-hero.ts). `working` is null until
-     * it has been checked; false when it can't be used, with `reason` in plain words for the window.
+     * csst.at (main/csst.ts), Leetify's fallback. `working` is null until it was first asked; false when it couldn't be
+     * read, with `reason` in plain words for the window.
      */
     fallback: { working: boolean | null; reason: string | null };
   };

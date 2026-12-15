@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { BrowserFetcher } from "./browser-fetch";
 import { isChallengeResponse } from "./cloudflare";
-import { CSST_READY } from "./leetify-hero";
+import { CSST_READY } from "./csst";
 
 const args = process.argv.slice(2).filter((a) => a.trim() !== "" && !a.startsWith("--") && !a.endsWith(".js"));
 const steamId = args.find((a) => /^\d{17}$/.test(a)) ?? "76561198034202275";

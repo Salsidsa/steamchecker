@@ -1,41 +1,142 @@
-import { describe, expect, it } from "vitest";
-import { CsrepError } from "../src/main/csrep-error";
-import type { CsrepProfile } from "../src/main/csrep-parse";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CsrepSite } from "../src/main/csrep";
+import { CsstSite } from "../src/main/csst";
+import { FaceitClient } from "../src/main/faceit";
+import { LeetifyClient } from "../src/main/leetify";
+import type { LobbyAnswer } from "../src/main/lobby";
 import { ENRICHMENT_RECHECK_MS, lookupLobbyPlayers, type LobbyLookupDeps } from "../src/main/lobby-lookup";
+import { missed, NO_SOURCE, WatchedSource, type PlayerSource } from "../src/main/player-source";
+import { AVERAGE } from "./profiles";
+import { csstWith, fakeSource } from "./sources";
 
-const A = "76561198000000501";
-const B = "76561198000000502";
+// The real sites behind fake fetches: what is tested is what a site's hiccup does to the players' answers.
 
-const profile = (steamId: string): CsrepProfile => ({
-  steamId, trustScore: 88, bansCount: 0, flagsCount: 0, cs2Hours: 500, inventoryUsd: null, reactionMs: null, preaim: null,
-  aimAccuracy: null, headAccuracy: null, statisticalTrust: null, accountFlagsScore: null, anomaliesScore: null,
-  accountBonusPct: null, kdRatio: null, adr: null, hltvRating: null, kastPct: null, wallbangKillPct: null, smokeKillPct: null,
+const ID = (n: number) => String(76561198000000500n + BigInt(n));
+const IDS = [1, 2, 3, 4].map(ID);
+const idIn = (url: unknown) => /\d{17}/.exec(String(url))?.[0] ?? "";
+
+const CSREP_PAGE = `<h1>p</h1><button><span>0 Bans</span></button><button><span>0 Flags</span></button><div>Trust Score <span>88%</span></div>`;
+const CSST_PAGE = readFileSync(join(process.cwd(), "fixtures/csst-profile.html"), "utf8");
+const CHALLENGE = () => new Response("<title>Just a moment...</title>", { status: 403, headers: { "cf-mitigated": "challenge" } });
+
+type Answer = (steamId: string) => Response;
+const asFetch = (answer: Answer) => vi.fn(async (url: unknown) => answer(idIn(url)));
+const csrepPage: Answer = () => new Response(CSREP_PAGE);
+const csstPage: Answer = (id) => new Response(CSST_PAGE.replaceAll("76561198034202275", id));
+const leetifyKnows = () => new LeetifyClient("k", asFetch(() => Response.json({ ...AVERAGE(), ranks: { leetify: 1, premier: 15000, faceit: 6 } })) as unknown as typeof fetch);
+const csrepSite = (answer: Answer) => new CsrepSite(asFetch(answer), { delayMs: 0 });
+const csstSite = (answer: Answer) => new CsstSite({ fetchImpl: asFetch(answer), delayMs: 0 });
+
+const deps = (over: Partial<LobbyLookupDeps>): LobbyLookupDeps => ({
+  leetify: leetifyKnows(), csrep: NO_SOURCE, csst: NO_SOURCE, faceit: NO_SOURCE, skipLeetify: false,
+  onKeyRequired: () => {}, onSource: () => {}, onLeetifyReach: () => {}, ...over,
+});
+/** undefined: the answer is kept for the lobby cache's usual six hours. */
+const rechecks = (out: LobbyAnswer[]) => out.map((a) => a.recheckAfterMs);
+const SOON = ENRICHMENT_RECHECK_MS;
+
+beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => {}));
+afterEach(() => vi.restoreAllMocks());
+
+describe("a site's hiccup isn't remembered as 'no data'", () => {
+  it("keeps everybody's answer for the usual time when every site answered", async () => {
+    const out = await lookupLobbyPlayers(deps({ csrep: csrepSite(csrepPage), csst: csstSite(csstPage) }), IDS);
+    expect(out.map((a) => a.csrep?.trustScore)).toEqual([88, 88, 88, 88]);
+    expect(out.map((a) => a.csst?.premier)).toEqual([26235, 26235, 26235, 26235]);
+    expect(rechecks(out)).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it("asks again soon when csst.at is down, though Leetify knows the players", async () => {
+    const out = await lookupLobbyPlayers(deps({ csst: csstSite(() => new Response("", { status: 500 })) }), IDS);
+    expect(out.map((a) => a.classification)).toEqual(["NORMAL", "NORMAL", "NORMAL", "NORMAL"]);
+    expect(rechecks(out)).toEqual([SOON, SOON, SOON, SOON]);
+  });
+
+  it("asks again soon about the player csst.at failed for, and only about that one", async () => {
+    const out = await lookupLobbyPlayers(deps({ csst: csstSite((id) => (id === ID(3) ? new Response("", { status: 502 }) : csstPage(id))) }), IDS);
+    expect(rechecks(out)).toEqual([undefined, undefined, SOON, undefined]);
+  });
+
+  it("asks again soon about the players csrep.gg turned away after the first one", async () => {
+    const out = await lookupLobbyPlayers(deps({ csrep: csrepSite((id) => (id === ID(1) ? csrepPage(id) : new Response("", { status: 429 }))) }), IDS);
+    expect(out[0].csrep?.trustScore).toBe(88);
+    expect(rechecks(out)).toEqual([undefined, SOON, SOON, SOON]);
+  });
+
+  it("keeps CSRep for the players read before Cloudflare stepped in, and asks again soon only for the rest", async () => {
+    const out = await lookupLobbyPlayers(deps({ csrep: csrepSite((id) => (id === ID(1) ? csrepPage(id) : CHALLENGE())) }), IDS);
+    expect(out.map((a) => a.csrep?.trustScore)).toEqual([88, undefined, undefined, undefined]);
+    expect(rechecks(out)).toEqual([undefined, SOON, SOON, SOON]);
+  });
+
+  it("a page that breaks off halfway is a hiccup too", async () => {
+    const cut = () => new Response(new ReadableStream({ start: (c) => c.error(new TypeError("terminated")) }));
+    const out = await lookupLobbyPlayers(deps({ csrep: csrepSite((id) => (id === ID(2) ? cut() : csrepPage(id))) }), IDS);
+    expect(rechecks(out)).toEqual([undefined, SOON, undefined, undefined]);
+  });
+
+  it("a player a site doesn't know is an answer, not a hiccup", async () => {
+    const gone = () => new Response("", { status: 404 });
+    const out = await lookupLobbyPlayers(deps({ csrep: csrepSite(gone), csst: csstSite(gone) }), IDS);
+    expect(rechecks(out)).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it("FACEIT: a failure is asked about again, a refused key isn't (a new key asks by itself)", async () => {
+    const noLevel = () => new LeetifyClient("k", asFetch(() => Response.json({ ...AVERAGE(), ranks: { leetify: 1 } })) as unknown as typeof fetch);
+    const faceit = (answer: Answer) => new FaceitClient("key", vi.fn(async (url: unknown) => answer(idIn(String(url).split("game_player_id=")[1]))) as unknown as typeof fetch);
+    const flaky = await lookupLobbyPlayers(deps({ leetify: noLevel(), faceit: faceit((id) => (id === ID(2) ? new Response("", { status: 500 }) : new Response("", { status: 404 }))) }), IDS);
+    expect(rechecks(flaky)).toEqual([undefined, SOON, undefined, undefined]);
+    const refused = await lookupLobbyPlayers(deps({ leetify: noLevel(), faceit: faceit(() => new Response("", { status: 401 })) }), IDS);
+    expect(rechecks(refused)).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it("the second look costs a request only at the site that missed the players", async () => {
+    let csstUp = false;
+    const csrepFetch = asFetch(csrepPage);
+    const watched = <T>(s: PlayerSource<T>) => new WatchedSource("site", s, { onStatus: () => {} });
+    const d = deps({
+      csrep: watched(new CsrepSite(csrepFetch, { delayMs: 0 })),
+      csst: watched(csstSite((id) => (csstUp ? csstPage(id) : new Response("", { status: 500 })))),
+    });
+    await lookupLobbyPlayers(d, IDS);
+    csstUp = true;
+    const out = await lookupLobbyPlayers(d, IDS);
+    expect(csrepFetch).toHaveBeenCalledTimes(IDS.length); // once each, over both lookups
+    expect(out.map((a) => a.csrep?.trustScore)).toEqual([88, 88, 88, 88]);
+    expect(out.map((a) => a.csst?.premier)).toEqual([26235, 26235, 26235, 26235]);
+    expect(rechecks(out)).toEqual([undefined, undefined, undefined, undefined]);
+  });
 });
 
-describe("lookupLobbyPlayers when Cloudflare stops CSRep halfway", () => {
-  it("keeps CSRep for the players read before, and asks again soon only for the rest", async () => {
-    const reports: string[] = [];
-    const d = {
-      leetify: { apiKey: null, profile: async () => { throw new Error("unused"); } },
-      csrep: {
-        enabled: true,
-        fetchPlayers: async () => { throw new CsrepError("cloudflare-blocked", "challenge", 403, new Map([[A, profile(A)]])); },
-      },
-      faceit: { apiKey: null },
-      skipLeetify: true,
-      scrape: async () => ({ profiles: new Map(), status: { state: "ready", problem: null, reason: null, detail: null } }),
-      onKeyRequired: () => {},
-      onSource: () => {},
-      onLeetifyReach: () => {},
-      report: (r) => reports.push(`${r.site}:${r.kind}`),
-    } as unknown as LobbyLookupDeps;
-    const out = await lookupLobbyPlayers(d, [A, B]);
-    const a = out.find((x) => x.steamId === A)!;
-    const b = out.find((x) => x.steamId === B)!;
-    expect(a.csrep?.trustScore).toBe(88);
-    expect(a.recheckAfterMs).toBeUndefined();
-    expect(b.csrep ?? null).toBeNull();
-    expect(b.recheckAfterMs).toBe(ENRICHMENT_RECHECK_MS);
-    expect(reports).toContain("csrep:blocked");
+describe("answers that go out before every site is done", () => {
+  it("are marked for another look, in case the app closes before the rest arrives", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const early: LobbyAnswer[][] = [];
+    const missing = new LeetifyClient("k", asFetch((id) => (id === ID(2) ? new Response("{}", { status: 404 }) : Response.json(AVERAGE()))) as unknown as typeof fetch);
+    const done = lookupLobbyPlayers(deps({ leetify: missing, csst: csstWith(() => null, () => gate) }), [ID(1), ID(2)], (a) => early.push(a));
+    await vi.waitFor(() => expect(early).toHaveLength(1));
+    expect(early[0].map((a) => [a.steamId, a.recheckAfterMs])).toEqual([[ID(1), SOON]]);
+    release();
+    expect(rechecks(await done)).toEqual([undefined, undefined]);
+  });
+});
+
+describe("csst.at as Leetify's fallback", () => {
+  const nobody = () => new LeetifyClient("k", asFetch(() => new Response("{}", { status: 404 })) as unknown as typeof fetch);
+
+  it("stands in with its Leetify numbers, and is asked once for both", async () => {
+    const csst = csstWith((id) => (id === ID(1) ? AVERAGE() : null));
+    const out = await lookupLobbyPlayers(deps({ leetify: nobody(), csst }), [ID(1), ID(2)]);
+    expect(csst.calls).toEqual([[ID(1), ID(2)]]);
+    expect(out[0]).toMatchObject({ classification: "NORMAL", note: expect.stringMatching(/csst\.at/) });
+    expect(out[1]).toMatchObject({ classification: "INSUFFICIENT_DATA", note: "Нет на Leetify или профиль скрыт" });
+  });
+
+  it("a player csst.at missed has no answer yet", async () => {
+    const out = await lookupLobbyPlayers(deps({ leetify: nobody(), csst: fakeSource(() => missed("unavailable", "HTTP 503")) }), [ID(1)]);
+    expect(out[0]).toMatchObject({ classification: null, transient: true, note: expect.stringContaining("HTTP 503") });
   });
 });
