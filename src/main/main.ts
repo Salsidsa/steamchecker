@@ -1,9 +1,9 @@
-// Electron entry point: windows, IPC, the in-game overlay and the game data source.
+// Electron entry point: the window, the tray, IPC, the page for the Steam overlay and the game data source.
 //
 //   electron .                     live data from Steam's players list + CS2's game-state feed (default)
 //   electron . --replay            plays fixtures/premier-mirage.jsonl instead (no CS2 needed)
 //   electron . --replay=<file>     plays a recording, e.g. one made with --record
-//   ow-electron . --overwolf       Overwolf's CS2 game events and overlay (needs Overwolf's approval)
+//   ow-electron . --overwolf       Overwolf's CS2 game events (needs Overwolf's approval)
 //   ... --record                   with --overwolf: saves Overwolf's CS2 data to <userData>/recordings
 //   ... --minimized                started by Windows (autostart): into the tray without a notification
 //
@@ -11,34 +11,28 @@
 // (main/csst.ts). The two websites sit behind Cloudflare and are read through Electron's own Chromium
 // (main/browser-fetch.ts); when one wants the person to pass its check, the window offers a button for it.
 //
-// Hard rule: nothing here reads or changes CS2's memory, injects into it or hooks its drawing. The
-// default overlay is an ordinary see-through, click-through window kept on top of the game, which works
-// when CS2 runs in "Fullscreen Windowed" mode.
+// Hard rule: nothing here reads or changes CS2's memory, injects into it or hooks its drawing. In the game the player list
+// is a page in Steam's own overlay browser (main/web-overlay-server.ts).
 
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, session, shell, Tray, utilityProcess, type UtilityProcess } from "electron";
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, Notification, safeStorage, session, shell, Tray, utilityProcess, type UtilityProcess } from "electron";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { OVERWOLF_HOTKEYS } from "../shared/overwolf-hotkeys";
-import type { AppState } from "../shared/types";
 import { BrowserFetcher } from "./browser-fetch";
 import { Controller, CSREP_HOST, CSST_HOST, type SettingsStore } from "./controller";
 import { CSST_READY, CsstSite } from "./csst";
-import { keepClickThrough } from "./click-through";
-import { linuxOverlayWindowOptions, overlayBounds, OVERLAY_SIZE } from "./overlay-window";
 import { logLine, setLogFile } from "./logger";
 import { playerCacheFileStore } from "./player-cache";
 import { APP_USER_MODEL_ID, AUTOSTART_ARG, startupMode } from "./startup-mode";
 import { RELEASES_URL } from "./repo";
 import { startWebOverlayServer, WEB_OVERLAY_PORTS, type WebOverlayServer } from "./web-overlay-server";
-import { shouldUseWaylandLayerShell, WaylandLayerOverlay } from "./wayland-overlay";
 import { ensurePortableDataDir, portableDataDir } from "./portable";
 import { settingsFileStore, type KeyCrypto } from "./settings-file";
 import { AutoUpdate, UPDATES_OFF } from "./auto-update";
 import { OverwolfSource, type OverwolfPackages } from "./game/overwolf";
 import { record } from "./game/recorder";
 import { ReplaySource } from "./game/replay";
-import { CS2_GAME_ID, type GameSource } from "./game/source";
+import type { GameSource } from "./game/source";
 import { SteamSource } from "./game/steam";
 import { SirenIgnoreList, SIREN_IGNORE_FILE } from "./siren-ignore";
 import type { CoplayResult } from "./steam/coplay";
@@ -50,17 +44,6 @@ import { MiniprofileStatus } from "./steam/miniprofile";
 import { watchStatusBlocks } from "./steam/console-log";
 import { FriendNameDirectory } from "./steam/friend-names";
 import { findFriendsTarget, listDebugTargets, readFriendUi } from "./steam/steam-ui";
-
-// Overwolf's overlay keeps the default hotkeys (none is bound in CS2 by default); the app's own overlay
-// window uses the ones chosen in Settings.
-// const HOTKEY = { label: DEFAULT_HOTKEYS.lobby, code: "F2", accelerator: DEFAULT_HOTKEYS.lobby };
-// const DETAIL_HOTKEY = { label: DEFAULT_HOTKEYS.detail, code: "F7", accelerator: DEFAULT_HOTKEYS.detail };
-// const CYCLE_HOTKEY = { label: DEFAULT_HOTKEYS.cycle, code: "F6", accelerator: DEFAULT_HOTKEYS.cycle };
-// const PREVIOUS_HOTKEY = { label: DEFAULT_HOTKEYS.previous, code: "Shift+F6", accelerator: DEFAULT_HOTKEYS.previous };
-const HOTKEY = OVERWOLF_HOTKEYS.lobby;
-const DETAIL_HOTKEY = OVERWOLF_HOTKEYS.detail;
-const CYCLE_HOTKEY = OVERWOLF_HOTKEYS.cycle;
-const PREVIOUS_HOTKEY = OVERWOLF_HOTKEYS.previous;
 
 const root = join(__dirname, "..", "..");
 const rendererDir = join(root, "dist", "renderer");
@@ -263,8 +246,6 @@ function scanCoplay(localSteamId: string | null): Promise<CoplayResult> {
 }
 
 let desktop: BrowserWindow | null = null;
-let overlayWin: BrowserWindow | null = null;
-let waylandOverlay: WaylandLayerOverlay | null = null;
 let controller: Controller;
 /** The player list for the Steam overlay's browser, on 127.0.0.1 (main/web-overlay-server.ts). */
 let webOverlay: WebOverlayServer | null = null;
@@ -272,14 +253,10 @@ let webOverlay: WebOverlayServer | null = null;
 /** The siren ignore list in the app's data folder (main/siren-ignore.ts); made when the app starts. */
 let sirenIgnore: SirenIgnoreList | null = null;
 
-function webPreferences() {
-  return { preload, contextIsolation: true, sandbox: true, nodeIntegration: false };
-}
-
-function load(win: BrowserWindow, page: "index" | "overlay") {
+function loadPage(win: BrowserWindow) {
   const dev = arg("dev-ui");
-  if (typeof dev === "string") void win.loadURL(`${dev.replace(/\/$/, "")}/${page}.html`);
-  else void win.loadFile(join(rendererDir, `${page}.html`));
+  if (typeof dev === "string") void win.loadURL(`${dev.replace(/\/$/, "")}/index.html`);
+  else void win.loadFile(join(rendererDir, "index.html"));
 }
 
 /** True once the person chose to quit (tray menu): closing the window then really closes it. */
@@ -292,7 +269,11 @@ function createDesktopWindow(showNow: boolean) {
     title: "SteamChecker", backgroundColor: "#0d1014", show: false,
     icon: join(root, "assets", "icon.png"),
     autoHideMenuBar: true,
-    webPreferences: webPreferences(),
+    webPreferences: {
+      preload, contextIsolation: true, sandbox: true, nodeIntegration: false,
+      // The siren plays here, also while the window sits hidden in the tray and nobody has clicked in it yet.
+      backgroundThrottling: false, autoplayPolicy: "no-user-gesture-required",
+    },
   });
   // The app lives in the tray: the window opens from its icon (in development it opens at once).
   if (showNow) desktop.once("ready-to-show", () => desktop?.show());
@@ -311,7 +292,7 @@ function createDesktopWindow(showNow: boolean) {
     app.quit();
   });
   lockNavigation(desktop);
-  load(desktop, "index");
+  loadPage(desktop);
 }
 
 /** A Windows notification, where the system has them. */
@@ -429,152 +410,21 @@ function lockNavigation(win: BrowserWindow) {
   win.webContents.on("will-attach-webview", (e) => e.preventDefault());
 }
 
-// ------------------------------------------------------------------ overlay
-
-function setupOverlay(): AppState["overlay"] {
-  const base = {
-    hotkey: HOTKEY.label, detailHotkey: DETAIL_HOTKEY.label, cycleHotkey: CYCLE_HOTKEY.label, previousHotkey: PREVIOUS_HOTKEY.label,
-    visible: false, view: "lobby" as const, focusSlot: null, siren: true,
-    sirenVolume: 0.22, sirenThreshold: "high" as const, opacity: 0.92, scale: 1, autoHideOnLive: true,
-    tabHeld: false, showOnTab: true, side: "right" as const,
-  };
-  const packages = overwolfPackages() as any;
-  if (useOverwolf && packages) {
-    // The overlay package arrives with 'ready'; until then (or without approval) there is no in-game overlay.
-    if (packages.overlay) startOverwolfOverlay(packages.overlay);
-    else packages.on("ready", (_e: unknown, name: string) => {
-      if (name === "overlay") startOverwolfOverlay(packages.overlay);
-    });
-    return { ...base, mode: "overwolf" };
-  }
-  // Our own see-through window on top of the game, with global hotkeys (registered by the controller).
-  app.whenReady().then(() => createOverlayWindow());
-  return { ...base, mode: "window" };
-}
-
-function startOverwolfOverlay(overlayApi: any) {
-  overlayApi.registerGames({ gamesIds: [CS2_GAME_ID] });
-  overlayApi.on("game-launched", (event: { inject: () => void }, gameInfo: { classId?: number }) => {
-    if (gameInfo?.classId === CS2_GAME_ID) event.inject();
-  });
-  overlayApi.on("game-injected", async () => {
-    if (overlayWin && !overlayWin.isDestroyed()) return;
-    const ow = await overlayApi.createWindow({
-      name: "lobby",
-      ...OVERLAY_SIZE,
-      x: 24, y: 120,
-      show: false,
-      transparent: true,
-      frame: false,
-      resizable: false,
-      // Display only: mouse and keyboard keep going to the game.
-      passthrough: "passThrough",
-      zOrder: "topMost",
-      dpiAware: true,
-      webPreferences: webPreferences(),
-    });
-    overlayWin = ow.window;
-    overlayWin!.on("closed", () => (overlayWin = null));
-    load(overlayWin!, "overlay");
-    syncOverlay();
-  });
-  overlayApi.on("game-exit", () => {
-    overlayWin?.destroy();
-    overlayWin = null;
-    controller?.setOverlayVisible(false);
-  });
-  for (const [name, hk, fn] of [
-    ["toggle-lobby", HOTKEY, () => controller?.toggleOverlay()],
-    ["toggle-detail", DETAIL_HOTKEY, () => controller?.toggleDetail()],
-    ["cycle-player", CYCLE_HOTKEY, () => controller?.cyclePlayer()],
-    ["previous-player", PREVIOUS_HOTKEY, () => controller?.previousPlayer()],
-  ] as const)
-    overlayApi.hotkeys.register(
-      { name, keyCode: hk.code, modifiers: { shift: hk.accelerator.startsWith("Shift+") }, passthrough: false },
-      (_hk: unknown, state: string) => {
-        if (state === "pressed") fn();
-      },
-    );
-}
-
-function waylandOverlayBinPath(): string {
-  return app.isPackaged
-    ? join(process.resourcesPath, "app.asar.unpacked", "dist", "wayland-overlay")
-    : join(root, "dist", "wayland-overlay");
-}
-
-/** Created hidden at start-up, so the siren can play before the overlay is shown. */
-function createOverlayWindow(): BrowserWindow {
-  if (overlayWin && !overlayWin.isDestroyed()) return overlayWin;
-  const bounds = overlayBounds(screen.getPrimaryDisplay().workArea);
-  const waylandBin = waylandOverlayBinPath();
-  if (shouldUseWaylandLayerShell(process.env, process.platform, existsSync(waylandBin))) {
-    overlayWin = new BrowserWindow({
-      ...bounds,
-      frame: false, transparent: true, show: false,
-      webPreferences: { ...webPreferences(), offscreen: true, backgroundThrottling: false, autoplayPolicy: "no-user-gesture-required" },
-    });
-    waylandOverlay = new WaylandLayerOverlay(waylandBin, bounds);
-    overlayWin.webContents.setFrameRate(30);
-    overlayWin.webContents.on("paint", (_e, _dirty, image) => {
-      const { width, height } = image.getSize();
-      waylandOverlay?.sendFrame(width, height, image.toBitmap());
-    });
-    overlayWin.on("closed", () => {
-      overlayWin = null;
-      waylandOverlay?.dispose();
-      waylandOverlay = null;
-    });
-    lockNavigation(overlayWin);
-    load(overlayWin, "overlay");
-    return overlayWin;
-  }
-
-  overlayWin = new BrowserWindow({
-    ...bounds,
-    ...linuxOverlayWindowOptions(),
-    frame: false, transparent: true, resizable: false, movable: false, alwaysOnTop: true, skipTaskbar: true,
-    focusable: false, hasShadow: false, show: false,
-    webPreferences: { ...webPreferences(), backgroundThrottling: false, autoplayPolicy: "no-user-gesture-required" },
-  });
-  // Above a fullscreen-windowed game, and every click goes through to the game.
-  overlayWin.setAlwaysOnTop(true, "screen-saver");
-  keepClickThrough(overlayWin);
-  overlayWin.on("closed", () => (overlayWin = null));
-  lockNavigation(overlayWin);
-  load(overlayWin, "overlay");
-  return overlayWin;
-}
-
-/**
- * The app's own overlay window never shows: CS2 in exclusive fullscreen would hide it anyway, and the list lives in the
- * Steam overlay's browser (web-overlay-server.ts). The window stays, hidden, to play the siren.
- */
-function syncOverlay() {
-  const win = overlayWin && !overlayWin.isDestroyed() ? overlayWin : null;
-  if (win?.isVisible()) win.hide();
-  if (waylandOverlay?.visible) waylandOverlay.hide();
-}
-
 // ------------------------------------------------------------------ app
 
 /**
- * Development aid: with SC_SNAPSHOT_DIR set, the window and the overlay are saved as PNGs there every 10 seconds, so a
- * change can be looked at without sitting in front of the screen. Off unless the variable is set.
+ * Development aid: with SC_SNAPSHOT_DIR set, the window is saved as a PNG there every 10 seconds, so a change can be
+ * looked at without sitting in front of the screen. Off unless the variable is set.
  */
-function snapshotWindows(dir: string | undefined): void {
+function snapshotWindow(dir: string | undefined): void {
   if (!dir) return;
-  const shoot = async (win: BrowserWindow | null, name: string) => {
-    if (!win || win.isDestroyed()) return;
+  setInterval(async () => {
+    if (!desktop || desktop.isDestroyed()) return;
     try {
-      writeFileSync(join(dir, `${name}.png`), (await win.webContents.capturePage()).toPNG());
+      writeFileSync(join(dir, "desktop.png"), (await desktop.webContents.capturePage()).toPNG());
     } catch {
       /* a window that is closing has nothing to capture */
     }
-  };
-  setInterval(() => {
-    void shoot(desktop, "desktop");
-    if (overlayWin?.isVisible()) void shoot(overlayWin, "overlay");
   }, 10_000);
 }
 
@@ -603,8 +453,6 @@ if (!app.requestSingleInstanceLock()) {
   // Started again (the desktop shortcut) while it already runs in the tray: open the window.
   app.on("second-instance", showDesktop);
   app.on("before-quit", () => { quitting = true; });
-
-  const overlay = setupOverlay();
 
   app.whenReady().then(() => {
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
@@ -639,46 +487,25 @@ if (!app.requestSingleInstanceLock()) {
         // Premier on csst.at loads in the browser: such a page is opened in a hidden window of the same session.
         render: async (url) => (await sites.renderPage(url, CSST_READY, 12_000))?.html ?? null,
       }),
-      overlay,
       // Store (MSIX) installs can't add a plain login item, so they don't offer it.
       startup: app.isPackaged && process.platform === "win32" && !process.windowsStore ? startup : undefined,
       sirenIgnore: () => sirenIgnore!.ids(),
     });
     controller.on("state", (s) => {
-      for (const w of [desktop, overlayWin]) if (w && !w.isDestroyed()) w.webContents.send("state", s);
-      syncOverlay();
+      if (desktop && !desktop.isDestroyed()) desktop.webContents.send("state", s);
     });
 
     ipcMain.handle("state:get", () => controller.state);
     ipcMain.handle("leetify:set-key", (_e, key: unknown) => (typeof key === "string" ? controller.setApiKey(key) : false));
     ipcMain.handle("leetify:clear-key", () => controller.clearApiKey());
-    ipcMain.handle("hotkey:set", (_e, which: unknown, hotkey: unknown) =>
-      (which === "lobby" || which === "detail" || which === "cycle" || which === "previous") && typeof hotkey === "string" ? controller.setHotkey(which, hotkey) : false);
-    ipcMain.handle("hotkey:reset", () => controller.resetHotkeys());
     ipcMain.handle("startup:set", (_e, on: unknown) => controller.setStartWithWindows(on === true));
     ipcMain.handle("friends-window:set", (_e, on: unknown) => controller.setAutoOpenFriendsList(on === true));
-    ipcMain.handle("hotkey:pause", () => {}); // no hotkeys any more: the list is used with the mouse
-    ipcMain.handle("overlay:toggle", () => controller.toggleOverlay());
-    ipcMain.handle("overlay:detail", () => controller.toggleDetail());
-    ipcMain.handle("overlay:cycle", () => controller.cyclePlayer());
-    ipcMain.handle("overlay:previous", () => controller.previousPlayer());
     ipcMain.handle("siren:set", (_e, on: unknown) => controller.setSiren(on === true));
     ipcMain.handle("siren:set-volume", (_e, volume: unknown) => {
       if (typeof volume === "number") controller.setSirenVolume(volume);
     });
     ipcMain.handle("siren:set-threshold", (_e, threshold: unknown) => {
       if (threshold === "high" || threshold === "very_high") controller.setSirenThreshold(threshold);
-    });
-    ipcMain.handle("overlay:set-opacity", (_e, opacity: unknown) => {
-      if (typeof opacity === "number") controller.setOverlayOpacity(opacity);
-    });
-    ipcMain.handle("overlay:set-scale", (_e, scale: unknown) => {
-      if (typeof scale === "number") controller.setOverlayScale(scale);
-    });
-    ipcMain.handle("overlay:set-auto-hide", (_e, on: unknown) => controller.setAutoHideOnLive(on === true));
-    ipcMain.handle("overlay:set-show-on-tab", (_e, on: unknown) => controller.setShowOnTab(on === true));
-    ipcMain.handle("overlay:set-side", (_e, side: unknown) => {
-      if (side === "left" || side === "right") controller.setOverlaySide(side);
     });
     ipcMain.handle("siren:test", () => controller.testSiren());
     ipcMain.handle("siren:open-ignore-list", async () => {
@@ -716,7 +543,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     // Only these two sites: the window can't make the app open anything else in its browser session.
     ipcMain.handle("site:verify", async (e, host: unknown) => {
-      if (e.sender !== desktop?.webContents) return false; // the app's window asks, never the overlay
+      if (e.sender !== desktop?.webContents) return false;
       if (host !== CSREP_HOST && host !== CSST_HOST) return false;
       const passed = await sites.verify(`https://${host}/`);
       logLine(`check ${host} by the person: ${passed ? "passed" : "not passed"}`);
@@ -729,7 +556,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle("faceit:open-developer", () => {
       openSafeExternal("https://developers.faceit.com/");
     });
-    // Only the app's own window: the overlay window shares the preload, and must not restart the app mid-match.
+    // Only the app's own window may restart the app.
     ipcMain.handle("update:check", (e) => {
       if (e.sender === desktop?.webContents) return updates?.check();
     });
@@ -774,15 +601,13 @@ if (!app.requestSingleInstanceLock()) {
     if (controller.csrep.enabled)
       void sites.fetch(`https://${CSREP_HOST}/`, { headers: { Accept: "text/html" } }).then((r) => r.body?.cancel()).catch(() => {});
     startUpdates(controller);
-    snapshotWindows(process.env.SC_SNAPSHOT_DIR);
+    snapshotWindow(process.env.SC_SNAPSHOT_DIR);
   });
 
   app.on("will-quit", () => {
     tray?.destroy();
     tray = null;
     webOverlay?.close();
-    waylandOverlay?.dispose();
-    waylandOverlay = null;
     stopCoplayWorker();
     controller?.stop();
   });

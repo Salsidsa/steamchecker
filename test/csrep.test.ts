@@ -261,7 +261,6 @@ describe("Controller and CSRep", () => {
     bans: [],
     recent_matches: [],
   };
-  const overlay = { hotkey: "F8", detailHotkey: "F7", cycleHotkey: "F6", previousHotkey: "Shift+F6", mode: "none", visible: false, view: "lobby", focusSlot: null, siren: false } as const;
 
   it("enriches lobby rows with csrep.gg's pages", async () => {
     const csrepFetch = vi.fn(async () => new Response(SAMPLE_CSREP_HTML, { status: 200 }));
@@ -271,7 +270,6 @@ describe("Controller and CSRep", () => {
       version: "1.6.1",
       source,
       store: { load: () => ({}), save: () => {} },
-      overlay,
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
     });
@@ -299,7 +297,6 @@ describe("Controller and CSRep", () => {
       version: "1.6.1",
       source,
       store: { load: () => ({}), save: () => {} },
-      overlay,
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
     });
@@ -324,7 +321,6 @@ describe("Controller and CSRep", () => {
       version: "1.6.1",
       source,
       store: { load: () => saved, save: (st) => { saved = st as Record<string, unknown>; } },
-      overlay,
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
     });
@@ -352,7 +348,6 @@ describe("Controller and CSRep", () => {
       version: "1.6.1",
       source,
       store: { load: () => ({}), save: () => {} },
-      overlay: { hotkey: "F8", detailHotkey: "F7", cycleHotkey: "F6", previousHotkey: "Shift+F6", mode: "none", visible: false, view: "lobby", focusSlot: null, siren: false },
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
     });
@@ -378,7 +373,6 @@ describe("Controller and CSRep", () => {
       version: "1.6.1",
       source,
       store: { load: () => ({}), save: () => {} },
-      overlay,
       lobby: { debounceMs: 0 },
       fetchImpl: (async () => jsonResponse({ error: "no" }, leetifyStatus)) as unknown as typeof fetch,
       csrepFetchImpl: (async () => new Response(SAMPLE_CSREP_HTML)) as unknown as typeof fetch,
@@ -412,7 +406,6 @@ describe("Controller and CSRep", () => {
       version: "1.6.1",
       source,
       store: { load: () => ({}), save: () => {} },
-      overlay,
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
     });
@@ -481,7 +474,6 @@ describe("Controller and CSRep", () => {
       version: "1.6.1",
       source,
       store: { load: () => ({}), save: () => {} },
-      overlay,
       lobby: { debounceMs: 0 },
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,

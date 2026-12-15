@@ -1,4 +1,4 @@
-// Parses a csst.at player page (https://csst.at/profile/<steamId>) into the summary the overlay shows: Premier,
+// Parses a csst.at player page (https://csst.at/profile/<steamId>) into the summary the player list shows: Premier,
 // FACEIT, the Steam account, and the Leetify numbers csst.at mirrors.
 //
 // Pure JS, no Electron: tested against fixtures/csst-profile.html (a real page, scripts stripped). Every field is

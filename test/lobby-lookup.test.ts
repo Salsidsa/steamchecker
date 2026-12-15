@@ -31,7 +31,7 @@ const csstSite = (answer: Answer) => new CsstSite({ fetchImpl: asFetch(answer), 
 
 const deps = (over: Partial<LobbyLookupDeps>): LobbyLookupDeps => ({
   leetify: leetifyKnows(), csrep: NO_SOURCE, csst: NO_SOURCE, faceit: NO_SOURCE, skipLeetify: false,
-  onKeyRequired: () => {}, onSource: () => {}, onLeetifyReach: () => {}, ...over,
+  onKeyRequired: () => {}, onLeetifyReach: () => {}, ...over,
 });
 /** undefined: the answer is kept for the lobby cache's usual six hours. */
 const rechecks = (out: LobbyAnswer[]) => out.map((a) => a.recheckAfterMs);

@@ -2,7 +2,7 @@ import { useState } from "react";
 import {
   Crosshair,
   KeyRound,
-  Keyboard,
+  MonitorPlay,
   Settings,
   PanelLeftClose,
   PanelLeftOpen,
@@ -16,7 +16,7 @@ import { bridge } from "../bridge";
 import type { ThemeMode } from "../theme";
 import leetifyBadge from "../../../assets/Leetify-Badge-White-Small.png";
 
-export type NavTab = "match" | "keys" | "keybinds" | "settings";
+export type NavTab = "match" | "keys" | "steam-overlay" | "settings";
 
 const COLLAPSE_KEY = "cs2clean.sidebarCollapsed";
 
@@ -73,9 +73,9 @@ export function Sidebar({ s, activeTab, onSelectTab, themeMode, onCycleTheme }: 
       badge: `${keyCount}/3`,
     },
     {
-      id: "keybinds",
+      id: "steam-overlay",
       label: "Оверлей Steam",
-      icon: Keyboard,
+      icon: MonitorPlay,
     },
     {
       id: "settings",

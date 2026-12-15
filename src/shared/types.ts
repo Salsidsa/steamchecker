@@ -1,4 +1,4 @@
-// State shared by the main process and the windows (desktop window and in-game overlay).
+// State shared by the main process and the windows (the app's window and the page in Steam's overlay browser).
 
 import type { PlayerReputation } from "./reputation-types";
 
@@ -95,7 +95,7 @@ export interface MatchSummary {
   recent: { map: string | null; rating: number; playedAt: string | null }[];
 }
 
-/** The overlay's extended card (F6 and F7): any player with some rating data. */
+/** The numbers behind a player's class: any player with some rating data. */
 export interface PlayerDetail {
   /**
    * The Performance number on the card, 0-100: 50 is the median player, 100 the best and 0 the worst, going by the
@@ -257,45 +257,15 @@ export interface AppState {
     rows: LobbyRow[];
     updatedAt: string | null;
     error: string | null;
-    /** The slots of the players F6 and Shift+F6 step through, in the order they do (see shared/lobby-order.ts). */
-    cycle: number[];
   };
-  overlay: {
-    hotkey: string;
-    /** Shows the extended card of the flagged players. */
-    detailHotkey: string;
-    /** Steps forward through the players one card at a time, flagged or not. */
-    cycleHotkey: string;
-    /** Steps back through the players the same way. */
-    previousHotkey: string;
-    /** "overwolf": drawn in the game by Overwolf; "window": a see-through, click-through window on top of
-     *  the game (needs CS2 in "Fullscreen Windowed"). */
-    mode: "overwolf" | "window" | "none";
-    visible: boolean;
-    view: "lobby" | "detail" | "player";
-    /** The slot of the player the "player" view shows; null when none (yet). */
-    focusSlot: number | null;
-    /** Play a siren when a HIGH player is found in the match. */
-    siren: boolean;
-    /** Siren volume from 0 to 1. */
-    sirenVolume: number;
-    /** Minimum evidence class that triggers the siren. */
-    sirenThreshold: SirenThreshold;
-    /** Overlay opacity from 0.55 to 1.0. */
-    opacity: number;
-    /** Overlay UI scale from 0.85 to 1.25. */
-    scale: number;
-    /** Automatically hide the overlay when the match transitions to live. */
-    autoHideOnLive: boolean;
-    /** TAB (CS2's scoreboard key) is held down in CS2 right now (Windows; tab-watch.ts). */
-    tabHeld: boolean;
-    /** Show the lobby list while TAB is held, next to CS2's scoreboard. */
-    showOnTab: boolean;
-    /** Which edge of the screen the overlay sits at. */
-    side: "left" | "right";
+  /** The sound for a suspicious player found in the match (the window plays it, hidden in the tray or not). */
+  siren: {
+    on: boolean;
+    /** From 0 to 1. */
+    volume: number;
+    /** The least suspicious class it goes off for. */
+    threshold: SirenThreshold;
   };
-  /** The overlay hotkeys can be changed in Settings (the app's own overlay window; not with Overwolf). */
-  hotkeysEditable: boolean;
   /** Start with Windows, minimized to the taskbar; null where it isn't offered (not an installed app). */
   startWithWindows: boolean | null;
   /** Open Steam's friends list window when it is closed (only does anything with Steam's debug port on). */
@@ -304,7 +274,7 @@ export interface AppState {
   sitesNeedingCheck: string[];
   /** The player list's address for the Steam overlay's browser (main/web-overlay-server.ts); null until it is up. */
   webOverlayUrl: string | null;
-  /** Bumped when a HIGH player is found in the current match; the overlay plays the siren on a change. */
+  /** Bumped when a HIGH player is found in the current match; the window plays the siren on a change. */
   alert: { seq: number; names: string[] };
   /** Updates from the app's GitHub releases (main/auto-update.ts). */
   update: UpdateStatus;
@@ -330,36 +300,18 @@ export interface UpdateStatus {
   autoInstall: boolean;
 }
 
-/** What the windows may ask the main process to do (exposed by the preload script). */
+/** What the window may ask the main process to do (exposed by the preload script). */
 export interface Bridge {
   getState(): Promise<AppState>;
   onState(listener: (state: AppState) => void): () => void;
   /** Checks the key with Leetify and saves it when accepted; false (with a notice) when not. */
   setApiKey(key: string): Promise<boolean>;
   clearApiKey(): Promise<void>;
-  /** Changes one overlay hotkey (an Electron accelerator such as "Shift+F2"); false if it can't be used. */
-  setHotkey(which: "lobby" | "detail" | "cycle" | "previous", hotkey: string): Promise<boolean>;
-  resetHotkeys(): Promise<boolean>;
   setStartWithWindows(on: boolean): Promise<void>;
   setAutoOpenFriendsList(on: boolean): Promise<void>;
-  /** Turns the hotkeys off while Settings waits for a key press, so the press reaches the page. */
-  pauseHotkeys(paused: boolean): Promise<void>;
-  toggleOverlay(): Promise<void>;
-  toggleDetail(): Promise<void>;
-  /** Shows the next player's card; after the last player, hides the overlay. */
-  cyclePlayer(): Promise<void>;
-  /** Shows the previous player's card (the last one to start with); before the first player, hides the overlay. */
-  previousPlayer(): Promise<void>;
   setSiren(on: boolean): Promise<void>;
   setSirenVolume(volume: number): Promise<void>;
   setSirenThreshold(threshold: SirenThreshold): Promise<void>;
-  setOverlayOpacity(opacity: number): Promise<void>;
-  setOverlayScale(scale: number): Promise<void>;
-  setAutoHideOnLive(on: boolean): Promise<void>;
-  /** Show the lobby list while TAB is held in CS2. */
-  setShowOnTab(on: boolean): Promise<void>;
-  /** The screen edge the overlay sits at. */
-  setOverlaySide(side: "left" | "right"): Promise<void>;
   testSiren(): Promise<void>;
   /** Opens the siren ignore list (a text file of SteamIDs the siren leaves out) in the person's text editor. */
   openSirenIgnoreList(): Promise<void>;

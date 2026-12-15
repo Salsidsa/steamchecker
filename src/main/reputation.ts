@@ -454,7 +454,7 @@ export function assessReputation(p: LeetifyProfile): Reputation {
   return applyBanPenalty({ score, tier, confidence, matchesAnalyzed: ms.length, reasons, note: aggregateOnly ? "Оценка только по общей статистике (истории матчей нет)" : null, trace });
 }
 
-/** Maps a reputation onto the app's existing class so lobby answers and the overlay work unchanged. */
+/** Maps a reputation onto the app's existing class so lobby answers and the siren work unchanged. */
 export function toEvidenceClass(r: Reputation): EvidenceClass {
   switch (r.tier) {
     case "BANNED":

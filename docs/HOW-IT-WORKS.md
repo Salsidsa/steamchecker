@@ -7,7 +7,7 @@ This page is for anyone curious about what the app reads, what it sends, and whe
 ## What happens in a match
 
 1. CS2 reports the match's players to Steam when the match loads, and the app reads them from Steam's players list (Steam > View > Players).
-2. CS2's Game State Integration (GSI) tells the app when warm-up starts and when the match goes live. The overlay appears in warm-up and hides when the match goes live.
+2. CS2's Game State Integration (GSI) tells the app when warm-up starts and when the match goes live.
 3. For each player, the app asks Leetify for their stats (csst.at if Leetify has no profile) and works out their class and reputation score. See [How players are rated](../README.md#how-players-are-rated).
 4. Optional sources find your friends in the match. See [Finding friends in your match](FINDING-FRIENDS.md).
 

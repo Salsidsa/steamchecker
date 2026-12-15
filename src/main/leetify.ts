@@ -164,7 +164,7 @@ function retryAfterMs(res: Response): number | null {
 const SEVERITY: Record<EvidenceClass, number> = { INSUFFICIENT_DATA: -1, NORMAL: 0, ELEVATED: 1, HIGH: 2, VERY_HIGH: 3 };
 
 /**
- * The class the overlay and the siren act on: the more severe of assess.ts (how far above average) and the
+ * The class the player list and the siren act on: the more severe of assess.ts (how far above average) and the
  * reputation (how implausible, bans included). Neither can lower the other, so a player the performance score
  * flags stays flagged. To let the reputation alone decide, return toEvidenceClass(rep) here.
  */
@@ -192,17 +192,9 @@ function answerFromProfile(steamId: string, profile: LeetifyProfile, fallbackNot
   };
 }
 
-/** Where a player's data came from: Leetify's API, or scraped from csst.at when the API had no profile. */
-export type DataSource = "api" | "scrape";
-
 export interface LookupOptions {
   /** Requests in flight at once. */
   concurrency?: number;
-  /**
-   * Called when a player's data source is settled: "api" or "scrape", or null when neither has data for them.
-   * Not called for a transient failure (rate limit, network), so the caller keeps what it knew before.
-   */
-  onSource?: (steamId: string, source: DataSource | null) => void;
   /** Called with false when Leetify couldn't be reached at all, true when it answered (even with an error). */
   onReach?: (ok: boolean) => void;
   /** csst.at's answers for the players Leetify doesn't know (see PlayerSource.lookup); without it they have no data. */
@@ -308,7 +300,6 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
       return { steamId, classification: null, totalMatches: 0, note: e.message, transient: true, retryAfterMs: e.retryAfterMs ?? undefined };
     }
     const answer = analyse(steamId, profile);
-    o.onSource?.(steamId, answer ? "api" : null);
     return answer ?? unreadable(steamId, "Leetify");
   };
 
@@ -351,7 +342,6 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
       const found = answers.get(steamId);
       if (found?.kind === "data") {
         const answer = analyse(steamId, found.data, "Данные с csst.at (у Leetify нет профиля)");
-        o.onSource?.(steamId, answer ? "scrape" : null);
         out[idx] = answer ?? unreadable(steamId, "csst.at");
       } else if (found?.kind === "missed" && found.reason !== "broken") {
         out[idx] = {
@@ -364,7 +354,6 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
         };
       } else {
         const broken = found?.kind === "missed" ? found : null;
-        o.onSource?.(steamId, null);
         out[idx] = {
           steamId,
           classification: "INSUFFICIENT_DATA",

@@ -176,9 +176,9 @@ export function SettingsView({ s, theme }: SettingsViewProps) {
           <button
             type="button"
             role="switch"
-            aria-checked={s.overlay.siren}
+            aria-checked={s.siren.on}
             className="switch"
-            onClick={() => void bridge.setSiren(!s.overlay.siren)}
+            onClick={() => void bridge.setSiren(!s.siren.on)}
           >
             <span className="switch-thumb" />
           </button>
@@ -196,10 +196,10 @@ export function SettingsView({ s, theme }: SettingsViewProps) {
               min={0}
               max={100}
               step={2}
-              value={Math.round(s.overlay.sirenVolume * 100)}
+              value={Math.round(s.siren.volume * 100)}
               onChange={(e) => void bridge.setSirenVolume(Number(e.target.value) / 100)}
             />
-            <span className="slider-val">{Math.round(s.overlay.sirenVolume * 100)}%</span>
+            <span className="slider-val">{Math.round(s.siren.volume * 100)}%</span>
           </div>
         </div>
 
@@ -218,7 +218,7 @@ export function SettingsView({ s, theme }: SettingsViewProps) {
               <button
                 key={opt.id}
                 type="button"
-                className={`segmented-btn${s.overlay.sirenThreshold === opt.id ? " active" : ""}`}
+                className={`segmented-btn${s.siren.threshold === opt.id ? " active" : ""}`}
                 onClick={() => void bridge.setSirenThreshold(opt.id)}
               >
                 {opt.label}

@@ -6,7 +6,7 @@ import type { FaceitRankInfo } from "../shared/types";
 import type { CsrepProfile } from "./csrep";
 import type { CsstPage } from "./csst";
 import { enrichAnswerWithCsrep, enrichAnswerWithCsst, enrichAnswerWithFaceit } from "./enrich";
-import { LeetifyError, lookupLobby, type DataSource, type LeetifyClient, type LeetifyProfile } from "./leetify";
+import { LeetifyError, lookupLobby, type LeetifyClient, type LeetifyProfile } from "./leetify";
 import { LookupBlocked, type LobbyAnswer } from "./lobby";
 import { dataOf, NOTHING, type PlayerAnswer, type PlayerAnswers, type PlayerSource } from "./player-source";
 
@@ -23,7 +23,6 @@ export interface LobbyLookupDeps {
   /** Leave Leetify out: it wants a key and there is none. */
   skipLeetify: boolean;
   onKeyRequired: () => void;
-  onSource: (steamId: string, source: DataSource | null) => void;
   onLeetifyReach: (ok: boolean) => void;
 }
 
@@ -113,7 +112,6 @@ export async function lookupLobbyPlayers(
             onEarly(enrich(answers));
           }
           : undefined,
-        onSource: d.onSource,
         onReach: d.onLeetifyReach,
       }),
       csrepPromise,

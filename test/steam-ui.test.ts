@@ -317,7 +317,6 @@ describe("SteamSource with the friends list", () => {
     warmup();
     await vi.advanceTimersByTimeAsync(2_000);
     expect(names(matches.at(-1))).toContain("Alice");
-    src.refresh();
     (src as unknown as { onGameState(s: GameState): void }).onGameState({ map: null, mode: null, phase: null, localSteamId: ME });
     await vi.advanceTimersByTimeAsync(10);
     expect(matches.at(-1)!.players).toEqual([]);

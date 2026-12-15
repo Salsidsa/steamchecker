@@ -16,14 +16,16 @@ export interface KeyCrypto {
 }
 
 /**
- * The entries `save` writes itself. Everything else in the file is left alone. The CSRep API key and the FlareSolverr
- * address belong to features that are gone: they are listed so that the next save drops them (a key stays nowhere).
+ * The entries `save` writes itself. Everything else in the file is left alone. The second group belongs
+ * to features that are gone (the CSRep API and FlareSolverr, the overlay window and its hotkeys): it is listed so that the
+ * next save drops it (a key stays nowhere).
  */
 const OWN_KEYS = new Set([
   "leetifyKey", "leetifyKeyEnc", "steamApiKey", "steamApiKeyEnc", "faceitKey", "faceitKeyEnc",
+  "siren", "sirenVolume", "sirenThreshold", "autoOpenFriendsList", "csrepEnabled",
+
   "csrepApiKey", "csrepApiKeyEnc", "flaresolverrUrl",
-  "siren", "sirenVolume", "sirenThreshold", "overlayOpacity", "overlayScale", "autoHideOnLive",
-  "autoOpenFriendsList", "hotkeys", "csrepEnabled", "showOnTab", "overlaySide",
+  "overlayOpacity", "overlayScale", "autoHideOnLive", "hotkeys", "showOnTab", "overlaySide",
 ]);
 
 /** The file's entries, or none when it is missing, unreadable or not a JSON object. */
@@ -63,18 +65,10 @@ export function settingsFileStore(file: string, keychain: KeyCrypto): SettingsSt
           steamApiKey,
           faceitKey,
           csrepEnabled: typeof raw.csrepEnabled === "boolean" ? raw.csrepEnabled : undefined,
-          showOnTab: typeof raw.showOnTab === "boolean" ? raw.showOnTab : undefined,
-          overlaySide: raw.overlaySide === "left" || raw.overlaySide === "right" ? raw.overlaySide : undefined,
           siren: typeof raw.siren === "boolean" ? raw.siren : undefined,
           sirenVolume: typeof raw.sirenVolume === "number" && Number.isFinite(raw.sirenVolume) ? raw.sirenVolume : undefined,
           sirenThreshold: raw.sirenThreshold === "high" || raw.sirenThreshold === "very_high" ? raw.sirenThreshold : undefined,
-          overlayOpacity: typeof raw.overlayOpacity === "number" && Number.isFinite(raw.overlayOpacity) ? raw.overlayOpacity : undefined,
-          overlayScale: typeof raw.overlayScale === "number" && Number.isFinite(raw.overlayScale) ? raw.overlayScale : undefined,
-          autoHideOnLive: typeof raw.autoHideOnLive === "boolean" ? raw.autoHideOnLive : undefined,
           autoOpenFriendsList: typeof raw.autoOpenFriendsList === "boolean" ? raw.autoOpenFriendsList : undefined,
-          hotkeys: raw.hotkeys && typeof raw.hotkeys === "object" && !Array.isArray(raw.hotkeys)
-            ? (raw.hotkeys as Settings["hotkeys"])
-            : undefined,
         };
       } catch {
         return {};
@@ -85,14 +79,8 @@ export function settingsFileStore(file: string, keychain: KeyCrypto): SettingsSt
         siren: s.siren,
         sirenVolume: s.sirenVolume,
         sirenThreshold: s.sirenThreshold,
-        overlayOpacity: s.overlayOpacity,
-        overlayScale: s.overlayScale,
-        autoHideOnLive: s.autoHideOnLive,
         autoOpenFriendsList: s.autoOpenFriendsList,
-        hotkeys: s.hotkeys,
         csrepEnabled: s.csrepEnabled,
-        showOnTab: s.showOnTab,
-        overlaySide: s.overlaySide,
       };
       if (s.leetifyKey && keychain.isAvailable()) out.leetifyKeyEnc = keychain.encrypt(s.leetifyKey);
       else if (s.leetifyKey) out.leetifyKey = s.leetifyKey;

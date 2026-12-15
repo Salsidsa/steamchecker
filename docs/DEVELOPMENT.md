@@ -17,8 +17,6 @@ npm ci
 npm start
 ```
 
-On Linux, `npm run build` also compiles the optional Wayland `wlr-layer-shell` overlay helper (`tools/wayland/wayland-overlay.c`) if `wayland-scanner` and `wayland-client` development headers are installed.
-
 ## Run modes
 
 `npm start` builds and runs the app against the real game (Steam's players list and CS2's game-state feed). The other modes are for development without CS2 or Steam data:
@@ -26,7 +24,7 @@ On Linux, `npm run build` also compiles the optional Wayland `wlr-layer-shell` o
 ```bash
 npm run start:replay                       # plays fixtures/premier-mirage.jsonl instead of a live match
 npm start -- --replay=path/to/file.jsonl   # plays a recording of your own
-npm run start:overwolf                     # Overwolf's CS2 events and overlay (needs Overwolf's approval for the app)
+npm run start:overwolf                     # Overwolf's CS2 events (needs Overwolf's approval for the app)
 npm run start:overwolf -- --record         # ...and saves what Overwolf reports to recordings/ in the app's data folder
 ```
 

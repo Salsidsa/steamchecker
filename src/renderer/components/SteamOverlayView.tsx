@@ -3,7 +3,7 @@ import type { AppState } from "../../shared/types";
 import { useCopy } from "../copy-text";
 
 /** The "Оверлей Steam" tab: where the player list for the Steam overlay's browser is, and how to open it in the game. */
-export function KeybindsOverlayView({ s }: { s: AppState }) {
+export function SteamOverlayView({ s }: { s: AppState }) {
   return <SteamOverlaySection url={s.webOverlayUrl} />;
 }
 

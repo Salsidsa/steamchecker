@@ -651,7 +651,7 @@ kbd {
   color: var(--high);
 }
 
-/* Header Overlay Toggle Button & Split Group */
+/* Header Split Group */
 .btn-group {
   display: inline-flex;
   align-items: center;
@@ -697,46 +697,6 @@ kbd {
 .btn-group-icon {
   padding: 0 8px;
   color: var(--theme-text-muted);
-}
-
-.overlay-toggle-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--theme-border-strong);
-  background: var(--theme-bg-elevated);
-  color: var(--theme-text-muted);
-  font-family: inherit;
-  font-size: 0.78rem;
-  font-weight: 500;
-  line-height: 1;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.12s ease;
-}
-
-.overlay-toggle-btn kbd {
-  padding: 2px 5px;
-  font-size: 0.7rem;
-}
-
-.overlay-toggle-btn:hover:not(:disabled) {
-  border-color: var(--theme-text-dim);
-  color: var(--theme-text-main);
-}
-
-.overlay-toggle-btn.on {
-  background: color-mix(in srgb, var(--normal) 14%, var(--theme-bg-elevated));
-  border-color: color-mix(in srgb, var(--normal) 45%, transparent);
-  color: var(--theme-text-main);
-}
-
-.overlay-toggle-btn:disabled {
-  cursor: default;
-  opacity: 0.75;
 }
 
 .input {
@@ -976,61 +936,6 @@ kbd {
 
 .preset-name {
   font-size: 0.82rem;
-  font-weight: 600;
-}
-
-/* ---------------------------------------------------------------- Keybinds */
-
-.hotkey-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.hotkey-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0;
-}
-
-.hotkey-row + .hotkey-row {
-  border-top: 1px solid var(--theme-border-subtle);
-}
-
-.hotkey-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-}
-
-.hotkey-btn {
-  min-width: 118px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--theme-border-strong);
-  background: var(--theme-bg-base);
-  color: var(--theme-text-main);
-  font: inherit;
-  font-size: 0.8rem;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: border-color 0.12s ease, background-color 0.12s ease;
-}
-
-.hotkey-btn:hover {
-  border-color: var(--theme-text-dim);
-  background: var(--theme-bg-elevated);
-}
-
-.hotkey-btn.listening {
-  border-color: var(--theme-accent);
-  background: var(--theme-accent-soft);
-  color: var(--theme-accent);
   font-weight: 600;
 }
 
@@ -1474,145 +1379,16 @@ kbd {
   text-align: right;
 }
 
-/* ---------------------------------------------------------------- In-Game Overlay */
-html:has(.overlay-body), .overlay-body {
-  background: transparent;
-  color-scheme: normal;
-  overflow: hidden;
-}
-
-.ov {
-  margin: 6px;
-  border-radius: 10px;
-  overflow: hidden;
-  background: rgba(12, 14, 18, var(--ov-opacity, 0.92));
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(8px);
-  font-size: calc(13px * var(--ov-scale, 1));
-  color: #f1f3f7;
-}
-
-.ov-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.ov-head strong {
-  font: 700 1.05em var(--display);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.ov-count {
-  margin-left: auto;
-  color: #9aa3b2;
-  font-size: 0.78em;
-}
-
-.ov-list { padding: 6px 6px 4px; }
-.ov-team + .ov-team {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.ov-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 3px 6px;
-  border-radius: 6px;
-  border-left: 3px solid transparent;
-}
-
-.ov-row.is-local { background: rgba(240, 161, 58, 0.12); }
-
-.ov-name {
-  flex: 0 1 auto;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ov-group-badge {
-  font-size: 0.62em;
-  color: #9aa3b2;
-  margin-left: 4px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.ov .badge { font-size: 0.7em; padding: 1px 7px 1px 6px; }
-.ov .skeleton { width: 58px; height: 15px; }
-.ov-msg { padding: 12px; margin: 0; color: #9aa3b2; }
-.ov-error { color: #ef4444; padding-top: 4px; }
-.ov-note { color: #eab308; padding-top: 4px; font-size: 0.78em; }
-.ov-foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  justify-content: space-between;
-  align-items: center;
-  padding: 6px 12px 8px;
-  color: #9aa3b2;
-  font-size: 0.72em;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-}
-.ov-foot .wordmark { font-family: var(--display); font-weight: 700; font-size: 0.9em; opacity: 0.85; }
 .wordmark-accent { color: #f0a13a; }
-.ov-credit { flex-basis: 100%; font-size: 0.68em; color: #7a8394; }
-.ov-name .you { color: #9aa3b2; font-weight: 400; font-size: 0.8em; }
-
-/* F7: extended card of flagged players */
-.ov-cards { padding: 8px; display: flex; flex-direction: column; gap: 8px; }
-.ov-card {
-  border-radius: 8px;
-  padding: 10px 12px 9px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
-  box-shadow: inset 3px 0 0 var(--tone);
-}
-.ov-card.tone-high { --tone: #ef4444; }
-.ov-card.tone-very_high { --tone: #ec4899; }
-.ov-card.tone-elevated { --tone: #eab308; }
-.ov-card.tone-insufficient_data { --tone: #9aa3b2; }
-.ov-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ov-card-head .ov-name { font-weight: 700; font-size: 1em; }
-.ov-card-note { margin: 6px 0 2px; color: #9aa3b2; font-size: 0.82em; }
-.ov-scores { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 6px 0 4px; font-size: 0.82em; align-items: baseline; }
-.ov-scores dt { color: #9aa3b2; }
-.ov-scores dd { margin: 0; text-align: right; white-space: nowrap; }
-.ov-scores b { font: 700 1.2em var(--display); color: var(--tone); letter-spacing: 0.02em; }
-.ov-reasons { margin: 4px 0 6px; padding-left: 16px; font-size: 0.78em; line-height: 1.35; color: #f1f3f7; }
-.ov-reasons li + li { margin-top: 2px; }
-.ov-facts { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; margin: 0; font-size: 0.82em; }
-.ov-facts dt { color: #9aa3b2; }
-.ov-facts dd { margin: 0; text-align: right; font-weight: 600; }
 .lvl { font: 700 0.82em var(--display); letter-spacing: 0.08em; }
 .lvl-high { color: #ef4444; }
 .lvl-medium { color: #eab308; }
 .lvl-low { color: #9aa3b2; }
-.ov-sub {
-  margin: 8px 0 4px;
-  padding-bottom: 3px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  font: 600 0.72em var(--display);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #9aa3b2;
-}
-.ov-winrate { float: right; margin-left: 10px; }
-.ov-recent-row { display: grid; grid-template-columns: 1fr auto 82px; gap: 10px; font-size: 0.8em; padding: 1px 0; }
-.ov-recent-row span:last-child { text-align: right; }
+
+/* ---------------------------------------------------------------- A site's numbers (renderer/sites.tsx) */
+.ov-facts { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; margin: 0; font-size: 0.82em; }
+.ov-facts dt { color: #9aa3b2; }
+.ov-facts dd { margin: 0; text-align: right; font-weight: 600; }
 
 /* ---------------------------------------------------------------- Ranks: Premier & FACEIT */
 .ranks { --h: 20px; display: inline-flex; align-items: center; gap: calc(var(--h) * 0.25); flex: none; }
@@ -1666,15 +1442,9 @@ html:has(.overlay-body), .overlay-body {
 .chip.tone-warn { --chip: #eab308; }
 .chip.tone-bad { --chip: #ef4444; }
 .chip.tone-neutral { --chip: #9aa3b2; color: #c3c9d4; }
-.ov-player { display: flex; flex-direction: column; gap: 1px; padding: 3px 6px; border-radius: 6px; border-left: 3px solid transparent; }
-.ov-player.is-local { background: rgba(240, 161, 58, 0.12); }
-.ov-player .ov-row { padding: 0; border-left: 0; }
-.ov-player .chips { padding-left: 21px; }
 .ov-facts dd.tone-bad, .facts-grid dd.tone-bad { color: #ef4444; }
 .ov-facts dd.tone-warn, .facts-grid dd.tone-warn { color: #eab308; }
 .ov-sub-site { margin: 8px 0 3px; font: 700 0.72em var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #9aa3b2; }
-.ov-check { margin: 6px; padding: 7px 9px; border-radius: 6px; font-size: 0.78em; color: #eab308;
-  background: rgba(234, 179, 8, 0.08); border: 1px solid rgba(234, 179, 8, 0.3); }
 .detail-kv-grid dd.tone-bad { color: var(--high); font-weight: 700; }
 .detail-kv-grid dd.tone-warn { color: var(--elevated); font-weight: 700; }
 
@@ -1683,9 +1453,8 @@ html:has(.overlay-body), .overlay-body {
 .player-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .player-main .chips { font-size: 1.1em; }
 
-/* The Steam-overlay page (web.html): the panel fills the pinned browser window */
+/* The Steam-overlay page (web.html) */
 html:has(.web-body), .web-body { background: #0c0e12; margin: 0; color-scheme: dark; }
-.web-body .ov { margin: 0; border-radius: 0; border: 0; box-shadow: none; min-height: 100vh; }
 
 /* The lobby board (web.html, the Steam overlay's browser) */
 .board { min-height: 100vh; background: #0c0e12; color: #f1f3f7; font-size: 14px; padding: 8px 8px 10px; box-sizing: border-box; }

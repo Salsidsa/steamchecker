@@ -7,7 +7,7 @@ import type { NavTab } from "./Sidebar";
 const TAB_TITLES: Record<NavTab, string> = {
   match: "Матч и лобби",
   keys: "Ключи API",
-  keybinds: "Оверлей Steam",
+  "steam-overlay": "Оверлей Steam",
   settings: "Настройки",
 };
 
@@ -38,12 +38,12 @@ export function TopBar({ s, activeTab }: { s: AppState; activeTab: NavTab }) {
         <div className="btn-group" role="group" aria-label="Сирена">
           <button
             type="button"
-            className={`btn-group-item${s.overlay.siren ? "" : " muted-state"}`}
-            onClick={() => void bridge.setSiren(!s.overlay.siren)}
-            title={s.overlay.siren ? "Сирена включена — нажмите, чтобы выключить" : "Сирена выключена — нажмите, чтобы включить"}
+            className={`btn-group-item${s.siren.on ? "" : " muted-state"}`}
+            onClick={() => void bridge.setSiren(!s.siren.on)}
+            title={s.siren.on ? "Сирена включена — нажмите, чтобы выключить" : "Сирена выключена — нажмите, чтобы включить"}
           >
-            {s.overlay.siren ? <Bell size={13} /> : <BellOff size={13} />}
-            <span>{s.overlay.siren ? "Сирена вкл" : "Сирена выкл"}</span>
+            {s.siren.on ? <Bell size={13} /> : <BellOff size={13} />}
+            <span>{s.siren.on ? "Сирена вкл" : "Сирена выкл"}</span>
           </button>
 
           <button

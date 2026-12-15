@@ -488,7 +488,7 @@ describe("SteamSource before CS2's game-state feed has said anything", () => {
     const m = matches.at(-1)!;
     expect(m.localSteamId).toBe(ME);
     expect(m.players.map((p) => [p.name, p.steamId, p.isLocal])).toEqual([["Nova", ME, true], ["p1", id(1), false], ["p2", id(2), false], ["p3", id(3), false]]);
-    expect(problems.at(-1)).toMatch(/isn't sending game state/); // this one is true
+    expect(problems.at(-1)).toMatch(/не присылает состояние игры/); // this one is true
     src.stop();
   });
 

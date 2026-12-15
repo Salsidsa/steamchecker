@@ -1,19 +1,16 @@
-// The app's state and flows (API key, lobby lookups, overlay), without any Electron code so it can be
+// The app's state and flows (API keys, lobby lookups, siren), without any Electron code so it can be
 // tested directly. main.ts connects it to windows, IPC and Overwolf.
 
 import { EventEmitter } from "node:events";
-import { cleanHotkeys, DEFAULT_HOTKEYS, duplicateHotkey, HOTKEY_NAMES, hotkeyProblem, type HotkeyName, type Hotkeys } from "../shared/hotkeys";
-import { cycleStep, listOrder, visibleOrder } from "../shared/lobby-order";
 import { isSameMatch } from "../shared/match-identity";
-import { pressViewKey } from "../shared/overlay-keys";
 import { MAX_MANUAL } from "../shared/lobby-size";
 import { parseSteamInput } from "../shared/steam-id";
-import type { AppState, FaceitRankInfo, LobbyRow, MatchState, SirenThreshold, UpdateStatus } from "../shared/types";
+import type { AppState, FaceitRankInfo, MatchState, SirenThreshold, UpdateStatus } from "../shared/types";
 import type { GameSource } from "./game/source";
 import { CsrepSite, type CsrepProfile } from "./csrep";
 import type { CsstPage } from "./csst";
 import { FaceitClient } from "./faceit";
-import { LeetifyClient, type DataSource } from "./leetify";
+import { LeetifyClient } from "./leetify";
 import { LobbyService, type LobbyAnswer, type LobbyOptions } from "./lobby";
 import { lookupLobbyPlayers } from "./lobby-lookup";
 import { NO_SOURCE, WatchedSource, type PlayerSource, type SourceStatus } from "./player-source";
@@ -35,27 +32,16 @@ export interface Settings {
   sirenVolume?: number;
   /** Minimum evidence class that triggers the siren (default "high"). */
   sirenThreshold?: SirenThreshold;
-  /** Overlay opacity from 0.55 to 1 (default 0.92). */
-  overlayOpacity?: number;
-  /** Overlay UI scale from 0.85 to 1.25 (default 1). */
-  overlayScale?: number;
-  /** Automatically hide the overlay when the match goes live (default true). */
-  autoHideOnLive?: boolean;
   /** Open Steam's friends list window when it is closed, to find friends in the match (default on). */
   autoOpenFriendsList?: boolean;
-  /** Overlay hotkeys chosen in Settings (default F8, F7 and F6). */
-  hotkeys?: Partial<Hotkeys>;
   /** Look players up on csrep.gg (default on). */
   csrepEnabled?: boolean;
-  /** Show the lobby list while TAB is held in CS2 (default on). */
-  showOnTab?: boolean;
-  /** The screen edge the overlay sits at (default right, clear of CS2's scoreboard and radar). */
-  overlaySide?: "left" | "right";
 }
 
 /** CSRep.GG's host, as the Cloudflare check and the window name it. */
 export const CSREP_HOST = "csrep.gg";
 export const CSST_HOST = "csst.at";
+const DEFAULT_SIREN_VOLUME = 0.22;
 /** Without a key, Leetify is asked again after this long in case it stops wanting one (ms). */
 const LEETIFY_KEY_REPROBE_MS = 15 * 60_000;
 
@@ -81,21 +67,15 @@ export interface ControllerDeps {
    * players Leetify's API doesn't know. Without it csst.at isn't asked.
    */
   csst?: PlayerSource<CsstPage>;
-  overlay: Omit<AppState["overlay"], OptionalOverlay> & Partial<Pick<AppState["overlay"], OptionalOverlay>>;
   fetchImpl?: typeof fetch;
   lobby?: LobbyOptions;
   /** Requests to Leetify in flight at once. */
   leetifyConcurrency?: number;
-  /** Registers the overlay hotkeys with the system; returns why it failed (e.g. taken by another program). */
-  applyHotkeys?: (h: Hotkeys) => string | null;
   /** Starting with Windows (a login item); absent where it isn't offered. */
   startup?: { get(): boolean; set(on: boolean): void };
   /** The SteamID64s the siren leaves out (the person's siren ignore list); asked only when it is about to go off. */
   sirenIgnore?: () => ReadonlySet<string>;
 }
-
-/** Overlay fields with a default, so callers (main.ts, tests) may leave them out. */
-type OptionalOverlay = "sirenVolume" | "sirenThreshold" | "opacity" | "scale" | "autoHideOnLive" | "tabHeld" | "showOnTab" | "side";
 
 export class Controller extends EventEmitter<{ state: [AppState] }> {
   readonly leetify: LeetifyClient;
@@ -111,8 +91,6 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   private alerted = new Set<string>();
   /** True from stop() until the next start(): a name that turns up after that has nowhere to go. */
   private stopped = false;
-  /** Where each player's data in the current match came from; players without data have no entry. */
-  private sources = new Map<string, DataSource>();
   /** When Leetify last said it wants an API key (see lookup). */
   private leetifyKeyAskedAt = 0;
   /** The lobby as last announced (null: none); told apart from a new match by isSameMatch. */
@@ -144,20 +122,12 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       notice: null,
       game: { source: deps.source.kind, running: false, problem: null, hint: null, rosterUnavailable: false },
       match: null,
-      lobby: { rows: [], updatedAt: null, error: null, cycle: [] },
-      overlay: {
-        ...deps.overlay,
-        siren: this.settings.siren ?? true,
-        sirenVolume: clamp(this.settings.sirenVolume ?? deps.overlay.sirenVolume ?? 0.22, 0, 1),
-        sirenThreshold: this.settings.sirenThreshold ?? deps.overlay.sirenThreshold ?? "high",
-        opacity: clamp(this.settings.overlayOpacity ?? deps.overlay.opacity ?? 0.92, 0.55, 1),
-        scale: clamp(this.settings.overlayScale ?? deps.overlay.scale ?? 1, 0.85, 1.25),
-        autoHideOnLive: this.settings.autoHideOnLive ?? deps.overlay.autoHideOnLive ?? true,
-        tabHeld: false,
-        showOnTab: this.settings.showOnTab ?? deps.overlay.showOnTab ?? true,
-        side: this.settings.overlaySide ?? deps.overlay.side ?? "right",
+      lobby: { rows: [], updatedAt: null, error: null },
+      siren: {
+        on: this.settings.siren ?? true,
+        volume: clamp(this.settings.sirenVolume ?? DEFAULT_SIREN_VOLUME, 0, 1),
+        threshold: this.settings.sirenThreshold ?? "high",
       },
-      hotkeysEditable: !!deps.applyHotkeys,
       startWithWindows: deps.startup ? deps.startup.get() : null,
       autoOpenFriendsList: this.settings.autoOpenFriendsList ?? true,
       sitesNeedingCheck: [],
@@ -182,7 +152,6 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       this.publish();
     }
     this.stopped = false;
-    this.startHotkeys();
     const src = this.deps.source;
     const onRunning = (running: boolean) => this.update({ game: { ...this.state.game, running } });
     const onProblem = (problem: string | null) => this.update({ game: { ...this.state.game, problem } });
@@ -341,108 +310,6 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
 
   // ------------------------------------------------------------------ settings
 
-  /** The saved hotkeys; if the system refuses them (another program took one), the defaults. */
-  private startHotkeys(): void {
-    const saved = cleanHotkeys(this.settings.hotkeys);
-    if (!this.deps.applyHotkeys) return;
-    let err = this.deps.applyHotkeys(saved);
-    let h = saved;
-    if (err && HOTKEY_NAMES.some((n) => saved[n] !== DEFAULT_HOTKEYS[n])) {
-      h = { ...DEFAULT_HOTKEYS };
-      err = this.deps.applyHotkeys(h) ? err : `${err} Используются клавиши по умолчанию.`;
-    }
-    this.state.overlay = { ...this.state.overlay, hotkey: h.lobby, detailHotkey: h.detail, cycleHotkey: h.cycle, previousHotkey: h.previous };
-    if (err) this.state.notice = err;
-  }
-
-  private get hotkeys(): Hotkeys {
-    const o = this.state.overlay;
-    return { lobby: o.hotkey, detail: o.detailHotkey, cycle: o.cycleHotkey, previous: o.previousHotkey };
-  }
-
-  /** Changes one overlay hotkey; returns false (with a notice) when it can't be used. */
-  setHotkey(which: HotkeyName, hotkey: string): boolean {
-    return this.setHotkeys({ ...this.hotkeys, [which]: hotkey });
-  }
-
-  resetHotkeys(): boolean {
-    return this.setHotkeys({ ...DEFAULT_HOTKEYS });
-  }
-
-  private setHotkeys(next: Hotkeys): boolean {
-    const dup = duplicateHotkey(next);
-    const problem = HOTKEY_NAMES.map((n) => hotkeyProblem(next[n])).find((p) => p !== null)
-      ?? (dup ? `${dup} уже назначена на другое действие оверлея.` : null)
-      ?? this.deps.applyHotkeys?.(next)
-      ?? null;
-    if (problem) {
-      this.deps.applyHotkeys?.(this.hotkeys);
-      this.update({ notice: problem });
-      return false;
-    }
-    this.settings = { ...this.settings, hotkeys: next };
-    this.deps.store.save(this.settings);
-    this.update({ notice: null, overlay: { ...this.state.overlay, hotkey: next.lobby, detailHotkey: next.detail, cycleHotkey: next.cycle, previousHotkey: next.previous } });
-    return true;
-  }
-
-  setOverlayVisible(visible: boolean): void {
-    this.update({ overlay: { ...this.state.overlay, visible } });
-  }
-
-  /** Lobby hotkey: show the lobby list, or hide the overlay if the list is already showing. */
-  toggleOverlay(): void {
-    const overlay = pressViewKey(this.state.overlay, "lobby");
-    this.update({ overlay });
-    if (overlay.visible) this.deps.source.refresh();
-  }
-
-  /** Detail hotkey (F7): show the extended card of the flagged players, or hide it again. */
-  toggleDetail(): void {
-    this.update({ overlay: pressViewKey(this.state.overlay, "detail") });
-  }
-
-  /**
-   * Cycle hotkey (F6): the card of the first player, then the next one on each press, and the overlay hides
-   * again after the last. Every player with something to show, flagged or not, yourself included. The order is
-   * cycleOrder(): API players first, then scraped ones. It is published as lobby.cycle, and the overlay's hints
-   * come from the same walk.
-   */
-  cyclePlayer(): void {
-    this.stepPlayer(1);
-  }
-
-  /**
-   * Previous hotkey (Shift+F6): the same walk backwards. Starts at the last player, then each press goes one back,
-   * and the overlay hides again before the first.
-   */
-  previousPlayer(): void {
-    this.stepPlayer(-1);
-  }
-
-  /**
-   * The order the cycle hotkeys walk: players with Leetify API data first, then players scraped from csst.at,
-   * then players without any data. Inside each group the list order stays (CT, then T). Only the walk is
-   * grouped; the list in the overlay keeps its own order.
-   */
-  private cycleOrder(all: LobbyRow[]) {
-    const rows = visibleOrder(all);
-    const group = (r: (typeof rows)[number]): number => {
-      const source = r.steamId ? this.sources.get(r.steamId) : undefined;
-      return source === "api" ? 0 : source === "scrape" ? 1 : 2;
-    };
-    // Array.prototype.sort is stable, so players of one group keep their relative order.
-    return [...rows].sort((a, b) => group(a) - group(b));
-  }
-
-  /** One press of F6 or Shift+F6, on the walk the overlay was last told about (so it is what its hints say). */
-  private stepPlayer(dir: 1 | -1): void {
-    const o = this.state.overlay;
-    const running = o.visible && o.view === "player";
-    const step = cycleStep(this.state.lobby.cycle, o.focusSlot, dir, running);
-    this.update({ overlay: step.hide ? { ...o, visible: false, focusSlot: null } : { ...o, visible: true, view: "player", focusSlot: step.slot } });
-  }
-
   setStartWithWindows(on: boolean): void {
     if (!this.deps.startup) return;
     this.deps.startup.set(on);
@@ -458,62 +325,22 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   setSiren(on: boolean): void {
     this.settings = { ...this.settings, siren: on };
     this.deps.store.save(this.settings);
-    this.update({ overlay: { ...this.state.overlay, siren: on } });
+    this.update({ siren: { ...this.state.siren, on } });
   }
 
   setSirenVolume(volume: number): void {
-    const sirenVolume = clamp(Number.isFinite(volume) ? volume : 0.22, 0, 1);
+    const sirenVolume = clamp(Number.isFinite(volume) ? volume : DEFAULT_SIREN_VOLUME, 0, 1);
     this.settings = { ...this.settings, sirenVolume };
     this.deps.store.save(this.settings);
-    this.update({ overlay: { ...this.state.overlay, sirenVolume } });
+    this.update({ siren: { ...this.state.siren, volume: sirenVolume } });
   }
 
   setSirenThreshold(threshold: SirenThreshold): void {
     const sirenThreshold: SirenThreshold = threshold === "very_high" ? "very_high" : "high";
     this.settings = { ...this.settings, sirenThreshold };
     this.deps.store.save(this.settings);
-    this.update({ overlay: { ...this.state.overlay, sirenThreshold } });
+    this.update({ siren: { ...this.state.siren, threshold: sirenThreshold } });
     this.checkAlerts();
-  }
-
-  setOverlayOpacity(opacity: number): void {
-    const clamped = clamp(Number.isFinite(opacity) ? opacity : 0.92, 0.55, 1);
-    this.settings = { ...this.settings, overlayOpacity: clamped };
-    this.deps.store.save(this.settings);
-    this.update({ overlay: { ...this.state.overlay, opacity: clamped } });
-  }
-
-  setOverlayScale(scale: number): void {
-    const clamped = clamp(Number.isFinite(scale) ? scale : 1, 0.85, 1.25);
-    this.settings = { ...this.settings, overlayScale: clamped };
-    this.deps.store.save(this.settings);
-    this.update({ overlay: { ...this.state.overlay, scale: clamped } });
-  }
-
-  /** TAB went down or up in CS2 (tab-watch.ts). Ignored while showing on TAB is off. */
-  setTabHeld(held: boolean): void {
-    const tabHeld = held && this.state.overlay.showOnTab;
-    if (tabHeld === this.state.overlay.tabHeld) return;
-    this.update({ overlay: { ...this.state.overlay, tabHeld } });
-  }
-
-  setShowOnTab(on: boolean): void {
-    this.settings = { ...this.settings, showOnTab: on };
-    this.deps.store.save(this.settings);
-    this.update({ overlay: { ...this.state.overlay, showOnTab: on, tabHeld: on && this.state.overlay.tabHeld } });
-  }
-
-  setOverlaySide(side: "left" | "right"): void {
-    const next = side === "left" ? "left" : "right";
-    this.settings = { ...this.settings, overlaySide: next };
-    this.deps.store.save(this.settings);
-    this.update({ overlay: { ...this.state.overlay, side: next } });
-  }
-
-  setAutoHideOnLive(on: boolean): void {
-    this.settings = { ...this.settings, autoHideOnLive: on };
-    this.deps.store.save(this.settings);
-    this.update({ overlay: { ...this.state.overlay, autoHideOnLive: on } });
   }
 
   testSiren(): void {
@@ -523,31 +350,17 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   // ------------------------------------------------------------------ match
 
   private onMatch(m: MatchState): void {
-    // Players added by hand are a list of their own with no match behind them: no overlay popping up, no siren, no
-    // "match" in the window. A real match has us (or anyone else) in it.
+    // Players added by hand are a list of their own with no match behind them: no siren, no "match" in the
+    // window. A real match has us (or anyone else) in it.
     const inMatch = m.players.some((p) => p.via !== "manual");
-    const prev = this.state.match;
     const current = inMatch ? m : null;
     if (!isSameMatch(this.lastMatch, current)) {
       // Another match (or none): the siren may go off again for the new lobby. The same match announced again, say
       // with its map name arriving after its roster, keeps what it had.
       this.alerted.clear();
-      this.sources.clear();
-      this.state.overlay = { ...this.state.overlay, focusSlot: null };
     }
     this.lastMatch = current; // always the newest announcement: it knows the most (the map, the players found since)
     this.state.match = inMatch ? { map: m.map, mode: m.mode, phase: m.phase } : null;
-    const o = this.state.overlay;
-    if (inMatch && !prev && m.phase !== "live") {
-      // The lobby just appeared in warm-up: show it without a key press.
-      this.state.overlay = { ...o, visible: true, view: "lobby" };
-    } else if (inMatch && m.phase === "live" && prev?.phase !== "live" && o.autoHideOnLive) {
-      // The match started: out of the way until a hotkey brings it back.
-      this.state.overlay = { ...o, visible: false };
-    } else if (!inMatch && prev) {
-      // Game closed: hide the overlay if it's still open.
-      this.state.overlay = { ...o, visible: false };
-    }
     if (this.state.game.rosterUnavailable !== (m.rosterUnavailable === true))
       this.state.game = { ...this.state.game, rosterUnavailable: m.rosterUnavailable === true };
     this.lobby.setMatch(m.players.length > 0 ? m : null);
@@ -557,7 +370,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   /**
    * Adds a player to the current match by what the person pasted: a SteamID64, SteamID2/3, or a Steam or Leetify
    * profile link (a custom /id/ link is looked up at Steam). The lobby then checks them like any other player, siren
-   * and overlay cards included. False, with a notice saying why, when nothing was added.
+   * included. False, with a notice saying why, when nothing was added.
    */
   async addPlayer(raw: string): Promise<boolean> {
     const input = parseSteamInput(raw);
@@ -607,13 +420,13 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   }
 
   /**
-   * Siren once per HIGH player per match (the overlay plays it when alert.seq changes). With the siren off nobody is
+   * Siren once per HIGH player per match (the window plays it when alert.seq changes). With the siren off nobody is
    * announced, and nobody is marked as announced either: turning it on in the middle of a match sounds it for the
    * flagged players it hasn't gone off for.
    */
   private checkAlerts(): void {
-    if (!this.state.match || !this.state.overlay.siren) return;
-    const onlyVeryHigh = this.state.overlay.sirenThreshold === "very_high";
+    if (!this.state.match || !this.state.siren.on) return;
+    const onlyVeryHigh = this.state.siren.threshold === "very_high";
     const flagged = this.state.lobby.rows.filter((r) => {
       const matches = onlyVeryHigh
         ? r.classification === "VERY_HIGH"
@@ -659,10 +472,6 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
         this.leetifyKeyAskedAt = Date.now();
         if (!this.state.leetify.needsKey) this.update({ leetify: { ...this.state.leetify, needsKey: true } });
       },
-      onSource: (steamId, source) => {
-        if (source) this.sources.set(steamId, source);
-        else this.sources.delete(steamId);
-      },
       onLeetifyReach: (ok) => {
         if (this.state.leetify.reachable !== ok) this.state.leetify = { ...this.state.leetify, reachable: ok };
       },
@@ -705,8 +514,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   }
 
   private publish(): void {
-    const rows = this.lobby.rows();
-    this.state.lobby = { rows, updatedAt: this.lobby.updatedAt, error: this.lobby.error, cycle: this.cycleOrder(rows).map((r) => r.slot) };
+    this.state.lobby = { rows: this.lobby.rows(), updatedAt: this.lobby.updatedAt, error: this.lobby.error };
     this.checkAlerts();
     this.emit("state", this.state);
   }

@@ -49,10 +49,10 @@ describe("settings file: save and load", () => {
     expect(store.load().faceitKey).toBeNull();
   });
 
-  it("round-trips the keys, siren, friends-list setting and hotkeys", () => {
+  it("round-trips the keys, siren and friends-list setting", () => {
     const store = settingsFileStore(file, keychain());
-    store.save({ leetifyKey: "L-key", steamApiKey: "S-key", siren: false, autoOpenFriendsList: false, hotkeys: { cycle: "F8" } });
-    expect(store.load()).toEqual({ leetifyKey: "L-key", steamApiKey: "S-key", faceitKey: null, siren: false, autoOpenFriendsList: false, hotkeys: { cycle: "F8" } });
+    store.save({ leetifyKey: "L-key", steamApiKey: "S-key", siren: false, autoOpenFriendsList: false });
+    expect(store.load()).toEqual({ leetifyKey: "L-key", steamApiKey: "S-key", faceitKey: null, siren: false, autoOpenFriendsList: false });
   });
 
   it("keeps the keys encrypted on disk when the keychain is available", () => {
@@ -114,6 +114,16 @@ describe("settings file: what a save leaves alone", () => {
     expect(disk).not.toHaveProperty("flaresolverrUrl");
   });
 
+  it("drops what the overlay window saved (it is gone, with its hotkeys)", () => {
+    const overlay = { overlayOpacity: 0.8, overlayScale: 1.1, autoHideOnLive: false, hotkeys: { cycle: "F9" }, showOnTab: true, overlaySide: "left" };
+    writeFileSync(file, JSON.stringify({ ...overlay, siren: true, sirenVolume: 0.4 }));
+    const store = settingsFileStore(file, keychain());
+    expect(store.load()).toMatchObject({ siren: true, sirenVolume: 0.4 }); // an old file still loads
+    store.save(store.load());
+    for (const k of Object.keys(overlay)) expect(onDisk()).not.toHaveProperty(k);
+    expect(onDisk()).toMatchObject({ siren: true, sirenVolume: 0.4 });
+  });
+
   it("keeps entries it doesn't know, such as ones a newer version wrote", () => {
     writeFileSync(file, JSON.stringify({ siren: true, somethingNew: { a: 1 } }));
     settingsFileStore(file, keychain()).save({ siren: false });
@@ -121,44 +131,32 @@ describe("settings file: what a save leaves alone", () => {
   });
 
   it("changes its own entries even when the file has older values for them", () => {
-    writeFileSync(file, JSON.stringify({ siren: true, hotkeys: { cycle: "F9" }, lastUpdateCheck: 5 }));
-    settingsFileStore(file, keychain()).save({ siren: false, hotkeys: { cycle: "F8" } });
-    expect(onDisk()).toMatchObject({ siren: false, hotkeys: { cycle: "F8" }, lastUpdateCheck: 5 });
+    writeFileSync(file, JSON.stringify({ siren: true, sirenVolume: 0.9, lastUpdateCheck: 5 }));
+    settingsFileStore(file, keychain()).save({ siren: false, sirenVolume: 0.1 });
+    expect(onDisk()).toMatchObject({ siren: false, sirenVolume: 0.1, lastUpdateCheck: 5 });
   });
 
-  it("saves and loads overlay and siren customization fields", () => {
+  it("saves and loads the siren's settings", () => {
     const store = settingsFileStore(file, keychain());
     store.save({
       siren: true,
       sirenVolume: 0.45,
       sirenThreshold: "very_high",
-      overlayOpacity: 0.78,
-      overlayScale: 1.15,
-      autoHideOnLive: false,
     });
     expect(store.load()).toMatchObject({
       siren: true,
       sirenVolume: 0.45,
       sirenThreshold: "very_high",
-      overlayOpacity: 0.78,
-      overlayScale: 1.15,
-      autoHideOnLive: false,
     });
   });
 
-  it("ignores invalid overlay and siren customization values on load", () => {
+  it("ignores invalid siren settings on load", () => {
     writeFileSync(file, JSON.stringify({
       sirenVolume: "loud",
       sirenThreshold: "invalid",
-      overlayOpacity: null,
-      overlayScale: "big",
-      autoHideOnLive: 1,
     }));
     const loaded = settingsFileStore(file, keychain()).load();
     expect(loaded.sirenVolume).toBeUndefined();
     expect(loaded.sirenThreshold).toBeUndefined();
-    expect(loaded.overlayOpacity).toBeUndefined();
-    expect(loaded.overlayScale).toBeUndefined();
-    expect(loaded.autoHideOnLive).toBeUndefined();
   });
 });

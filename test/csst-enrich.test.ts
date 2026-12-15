@@ -80,7 +80,6 @@ describe("Controller with csst.at for every player", () => {
     const controller = new Controller({
       version: "test", source,
       store: { load: () => ({}), save: () => {} },
-      overlay: { hotkey: "F8", detailHotkey: "F7", cycleHotkey: "F6", previousHotkey: "Shift+F6", mode: "none", visible: false, view: "lobby", focusSlot: null, siren: false },
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csst,
     });
@@ -115,7 +114,6 @@ describe("Controller when Leetify wants a key and there is none", () => {
     const controller = new Controller({
       version: "test", source,
       store: { load: () => ({}), save: () => {} },
-      overlay: { hotkey: "F8", detailHotkey: "F7", cycleHotkey: "F6", previousHotkey: "Shift+F6", mode: "none", visible: false, view: "lobby", focusSlot: null, siren: false },
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csst,
       lobby: { debounceMs: 0 },

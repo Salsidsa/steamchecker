@@ -118,7 +118,6 @@ describe("Controller FACEIT fallback", () => {
       store: memStore({ faceitKey: "faceit-key" }),
       fetchImpl,
       lobby: { debounceMs: 0 },
-      overlay: { hotkey: "Shift+F2", detailHotkey: "F7", cycleHotkey: "F6", previousHotkey: "Shift+F6", mode: "none", visible: false, view: "lobby", focusSlot: null },
     });
     controller.start();
 
@@ -165,7 +164,6 @@ describe("Controller FACEIT fallback", () => {
       source,
       store: memStore(),
       fetchImpl: (async () => jsonResponse(404, {})) as typeof fetch,
-      overlay: { hotkey: "Shift+F2", detailHotkey: "F7", cycleHotkey: "F6", previousHotkey: "Shift+F6", mode: "none", visible: false, view: "lobby", focusSlot: null },
     });
 
     expect(controller.state.faceit).toEqual({ hasKey: false, reachable: null });

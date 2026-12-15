@@ -14,7 +14,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: resolve(__dirname, "src/renderer/index.html"),
-        overlay: resolve(__dirname, "src/renderer/overlay.html"),
         web: resolve(__dirname, "src/renderer/web.html"),
       },
     },

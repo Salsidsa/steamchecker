@@ -2,9 +2,6 @@
 // browser (`npm run dev:ui`) a simulation stands in, so every screen can be looked at without the app.
 // Pick a screen with ?screen=nokey | lobby | detail | player | waiting | community | problem | hint (default: lobby).
 
-import { DEFAULT_HOTKEYS, hotkeyProblem } from "../shared/hotkeys";
-import { cycleStep, visibleOrder } from "../shared/lobby-order";
-import { pressViewKey } from "../shared/overlay-keys";
 import type { PlayerReputation } from "../shared/reputation-types";
 import type { AppState, Bridge, LobbyRow, MatchSummary, PlayerDetail, PlayerMetrics } from "../shared/types";
 
@@ -144,15 +141,8 @@ function simulated(): Bridge {
       rows,
       updatedAt: inGame ? new Date().toISOString() : null,
       error: null,
-      cycle: visibleOrder(rows).map((r) => r.slot), // the real app also puts API players before scraped ones
     },
-    overlay: {
-      hotkey: DEFAULT_HOTKEYS.lobby, detailHotkey: DEFAULT_HOTKEYS.detail, cycleHotkey: DEFAULT_HOTKEYS.cycle, previousHotkey: DEFAULT_HOTKEYS.previous, mode: "window", visible: false,
-      view: screen === "detail" ? "detail" : screen === "player" ? "player" : "lobby", focusSlot: screen === "player" ? 1 : null, siren: true,
-      sirenVolume: 0.22, sirenThreshold: "high", opacity: 0.92, scale: 1, autoHideOnLive: true,
-      tabHeld: false, showOnTab: true, side: "right",
-    },
-    hotkeysEditable: true,
+    siren: { on: true, volume: 0.22, threshold: "high" },
     startWithWindows: false,
     autoOpenFriendsList: true,
     sitesNeedingCheck: new URLSearchParams(location.search).get("check") === "csrep" ? ["csrep.gg"] : [],
@@ -165,40 +155,16 @@ function simulated(): Bridge {
     state = { ...state, ...patch };
     listeners.forEach((l) => l(state));
   };
-  /** The same walk through the players as the real controller's F6 / Shift+F6. */
-  const step = (dir: 1 | -1) => {
-    const o = state.overlay;
-    const next = cycleStep(state.lobby.cycle, o.focusSlot, dir, o.visible && o.view === "player");
-    set({ overlay: next.hide ? { ...o, visible: false, focusSlot: null } : { ...o, visible: true, view: "player", focusSlot: next.slot } });
-  };
   return {
     getState: async () => state,
     onState: (l) => (listeners.add(l), () => listeners.delete(l)),
     setApiKey: async (key) => (set({ leetify: { ...state.leetify, hasKey: key.trim() !== "" } }), key.trim() !== ""),
     clearApiKey: async () => set({ leetify: { ...state.leetify, hasKey: false } }),
-    setHotkey: async (which, hotkey) => {
-      const problem = hotkeyProblem(hotkey);
-      const field = { lobby: "hotkey", detail: "detailHotkey", cycle: "cycleHotkey", previous: "previousHotkey" }[which];
-      set(problem ? { notice: problem } : { notice: null, overlay: { ...state.overlay, [field]: hotkey } });
-      return !problem;
-    },
-    resetHotkeys: async () => (set({ overlay: { ...state.overlay, hotkey: DEFAULT_HOTKEYS.lobby, detailHotkey: DEFAULT_HOTKEYS.detail, cycleHotkey: DEFAULT_HOTKEYS.cycle, previousHotkey: DEFAULT_HOTKEYS.previous } }), true),
-    pauseHotkeys: async () => {},
     setStartWithWindows: async (on) => set({ startWithWindows: on }),
     setAutoOpenFriendsList: async (on) => set({ autoOpenFriendsList: on }),
-    // The same answer as the real controller's (shared/overlay-keys.ts).
-    toggleOverlay: async () => set({ overlay: pressViewKey(state.overlay, "lobby") }),
-    toggleDetail: async () => set({ overlay: pressViewKey(state.overlay, "detail") }),
-    cyclePlayer: async () => step(1),
-    previousPlayer: async () => step(-1),
-    setSiren: async (siren) => set({ overlay: { ...state.overlay, siren } }),
-    setSirenVolume: async (sirenVolume) => set({ overlay: { ...state.overlay, sirenVolume } }),
-    setSirenThreshold: async (sirenThreshold) => set({ overlay: { ...state.overlay, sirenThreshold } }),
-    setOverlayOpacity: async (opacity) => set({ overlay: { ...state.overlay, opacity } }),
-    setOverlayScale: async (scale) => set({ overlay: { ...state.overlay, scale } }),
-    setAutoHideOnLive: async (autoHideOnLive) => set({ overlay: { ...state.overlay, autoHideOnLive } }),
-    setShowOnTab: async (on) => set({ overlay: { ...state.overlay, showOnTab: on } }),
-    setOverlaySide: async (side) => set({ overlay: { ...state.overlay, side } }),
+    setSiren: async (on) => set({ siren: { ...state.siren, on } }),
+    setSirenVolume: async (volume) => set({ siren: { ...state.siren, volume } }),
+    setSirenThreshold: async (threshold) => set({ siren: { ...state.siren, threshold } }),
     testSiren: async () => set({ alert: { seq: state.alert.seq + 1, names: [] } }),
     openSirenIgnoreList: async () => {},
     openPlayer: async () => {},

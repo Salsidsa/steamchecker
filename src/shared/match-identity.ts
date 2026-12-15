@@ -1,7 +1,7 @@
 // Whether two announcements of the lobby are the same match. The game source announces the match again on every
 // game-state post and every scan, and what it knows grows as it goes: the roster can be found before the game
-// reports the map, a player is found late. Per-match state (the siren's "already alerted" list, the card the overlay
-// shows, the lobby's per-match lookups) must reset when another match begins, and only then.
+// reports the map, a player is found late. Per-match state (the siren's "already alerted" list, the
+// lobby's per-match lookups) must reset when another match begins, and only then.
 //
 // Pure, so the controller and the lobby service apply the same rule.
 

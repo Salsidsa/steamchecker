@@ -61,7 +61,7 @@ export function FaceitRank({ level, elo }: { level: number | null; elo: number |
 
 /**
  * Premier rating, FACEIT level and FACEIT Elo on one line, with no space between the Premier badge and the FACEIT
- * group. Nothing at all for a player who has none of the three. `compact` is the smaller size of the overlay.
+ * group. Nothing at all for a player who has none of the three. `compact` is the smaller size of the Steam-overlay page.
  * Leetify's numbers come first; FACEIT's API and csst.at fill in what Leetify doesn't have.
  */
 export function PlayerRanks({

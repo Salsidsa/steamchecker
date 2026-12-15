@@ -56,7 +56,7 @@ npm start
 
 - `npm test` — тесты (vitest), `npm run typecheck` — проверка типов.
 - `npm run probe -- <steamId64> [fixtures/live] [--only=csrep|csst] [--render] [--verify]` — проверить, что сайты читаются, и сохранить страницы для тестов парсеров.
-- `npm start -- --replay=<файл.jsonl>` — проиграть записанный матч без CS2; `SC_SNAPSHOT_DIR=<папка>` сохраняет скриншоты окна и оверлея каждые 10 секунд.
+- `npm start -- --replay=<файл.jsonl>` — проиграть записанный матч без CS2; `SC_SNAPSHOT_DIR=<папка>` сохраняет скриншоты окна каждые 10 секунд.
 
 ---
 

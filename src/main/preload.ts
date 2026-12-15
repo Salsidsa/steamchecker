@@ -1,4 +1,4 @@
-// The only bridge between the windows and the main process. Pages get these calls and nothing else
+// The only bridge between the window and the main process. Pages get these calls and nothing else
 // (no Node, no API key).
 
 import { contextBridge, ipcRenderer } from "electron";
@@ -13,23 +13,11 @@ const bridge: Bridge = {
   },
   setApiKey: (key) => ipcRenderer.invoke("leetify:set-key", key),
   clearApiKey: () => ipcRenderer.invoke("leetify:clear-key"),
-  setHotkey: (which, hotkey) => ipcRenderer.invoke("hotkey:set", which, hotkey),
-  resetHotkeys: () => ipcRenderer.invoke("hotkey:reset"),
   setStartWithWindows: (on) => ipcRenderer.invoke("startup:set", on),
   setAutoOpenFriendsList: (on) => ipcRenderer.invoke("friends-window:set", on),
-  pauseHotkeys: (paused) => ipcRenderer.invoke("hotkey:pause", paused),
-  toggleOverlay: () => ipcRenderer.invoke("overlay:toggle"),
-  toggleDetail: () => ipcRenderer.invoke("overlay:detail"),
-  cyclePlayer: () => ipcRenderer.invoke("overlay:cycle"),
-  previousPlayer: () => ipcRenderer.invoke("overlay:previous"),
   setSiren: (on) => ipcRenderer.invoke("siren:set", on),
   setSirenVolume: (volume) => ipcRenderer.invoke("siren:set-volume", volume),
   setSirenThreshold: (threshold) => ipcRenderer.invoke("siren:set-threshold", threshold),
-  setOverlayOpacity: (opacity) => ipcRenderer.invoke("overlay:set-opacity", opacity),
-  setOverlayScale: (scale) => ipcRenderer.invoke("overlay:set-scale", scale),
-  setAutoHideOnLive: (on) => ipcRenderer.invoke("overlay:set-auto-hide", on),
-  setShowOnTab: (on) => ipcRenderer.invoke("overlay:set-show-on-tab", on),
-  setOverlaySide: (side) => ipcRenderer.invoke("overlay:set-side", side),
   testSiren: () => ipcRenderer.invoke("siren:test"),
   openSirenIgnoreList: () => ipcRenderer.invoke("siren:open-ignore-list"),
   openPlayer: (steamId) => ipcRenderer.invoke("player:open", steamId),

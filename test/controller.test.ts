@@ -9,7 +9,6 @@ import type { LeetifyProfile } from "../src/main/leetify";
 import { missed, type PlayerAnswer } from "../src/main/player-source";
 import type { CsstPage } from "../src/main/csst";
 import { SirenIgnoreList } from "../src/main/siren-ignore";
-import { cycleHints, listOrder } from "../src/shared/lobby-order";
 import type { MatchState } from "../src/shared/types";
 import { AVERAGE, ELEVATED, HIGH, VERY_HIGH } from "./profiles";
 import { csstWith, fakeSource } from "./sources";
@@ -62,12 +61,8 @@ const LINES: RecordedLine[] = [
 /** A source the test drives directly. */
 class FakeSource extends GameSource {
   readonly kind = "steam" as const;
-  refreshed = 0;
   start() {}
   stop() {}
-  refresh() {
-    this.refreshed++;
-  }
   send(m: Partial<MatchState>) {
     this.emit("match", { map: "de_dust2", mode: "competitive", phase: "warmup", localSteamId: null, players: [], ...m });
   }
@@ -82,7 +77,6 @@ function setup(settings: Settings = {}, source: GameSource = new ReplaySource(LI
     version: "test",
     source,
     store: { load: () => saved, save: (x) => (saved = x) },
-    overlay: { hotkey: "Shift+F2", detailHotkey: "F7", cycleHotkey: "F6", previousHotkey: "Shift+F6", mode: "window", visible: false, view: "lobby", focusSlot: null, siren: true },
     fetchImpl: server.fetchImpl,
     lobby: { debounceMs: 5 },
     ...extra,
@@ -455,55 +449,6 @@ describe("Controller", () => {
     expect(c.playerUrl("../evil")).toBeNull();
   });
 
-  it("shows the overlay in warm-up, hides it when the match goes live, and hotkeys bring it back", async () => {
-    const src = new FakeSource();
-    const { c } = setup({}, src);
-    c.start();
-    await vi.advanceTimersByTimeAsync(20);
-    expect(c.state.overlay.visible).toBe(false);
-
-    src.send({ players: [P(0), P(1), P(2)] });
-    expect(c.state.overlay).toMatchObject({ visible: true, view: "lobby" });
-
-    src.send({ phase: "live", players: [P(0), P(1), P(2)] });
-    expect(c.state.overlay.visible).toBe(false);
-    src.send({ phase: "live", players: [P(0), P(1), P(2)] }); // stays hidden on later updates
-    expect(c.state.overlay.visible).toBe(false);
-
-    c.toggleDetail();
-    expect(c.state.overlay).toMatchObject({ visible: true, view: "detail" });
-    c.toggleOverlay(); // switches to the list instead of hiding
-    expect(c.state.overlay).toMatchObject({ visible: true, view: "lobby" });
-    expect(src.refreshed).toBe(1);
-    c.toggleOverlay();
-    expect(c.state.overlay.visible).toBe(false);
-    c.stop();
-  });
-
-  it("Shift+F2 switches an open F6 or F7 card to the list, and hides the overlay only when the list itself is showing", async () => {
-    const src = new FakeSource();
-    const { c } = setup({}, src);
-    c.start();
-    src.send({ phase: "live", players: [P(0), P(1), P(2)] });
-    await vi.advanceTimersByTimeAsync(3000);
-    const shown = () => (c.state.overlay.visible ? c.state.overlay.view : "hidden");
-
-    c.cyclePlayer(); // F6
-    expect(shown()).toBe("player");
-    c.toggleOverlay(); // Shift+F2: the list, not a closed overlay
-    expect(shown()).toBe("lobby");
-    c.toggleDetail(); // F7
-    expect(shown()).toBe("detail");
-    c.toggleOverlay();
-    expect(shown()).toBe("lobby");
-    c.toggleOverlay(); // the list itself was showing: now it hides
-    expect(shown()).toBe("hidden");
-    c.toggleOverlay(); // nothing open: it opens
-    expect(shown()).toBe("lobby");
-    expect(src.refreshed).toBe(3); // each time the list came up
-    c.stop();
-  });
-
   it("raises the siren once per HIGH or VERY_HIGH player per match, unless turned off", async () => {
     const src = new FakeSource();
     const { c, server, saved } = setup({}, src);
@@ -733,232 +678,31 @@ describe("Controller", () => {
     src.send({ map: null, mode: null, players: [P(0), P(1), P(2)] });
     await vi.advanceTimersByTimeAsync(900);
     expect(c.state.alert).toEqual({ seq: 1, names: ["p2"] });
-    c.cyclePlayer();
-    const shown = c.state.overlay.focusSlot;
-    expect(shown).not.toBeNull();
-
     src.send({ map: "de_mirage", mode: "competitive", players: [P(0), P(1), P(2)] }); // the same match, now with a map
     await vi.advanceTimersByTimeAsync(900);
     expect(c.state.alert.seq).toBe(1);
-    expect(c.state.overlay.focusSlot).toBe(shown);
     c.stop();
   });
 
-  it("starts a new match when another lobby fills the same map", async () => {
+  it("starts a new match when another lobby fills the same map: a player announced before is announced again", async () => {
     const src = new FakeSource();
-    const { c } = setup({}, src);
+    const { c, server } = setup({}, src);
+    server.s.profiles[P(2).steamId] = HIGH();
     c.start();
     await vi.advanceTimersByTimeAsync(20);
     src.send({ players: [P(0), P(1), P(2)] });
     await vi.advanceTimersByTimeAsync(900);
-    c.cyclePlayer();
-    expect(c.state.overlay.focusSlot).not.toBeNull();
+    expect(c.state.alert.seq).toBe(1);
 
     src.send({ players: [P(0), P(1), P(2), P(3)] }); // the same lobby gains a player: still this match
-    expect(c.state.overlay.focusSlot).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(900);
+    expect(c.state.alert.seq).toBe(1);
     src.send({ players: [P(0), P(5), P(6)] });       // same map and mode, nobody from before: the next game
-    expect(c.state.overlay.focusSlot).toBeNull();
-    c.stop();
-  });
-
-  it("changes the overlay hotkeys, and keeps the old ones when a new one can't be used", () => {
-    const applied: string[] = [];
-    const taken = new Set(["Ctrl+F9"]);
-    const applyHotkeys = (h: { lobby: string; detail: string; cycle: string; previous: string }) => {
-      applied.push(`${h.lobby} ${h.detail} ${h.cycle} ${h.previous}`);
-      return [h.lobby, h.detail, h.cycle, h.previous].some((k) => taken.has(k)) ? "Ctrl+F9 is already used by another program." : null;
-    };
-    const { c, saved } = setup({}, undefined, { applyHotkeys });
-    c.start();
-    expect(applied).toEqual(["F8 F7 F6 Shift+F6"]);
-    expect(c.state.hotkeysEditable).toBe(true);
-
-    expect(c.setHotkey("lobby", "F8")).toBe(true);
-    expect(c.state.overlay.hotkey).toBe("F8");
-    expect(saved().hotkeys).toEqual({ lobby: "F8", detail: "F7", cycle: "F6", previous: "Shift+F6" });
-
-    // A plain letter would stop the user typing it anywhere.
-    expect(c.setHotkey("detail", "K")).toBe(false);
-    expect(c.state.notice).toMatch(/Ctrl или Alt/);
-    expect(c.setHotkey("detail", "F8")).toBe(false);
-    expect(c.state.notice).toMatch(/другое действие оверлея/);
-    expect(c.setHotkey("detail", "Ctrl+F9")).toBe(false);
-    expect(c.state.notice).toMatch(/another program/); // the stand-in's own words
-    expect(applied.at(-1)).toBe("F8 F7 F6 Shift+F6"); // the old keys are registered again
-    expect(c.state.overlay.detailHotkey).toBe("F7");
-
-    expect(c.setHotkey("detail", "Ctrl+Alt+K")).toBe(true);
-
-    // The cycle key follows the same rules as the other two.
-    expect(c.setHotkey("cycle", "F8")).toBe(false);               // the list's key
-    expect(c.state.notice).toMatch(/другое действие оверлея/);
-    expect(c.setHotkey("cycle", "Ctrl+F9")).toBe(false);          // taken by another program
-    expect(c.state.overlay.cycleHotkey).toBe("F6");
-    expect(c.setHotkey("cycle", "Insert")).toBe(true);
-    expect(c.state.overlay.cycleHotkey).toBe("Insert");
-    expect(c.setHotkey("previous", "Insert")).toBe(false);        // the next-player key
-    expect(c.setHotkey("previous", "Delete")).toBe(true);
-    expect(c.state.overlay.previousHotkey).toBe("Delete");
-    expect(saved().hotkeys).toEqual({ lobby: "F8", detail: "Ctrl+Alt+K", cycle: "Insert", previous: "Delete" });
-
-    expect(c.resetHotkeys()).toBe(true);
-    expect(c.state.overlay).toMatchObject({ hotkey: "F8", detailHotkey: "F7", cycleHotkey: "F6", previousHotkey: "Shift+F6" });
-    c.stop();
-  });
-
-  it("F6 steps through every player, yourself included (CT, then T), and hides after the last", async () => {
-    const src = new FakeSource();
-    const { c, server } = setup({}, src);
-    server.s.profiles[P(3).steamId] = VERY_HIGH(); // one flagged player: F6 doesn't care
-    c.start();
-    await vi.advanceTimersByTimeAsync(20);
-    // Slots 0 (me, CT), 1 (T), 2 (CT), 3 (side unknown), 4 (T): the cycle goes 0, 2, 1, 4, 3.
-    src.send({ phase: "live", players: [{ ...P(0), side: "CT" }, { ...P(1), side: "T" }, { ...P(2), side: "CT" }, P(3), { ...P(4), side: "T" }] });
     await vi.advanceTimersByTimeAsync(900);
-    expect(c.state.overlay.visible).toBe(false);
-
-    const shown = () => (c.state.overlay.visible ? `${c.state.overlay.view}:${c.state.overlay.focusSlot}` : "hidden");
-    const seen: string[] = [];
-    for (let i = 0; i < 6; i++) {
-      c.cyclePlayer();
-      seen.push(shown());
-    }
-    expect(seen).toEqual(["player:0", "player:2", "player:1", "player:4", "player:3", "hidden"]);
-
-    // Other keys switch views, and F6 then starts again from the first player.
-    c.toggleOverlay();
-    expect(c.state.overlay).toMatchObject({ visible: true, view: "lobby" });
-    c.cyclePlayer();
-    expect(shown()).toBe("player:0");
-    c.toggleDetail();
-    c.cyclePlayer();
-    expect(shown()).toBe("player:0");
-
-    // A new match forgets who was shown.
-    c.cyclePlayer();
-    expect(shown()).toBe("player:2");
-    src.send({ map: "de_nuke", phase: "live", players: [{ ...P(0), side: "CT" }, { ...P(1), side: "T" }] });
-    expect(c.state.overlay.focusSlot).toBeNull();
-    c.stop();
-  });
-
-  it("Shift+F6 walks the same list backwards: the last player first, and it hides before the first", async () => {
-    const src = new FakeSource();
-    const { c } = setup({}, src);
-    c.start();
-    await vi.advanceTimersByTimeAsync(20);
-    // Same lobby as the F6 test: the list is 0 (me, CT), 2 (CT), 1 (T), 4 (T), 3 (side unknown).
-    src.send({ phase: "live", players: [{ ...P(0), side: "CT" }, { ...P(1), side: "T" }, { ...P(2), side: "CT" }, P(3), { ...P(4), side: "T" }] });
+    src.send({ players: [P(0), P(2), P(7)] });       // and one more, with the flagged player in it
     await vi.advanceTimersByTimeAsync(900);
-
-    const shown = () => (c.state.overlay.visible ? `${c.state.overlay.view}:${c.state.overlay.focusSlot}` : "hidden");
-    const seen: string[] = [];
-    for (let i = 0; i < 7; i++) {
-      c.previousPlayer();
-      seen.push(shown());
-    }
-    expect(seen).toEqual(["player:3", "player:4", "player:1", "player:2", "player:0", "hidden", "player:3"]);
-
-    // F6 and Shift+F6 move along the same walk.
-    c.previousPlayer();                       // player:4
-    c.cyclePlayer();                          // back to 3
-    expect(shown()).toBe("player:3");
-    c.cyclePlayer();                          // after the last: hides
-    expect(shown()).toBe("hidden");
-    c.cyclePlayer();                          // F6 starts at the first player...
-    expect(shown()).toBe("player:0");
-    c.previousPlayer();                       // ...and Shift+F6 before the first hides
-    expect(shown()).toBe("hidden");
-
-    // Another key switches views, and Shift+F6 then starts again from the last player.
-    c.toggleOverlay();
-    c.previousPlayer();
-    expect(shown()).toBe("player:3");
+    expect(c.state.alert).toEqual({ seq: 2, names: ["p2"] });
     c.stop();
-  });
-
-  it("Shift+F6 with nobody in the lobby shows the overlay once and hides it on the next press", async () => {
-    const src = new FakeSource();
-    const { c } = setup({}, src);
-    c.start();
-    c.previousPlayer();
-    expect(c.state.overlay).toMatchObject({ visible: true, view: "player", focusSlot: null });
-    c.previousPlayer();
-    expect(c.state.overlay.visible).toBe(false);
-    c.stop();
-  });
-
-  describe("the walk of F6 and Shift+F6, and what the overlay says about it", () => {
-    /**
-     * Slots 0 (me, CT) and 3 (side unknown) are found on csst.at, 1 (T), 2 (CT) and 4 (T) on Leetify, and 5 (T) on
-     * neither. On screen the list goes 0, 2, 1, 4, 5, 3, but the keys walk the Leetify players first: 2, 1, 4, 0, 3.
-     */
-    async function mixedLobby() {
-      const src = new FakeSource();
-      const { c, server } = setup({}, src, { csst: csstWith((id) => (id === P(5).steamId ? null : AVERAGE())) });
-      for (const n of [0, 3, 5]) server.s.missing.add(P(n).steamId);
-      c.start();
-      await vi.advanceTimersByTimeAsync(20);
-      src.send({ phase: "live", players: [{ ...P(0), side: "CT" }, { ...P(1), side: "T" }, { ...P(2), side: "CT" }, P(3), { ...P(4), side: "T" }, { ...P(5), side: "T" }] });
-      await vi.advanceTimersByTimeAsync(3000);
-      return { c, src };
-    }
-    const WALK = [2, 1, 4, 0, 3];
-    const shown = (c: Controller) => (c.state.overlay.visible ? `${c.state.overlay.view}:${c.state.overlay.focusSlot}` : "hidden");
-    /** Brings the overlay up on the i-th player of the walk (0-based), the way a person would: F6 from the first. */
-    const goTo = (c: Controller, i: number) => {
-      c.toggleDetail(); // another view: F6 then starts again from the first player
-      for (let k = 0; k <= i; k++) c.cyclePlayer();
-    };
-
-    it("publishes the walk: players from Leetify, then from csst.at, and not the one with nothing to show", async () => {
-      const { c } = await mixedLobby();
-      expect(c.state.lobby.cycle).toEqual(WALK);
-      expect(listOrder(c.state.lobby.rows).map((r) => r.slot)).toEqual([0, 2, 1, 4, 5, 3]); // the list on screen is another order, with 5 in it
-      const seen: string[] = [];
-      for (let i = 0; i < 6; i++) {
-        c.cyclePlayer();
-        seen.push(shown(c));
-      }
-      expect(seen).toEqual(["player:2", "player:1", "player:4", "player:0", "player:3", "hidden"]);
-      c.stop();
-    });
-
-    it("tells the position and what each key does from every card of the walk, as the keys do it", async () => {
-      const { c } = await mixedLobby();
-      for (let i = 0; i < WALK.length; i++) {
-        goTo(c, i);
-        const hints = cycleHints(c.state.lobby.cycle, c.state.overlay.focusSlot);
-        expect(hints).toEqual({ position: i + 1, total: 5, previous: i > 0 ? "back" : "hide", next: i < 4 ? "next" : "hide" });
-
-        c.previousPlayer();
-        expect(shown(c)).toBe(hints.previous === "hide" ? "hidden" : `player:${WALK[i - 1]}`);
-        goTo(c, i);
-        c.cyclePlayer();
-        expect(shown(c)).toBe(hints.next === "hide" ? "hidden" : `player:${WALK[i + 1]}`);
-      }
-      c.stop();
-    });
-
-    it("tells where a key jumps when the card shown has left the walk", async () => {
-      const { c, src } = await mixedLobby();
-      goTo(c, 4); // slot 3, the last
-      src.send({ phase: "live", players: [{ ...P(0), side: "CT" }, { ...P(1), side: "T" }, { ...P(2), side: "CT" }] }); // 3 leaves; the same match
-      await vi.advanceTimersByTimeAsync(900);
-      expect(c.state.overlay).toMatchObject({ visible: true, view: "player", focusSlot: 3 });
-      const walk = c.state.lobby.cycle;
-      expect(walk).toEqual([2, 1, 0]);
-      expect(cycleHints(walk, c.state.overlay.focusSlot)).toEqual({ position: null, total: 3, previous: "last", next: "first" });
-
-      c.previousPlayer();
-      expect(shown(c)).toBe("player:0"); // the last
-      goTo(c, 1);
-      c.toggleDetail();
-      src.send({ phase: "live", players: [{ ...P(0), side: "CT" }, { ...P(1), side: "T" }, { ...P(2), side: "CT" }] });
-      c.cyclePlayer();
-      expect(shown(c)).toBe("player:2"); // the first
-      c.stop();
-    });
   });
 
   it("looks up only the first 10 players of a 12-player lobby", async () => {
@@ -973,27 +717,6 @@ describe("Controller", () => {
     const rows = c.state.lobby.rows;
     expect(rows.slice(10).map((r) => r.status)).toEqual(["skipped", "skipped"]);
     expect(rows.slice(0, 10).every((r) => r.classification === "NORMAL")).toBe(true);
-    c.stop();
-  });
-
-  it("F6 with nobody in the lobby shows the overlay once and hides it on the next press", async () => {
-    const src = new FakeSource();
-    const { c } = setup({}, src);
-    c.start();
-    c.cyclePlayer();
-    expect(c.state.overlay).toMatchObject({ visible: true, view: "player", focusSlot: null });
-    c.cyclePlayer();
-    expect(c.state.overlay.visible).toBe(false);
-    c.stop();
-  });
-
-  it("falls back to the default hotkeys when a saved one is taken at start-up", () => {
-    const applyHotkeys = (h: { lobby: string }) => (h.lobby === "F9" ? "F9 is already used by another program." : null);
-    const { c } = setup({ hotkeys: { lobby: "F9", detail: "F7" } }, undefined, { applyHotkeys });
-    c.start();
-    expect(c.state.overlay.hotkey).toBe("F8");
-    expect(c.state.overlay.cycleHotkey).toBe("F6");
-    expect(c.state.notice).toMatch(/F9 is already used/);
     c.stop();
   });
 
@@ -1182,7 +905,7 @@ describe("Controller", () => {
       });
     });
 
-    it("lists added players with no match behind them as a list of their own: no match, no overlay, no siren", async () => {
+    it("lists added players with no match behind them as a list of their own: no match, no siren", async () => {
       const src = new FakeSource();
       const { c, server } = setup({}, src);
       server.s.profiles[P(3).steamId] = VERY_HIGH();
@@ -1191,7 +914,6 @@ describe("Controller", () => {
       await vi.advanceTimersByTimeAsync(100);
       expect(c.state.match).toBeNull();
       expect(c.state.lobby.rows.map((r) => [r.steamId, r.classification])).toEqual([[P(3).steamId, "VERY_HIGH"]]);
-      expect(c.state.overlay.visible).toBe(false);
       expect(c.state.alert.seq).toBe(0);
 
       src.send({ players: [P(0), P(1), { ...P(3), via: "manual" }] }); // a match begins: now it is one, and the siren is on

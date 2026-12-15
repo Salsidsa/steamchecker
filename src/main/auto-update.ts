@@ -4,7 +4,7 @@
 //
 // When: a check shortly after start-up and then every few hours; a newer version downloads by itself. Installing
 // restarts the app, so it waits until that can't get in anybody's way: CS2 isn't running (a restart mid-match would drop
-// the overlay's data) and the window isn't open. The person can also restart into it straight away, and a download
+// the player list) and the window isn't open. The person can also restart into it straight away, and a download
 // that is waiting installs itself when the app quits anyway.
 //
 // An install "for all users" (Program Files) is the exception: its installer needs administrator rights, so Windows

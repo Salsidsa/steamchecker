@@ -179,15 +179,12 @@ describe("lookupLobby", () => {
   describe("the csst.at fallback", () => {
     it("is asked only about players Leetify doesn't know, and its profile becomes the answer", async () => {
       const sc = csstAt({ [ID(2)]: AVERAGE() });
-      const sources: [string, string | null][] = [];
       const out = await lookupLobby(new LeetifyClient("k", fake({ [ID(1)]: HIGH() }).fetchImpl), [ID(1), ID(2)], {
         fallback: sc.fallback,
-        onSource: (id, s) => sources.push([id, s]),
       });
       expect(sc.calls).toEqual([[ID(2)]]);
       expect(out[0].classification).toBe("HIGH");
       expect(out[1]).toMatchObject({ classification: "NORMAL", note: expect.stringMatching(/csst\.at/) });
-      expect(sources).toContainEqual([ID(2), "scrape"]);
     });
 
     it("is not asked at all when Leetify knows everybody", async () => {
@@ -288,14 +285,11 @@ describe("lookupLobby", () => {
     const unreadable = { ...AVERAGE(), bans: "none" } as unknown as LeetifyProfile; // bans has to be a list
 
     it("gives a profile the analysis can't read its own answer, and the others keep theirs", async () => {
-      const seen: [string, string | null][] = [];
       const f = fake({ [ID(1)]: HIGH(), [ID(2)]: unreadable, [ID(3)]: AVERAGE() });
-      const out = await lookupLobby(new LeetifyClient("k", f.fetchImpl), [ID(1), ID(2), ID(3)], { onSource: (id, source) => seen.push([id, source]) });
+      const out = await lookupLobby(new LeetifyClient("k", f.fetchImpl), [ID(1), ID(2), ID(3)]);
       expect(out.map((a) => [a.steamId, a.classification])).toEqual([[ID(1), "HIGH"], [ID(2), "INSUFFICIENT_DATA"], [ID(3), "NORMAL"]]);
       expect(out[1].note).toBe("Leetify прислал профиль, который приложение не смогло прочитать");
       expect(out[1].transient).toBeUndefined(); // settled: the same data would fail the same way in 15 s
-      expect(seen).toContainEqual([ID(2), null]);
-      expect(seen).not.toContainEqual([ID(2), "api"]);
     });
 
     it("does the same for a profile from csst.at", async () => {

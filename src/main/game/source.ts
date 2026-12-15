@@ -34,9 +34,6 @@ export abstract class GameSource extends EventEmitter<GameSourceEvents> {
   abstract start(): void;
   abstract stop(): void;
 
-  /** Ask for fresh data now (e.g. after a hotkey). Sources that are pushed to can ignore it. */
-  refresh(): void {}
-
   /** Adds a player the roster is missing (a community server's players aren't listed anywhere). Most sources can't. */
   addPlayer(_steamId: string): AddPlayerResult {
     return "unsupported";

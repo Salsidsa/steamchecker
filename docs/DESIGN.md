@@ -2,7 +2,7 @@
 
 ## Overview
 
-CS2Clean is an Electron desktop companion with a CS2 in-game overlay that checks player reputations using Leetify's Public API. When a match loads, the app looks up the first 10 players (plus up to 5 you add by hand) and shows each one's reputation score (0–100, 100 = nothing unusual) and performance classification.
+CS2Clean is an Electron desktop companion that checks player reputations using Leetify's Public API. When a match loads, the app looks up the first 10 players (plus up to 5 you add by hand) and shows each one's reputation score (0–100, 100 = nothing unusual) and performance classification, in its window and on a page for Steam's own overlay browser.
 
 The app does not look at demos and makes no accusations. Treat a flag as "worth a closer look", not as proof of cheating.
 
@@ -18,14 +18,14 @@ The app does not look at demos and makes no accusations. Treat a flag as "worth 
 │  │   Controller  │───┼──►│   Desktop Window (React)     │   │
 │  │               │   │   │   - Match & Lobby            │   │
 │  └───────┬───────┘   │   │   - Keys & APIs              │   │
-│          │           │   │   - Keybinds & Overlay       │   │
+│          │           │   │   - Steam overlay (address)  │   │
 │  ┌───────▼───────┐   │   │   - Settings & Status Bar    │   │
 │  │  Game Source  │   │   └──────────────────────────────┘   │
 │  │  Game Source  │   │                                      │
 │  │  (Steam/      │   │   ┌──────────────────────────────┐   │
-│  │   Overwolf/   │   │   │   Overlay Window (React)     │   │
-│  │   Replay)     │   │   │   - Player cards             │   │
-│  └───────┬───────┘   │   │   - Flagged players view     │   │
+│  │   Overwolf/   │   │   │   Steam-overlay page (web)   │   │
+│  │   Replay)     │   │   │   - Player list, read-only   │   │
+│  └───────┬───────┘   │   │   - Over HTTP, 127.0.0.1     │   │
 │          │           │   └──────────────────────────────┘   │
 │  ┌───────▼───────┐   │                                      │
 │  │  LobbyService │   │                                      │
@@ -36,29 +36,27 @@ The app does not look at demos and makes no accusations. Treat a flag as "worth 
 │  │ LeetifyClient │   │                                      │
 │  └───────────────┘   │                                      │
 ├──────────────────────┴──────────────────────────────────────┤
-│  Shared Types (lobby-order.ts, types.ts)                    │
+│  Shared Types (types.ts)                                    │
 └─────────────────────────────────────────────────────────────┘
 ```
 
 ### Process Separation
 
-- **Main process**: Controller, game sources, lobby service, Leetify client, window management, IPC, hotkeys
+- **Main process**: Controller, game sources, lobby service, Leetify client, window management, IPC
 - **Coplay worker**: Separate utility process that reads Steam's players list (isolated from the app so a Steam client quirk can't crash it). Uses [`koffi`](https://github.com/Koromix/koffi), a native FFI library, to call Steam's native API without a full native addon.
 - **Friend finding** (see below) uses plain `fs` and `fetch` in the main process; only the coplay read is isolated in the utility process
-- **Renderer**: Two React windows (desktop + overlay), both receive state via IPC and use the bridge for IPC calls
+- **Renderer**: one React window, which receives state via IPC and uses the bridge for IPC calls, and the page for Steam's overlay browser, which polls the state over HTTP
 
 ## Components
 
 ### Controller (`src/main/controller.ts`)
 
-The central state machine. Connects game sources to the lobby service, manages settings, and publishes state to both windows.
+The central state machine. Connects game sources to the lobby service, manages settings, and publishes state to the window.
 
 **Responsibilities:**
 - API key management (validate, save, clear)
-- Hotkey registration and validation
 - Match lifecycle (warm-up, live, half-time intermission, game over)
 - Lobby lookups and caching
-- Overlay visibility control
 - Siren alert management
 
 **State model:**
@@ -70,9 +68,8 @@ interface AppState {
   notice: string | null;
   game: { source: GameSourceKind; running: boolean; problem: string | null; hint: string | null; rosterUnavailable: boolean };
   match: { map: string | null; mode: string | null; phase: MatchPhase | null } | null;
-  lobby: { rows: LobbyRow[]; updatedAt: string | null; error: string | null; cycle: number[] };
-  overlay: { hotkey: string; detailHotkey: string; cycleHotkey: string; previousHotkey: string; mode: "overwolf" | "window" | "none"; visible: boolean; view: "lobby" | "detail" | "player"; focusSlot: number | null; siren: boolean };
-  hotkeysEditable: boolean;
+  lobby: { rows: LobbyRow[]; updatedAt: string | null; error: string | null };
+  siren: { on: boolean; volume: number; threshold: "high" | "very_high" };
   startWithWindows: boolean | null;
   autoOpenFriendsList: boolean;
   alert: { seq: number; names: string[] };
@@ -89,7 +86,6 @@ abstract class GameSource extends EventEmitter<GameSourceEvents> {
   abstract readonly kind: "steam" | "overwolf" | "replay";
   abstract start(): void;
   abstract stop(): void;
-  refresh(): void;                               // ask for fresh data now; sources that are pushed to ignore it
   addPlayer(steamId: string): AddPlayerResult;   // "added" | "duplicate" | "full" | "unsupported" (only the Steam source adds players)
   setPlayerName(steamId: string, name: string): boolean; // puts a name on a player added by hand once it is known
   removePlayer(steamId: string): boolean;        // takes a player added by hand off again
@@ -114,7 +110,6 @@ interface GameSourceEvents {
 - Uses Overwolf's Game Events Provider (GEP) for CS2 game events
 - Provides team information (T/CT) from `match_info.roster_N.team`
 - Requires Overwolf approval for the app
-- Uses Overwolf's built-in overlay rendering
 
 **Replay** (`replay.ts`):
 - Plays a recorded session from a JSONL file
@@ -156,7 +151,7 @@ The same page also names a player added by hand when there is no Steam key (`par
 
 **Roster** (`game/steam.ts`). The players we are sure of come first: the players list, then `status` friends, then friends-list friends, each friend once, up to the mode's size (a friend both of the last two find counts as a `status` friend). The mini-profile's guesses come after, and never count towards the match being complete or take a slot from an exact source.
 
-**Hint**. While a friend is playing CS2 and a slot is empty, `game.hint` carries one line (shown in the overlay and window): nothing when the friends list will find them by itself or `status` has been run, otherwise a prompt to run `status`, with what it needs (`-condebug`) and what the friends list needs when those aren't set up. It is worked out at most every 15 s.
+**Hint**. While a friend is playing CS2 and a slot is empty, `game.hint` carries one line (shown in the window): nothing when the friends list will find them by itself or `status` has been run, otherwise a prompt to run `status`, with what it needs (`-condebug`) and what the friends list needs when those aren't set up. It is worked out at most every 15 s.
 
 Every source fails closed: when one can't be read, nothing is added and the others carry on. `npm run friends-ui` and `npm run console-status` show what each can see.
 
@@ -262,26 +257,20 @@ Two independent scores computed from the same Leetify profile:
 - Score is 0–100 (100 = nothing unusual)
 - Not proof of cheating — only a ban is hard evidence
 
-### Overlay (`src/renderer/overlay.tsx`)
+### In the game (`src/main/web-overlay-server.ts`, `src/renderer/web.tsx`)
 
-Transparent, click-through window on top of CS2:
-- Shows player list grouped by team (CT → T → unknown)
-- Appears automatically in warm-up, hides when match goes live
-- Shift+F2: show the player list (opens it over an open F6 or F7 card; hides the overlay when the list itself is showing)
-- F6: cycle through player cards (one at a time). The matches row reads "Leetify matches" for a player from the API and "Matches/Win rate" (`30 / 43%`) for one from csst.at
-- F7: show flagged players
-- Shift+F6: step backward through cards
-- These are the defaults. The four keys can be changed in Settings (not with Overwolf)
-- Plays siren when HIGH/VERY_HIGH player detected
-- Click-through: `keepClickThrough()` (`main/click-through.ts`) calls `setIgnoreMouseEvents(true)` when the overlay is created and after every show. On Linux (X11) Electron makes the window's input region one pixel big; Cinnamon's window manager (Muffin) undoes that in the moments after it maps the window, so a call made before the show or right after `showInactive()` is lost. The call is therefore repeated at 50, 150, 400, 1000 and 2500 ms after each show (Windows keeps the window style it sets and needs one call)
+The player list is a web page for the browser in Steam's overlay (Shift+Tab, then the browser), served on `127.0.0.1` with a
+token in its address and read-only. Steam draws its overlay in the game itself, so the page shows in every display mode,
+exclusive fullscreen included. The app has no window over the game and registers no hotkeys.
 
 ### Desktop Window (`src/renderer/desktop.tsx`)
 
-Full-featured sidebar-navigated window (`Match`, `Keys & APIs`, `Keybinds & Overlay`, `Settings`) with a top action bar and persistent bottom status bar:
+Full-featured sidebar-navigated window (`Match`, `Keys & APIs`, `Steam overlay`, `Settings`) with a top action bar and persistent bottom status bar:
 - **Match & Lobby**: live lookup progress bar, team-grouped lobby list with player details, manual "Check a player" form (Steam source), and clear empty/community-server states
 - **Keys & APIs**: Leetify, optional Steam Web API and FACEIT key management with connection status badges
-- **Keybinds & Overlay**: the four overlay hotkeys with individual reset buttons and inline validation feedback, plus overlay opacity, UI scale, and auto-hide on live match toggle
+- **Steam overlay**: the address of the page for Steam's overlay browser, and how to open it in the game
 - **Settings**: desktop theme mode (`Dark` / `Light` / `System`), theme presets, custom accent color, layout density, siren volume & threshold (`High & Very High` vs `Very High Only`), ignore list shortcut, Start with Windows, auto-open Steam friends list, and inline update checker
+- **Siren** (`use-siren.ts`): the window plays it, hidden in the tray or not: `main.ts` keeps it unthrottled and lets it play sound without a click
 - **Status Bar**: continuous indicators for CS2 running state & game source, match lookup progress, `Leetify`, `csst.at` fallback, `CSRep.GG`, and `Steam` key status
 
 ## Data Flow
@@ -295,7 +284,7 @@ Game Source → MatchState → Controller → LobbyService → LeetifyClient
                                                     ↓
                                                LobbyRow[]
                                                     ↓
-                                    IPC → Renderer (Desktop + Overlay)
+                                    IPC → window, HTTP → Steam-overlay page
 ```
 
 ## Settings
@@ -309,16 +298,9 @@ interface Settings {
   siren?: boolean;                  // Default: true
   sirenVolume?: number;             // 0..1, Default: 0.22
   sirenThreshold?: "high" | "very_high"; // Default: "high"
-  overlayOpacity?: number;          // 0.55..1, Default: 0.92
-  overlayScale?: number;            // 0.85..1.25, Default: 1
-  autoHideOnLive?: boolean;         // Default: true
   autoOpenFriendsList?: boolean;    // Open Steam's friends list window when needed. Default: true
-  hotkeys?: Partial<Hotkeys>;       // Custom hotkeys
 }
 ```
-
-**Hotkey format**: Electron accelerators (e.g., "Shift+F2", "Ctrl+Alt+K")
-**Constraints**: Letters and digits require Ctrl or Alt (to avoid blocking typing)
 
 **Siren ignore list**: a text file of its own, `siren-ignore.txt` in the same folder, not a setting in `settings.json`. A person edits it by hand, so it is plain text: one SteamID per line (`parseSteamInput` reads SteamID64, SteamID2, SteamID3 and `/profiles/` or Leetify links; a custom `/id/name` link needs a lookup at Steam and is reported instead), `#` comments, and a label after an ID. `main/siren-ignore.ts` makes the file with instructions in it when there is none, and `SirenIgnoreList.ids()` re-reads it when its size or time has changed (a missing file is an empty list; a file that can't be read just now keeps the last list). The `Controller` takes it as a dependency (`sirenIgnore`) and asks only when a siren is about to go off: `checkAlerts()` drops the listed players from the flagged ones and does not mark them as announced, so a player taken off the list mid-match sets the siren off at the next update. The list affects the siren only: a listed player keeps their class and reputation, and the Test button ignores it. **Settings > Ignore list** (`siren:open-ignore-list`) opens the file with `shell.openPath`, or shows it in the file manager when no program opens `.txt`.
 
@@ -335,7 +317,7 @@ TypeScript → Vite (renderer) + tsc (main) → Electron
                          Linux: AppImage + tar.gz
 ```
 
-The release workflow also compiles the Wayland overlay helper on Linux (`tools/wayland/build.mjs`) and verifies the packaged `app.asar` with `npm run check:package`.
+The release workflow also verifies the packaged `app.asar` with `npm run check:package`.
 
 ### Package Verification
 
@@ -391,7 +373,7 @@ npm run typecheck  # TypeScript type checking
 
 ## Key Design Decisions
 
-1. **No game injection**: The overlay is an ordinary transparent window kept on top of the game (or a `wlr-layer-shell` surface on Linux Wayland via `tools/wayland/wayland-overlay.c`). Nothing reads or modifies CS2's memory.
+1. **No game injection**: In the game the player list is a page in Steam's own overlay browser. Nothing reads or modifies CS2's memory.
 
 2. **Two scores, different questions**: Performance class measures how far above average a player performs (the card's Performance number puts the median player at 50); reputation score measures how implausible their stats look for their rank.
 

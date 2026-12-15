@@ -2,13 +2,13 @@
   "name": "steamchecker",
   "productName": "SteamChecker",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "CS2 overlay: checks the players of your match on csrep.gg and csst.at (fork of CS2Clean).",
   "author": "SteamChecker (fork of CS2Clean)",
   "homepage": "https://github.com/Salsidsa/steamchecker",
   "main": "dist/main/main.js",
   "scripts": {
-    "build": "tsc -p tsconfig.main.json && tsc --noEmit -p tsconfig.json && vite build && node tools/wayland/build.mjs",
+    "build": "tsc -p tsconfig.main.json && tsc --noEmit -p tsconfig.json && vite build",
     "start": "npm run build && electron .",
     "start:replay": "npm run build && electron . --replay",
     "start:overwolf": "npm run build && ow-electron . --overwolf",
@@ -26,8 +26,7 @@
   },
   "overwolf": {
     "packages": [
-      "gep",
-      "overlay"
+      "gep"
     ]
   },
   "engines": {
@@ -79,8 +78,7 @@
       "!node_modules/koffi/vendor/**"
     ],
     "asarUnpack": [
-      "node_modules/koffi/**",
-      "dist/wayland-overlay"
+      "node_modules/koffi/**"
     ],
     "electronLanguages": [
       "en-US"

@@ -2,21 +2,23 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AlertTriangle, Download, Info } from "lucide-react";
 import { bridge } from "./bridge";
-import { KeybindsOverlayView } from "./components/KeybindsOverlayView";
 import { SiteCheckBanner } from "./components/SiteCheckBanner";
 import { KeysView } from "./components/KeysView";
 import { MatchView } from "./components/MatchView";
 import { Sidebar, type NavTab } from "./components/Sidebar";
 import { SettingsView } from "./components/SettingsView";
 import { StatusBar } from "./components/StatusBar";
+import { SteamOverlayView } from "./components/SteamOverlayView";
 import { TopBar } from "./components/TopBar";
 import { useTheme } from "./theme";
 import { useAppState } from "./useAppState";
+import { useSiren } from "./use-siren";
 import "./style.css";
 
 function App() {
   const s = useAppState();
   const theme = useTheme();
+  useSiren(s); // the window may be hidden in the tray: main.ts lets it play all the same
   const [activeTab, setActiveTab] = useState<NavTab>("match");
 
   if (!s) return null;
@@ -78,7 +80,7 @@ function App() {
 
             {activeTab === "match" && <MatchView s={s} />}
             {activeTab === "keys" && <KeysView s={s} />}
-            {activeTab === "keybinds" && <KeybindsOverlayView s={s} />}
+            {activeTab === "steam-overlay" && <SteamOverlayView s={s} />}
             {activeTab === "settings" && <SettingsView s={s} theme={theme} />}
           </div>
         </main>

@@ -166,10 +166,6 @@ export class SteamSource extends GameSource {
     this.timer = this.watchdog = this.startOpenTimer = null;
   }
 
-  refresh(): void {
-    this.schedule(0);
-  }
-
   private get gsiLive(): boolean {
     return this.gsiAt > 0 && this.now - this.gsiAt < GSI_SILENT_MS;
   }
@@ -479,7 +475,7 @@ export class SteamSource extends GameSource {
       }
       // Players found but CS2 never sent game state: it was most likely started before the cfg existed.
       const noGsi = this.gsiAt === 0 && this.players.length > 0
-        ? "CS2 isn't sending game state, so the overlay can't hide itself when the match goes live. Restart CS2 once."
+        ? "CS2 не присылает состояние игры, поэтому начало матча может определяться неверно. Перезапустите CS2 один раз."
         : null;
       this.setProblem(this.gsiAt === 0 ? this.deps.gsiProblem ?? noGsi : null);
       this.scheduleMatch();

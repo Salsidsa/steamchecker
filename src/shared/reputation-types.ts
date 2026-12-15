@@ -1,4 +1,4 @@
-// What the rest of the app (lobby rows, overlay) gets to know about a player's reputation.
+// What the rest of the app (lobby rows, the windows) gets to know about a player's reputation.
 // The scoring itself lives in main/reputation.ts; this file is only types, so the renderer can import it.
 
 export type ReputationTier = "TRUSTED" | "NORMAL" | "WATCH" | "SUSPICIOUS" | "VERY_SUSPICIOUS" | "BANNED" | "UNKNOWN";
