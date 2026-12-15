@@ -5,10 +5,12 @@ import { describe, expect, it, vi } from "vitest";
 import { Controller } from "../src/main/controller";
 import { CsrepSite, toCsrepSummary } from "../src/main/csrep";
 import { parseCsrepHtml, type CsrepProfile } from "../src/main/csrep-parse";
+import type { CsstPage } from "../src/main/csst";
 import type { GameSource } from "../src/main/game/source";
+import { missed } from "../src/main/player-source";
 import { mergeCsrepReputation } from "../src/main/reputation";
 import type { MatchState } from "../src/shared/types";
-import { csstWith } from "./sources";
+import { csstWith, fakeSource as fakeSite } from "./sources";
 
 const STEAM_A = "76561198149190660";
 const STEAM_B = "76561198000000001";
@@ -367,6 +369,28 @@ describe("Controller and CSRep", () => {
     expect(controller.state.sitesNeedingCheck).not.toContain("csrep.gg");
     await vi.waitFor(() => expect(controller.state.lobby.rows[0]?.csrep?.trustScore).toBe(99));
     controller.stop();
+  });
+
+  it.each([["without a Leetify key", 401], ["for a player Leetify doesn't know", 404]])("shows CSRep's data when csst.at is down, %s", async (_name, leetifyStatus) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { source, emitMatch } = fakeSource();
+    const controller = new Controller({
+      version: "1.6.1",
+      source,
+      store: { load: () => ({}), save: () => {} },
+      overlay,
+      lobby: { debounceMs: 0 },
+      fetchImpl: (async () => jsonResponse({ error: "no" }, leetifyStatus)) as unknown as typeof fetch,
+      csrepFetchImpl: (async () => new Response(SAMPLE_CSREP_HTML)) as unknown as typeof fetch,
+      csst: fakeSite<CsstPage>(() => missed("unavailable", "HTTP 500")),
+    });
+    controller.start();
+    emitMatch({ map: "de_mirage", mode: "premier", phase: "live", localSteamId: null, players: [{ slot: 1, name: "PlayerA", steamId: STEAM_A, isLocal: false, side: "CT" }] });
+    await vi.waitFor(() => expect(controller.state.leetify.fallback.working).toBe(false));
+    await vi.waitFor(() => expect(controller.state.lobby.rows[0]).toMatchObject({ status: "ok", csrep: { trustScore: 99, bansCount: 1 } }));
+    expect(controller.state.lobby.rows[0].note).toContain("csst.at не ответил: HTTP 500");
+    controller.stop();
+    vi.restoreAllMocks();
   });
 
   it("keeps INSUFFICIENT_DATA when neither Leetify nor CSRep has data (unrated CSRep profile)", async () => {

@@ -1,6 +1,10 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MatchState } from "../src/shared/types";
 import { LobbyService, LookupBlocked, type LobbyAnswer } from "../src/main/lobby";
+import { playerCacheFileStore } from "../src/main/player-cache";
 import { MAX_LOOKUPS, MAX_MANUAL } from "../src/shared/lobby-size";
 
 // The Steam Web API call behind the friendship groups; the tests count and steer it.
@@ -102,6 +106,60 @@ describe("LobbyService", () => {
     expect(lookup.mock.calls[1][0]).toEqual(["76561198000000002"]); // only the one that failed
     expect(lobby.rows().map((r) => r.status)).toEqual(["ok", "ok"]);
     expect(lobby.error).toBeNull();
+  });
+
+  describe("a temporary failure that comes with what another site said", () => {
+    const csrep = (trustScore: number) => ({ trustScore }) as LobbyAnswer["csrep"];
+    const full = (steamId: string, trust?: number): LobbyAnswer => ({ ...ok(steamId), totalMatches: 30, csrep: trust === undefined ? null : csrep(trust) });
+    const partly = (steamId: string, trust: number): LobbyAnswer => ({ ...limited(steamId, 5000), csrep: csrep(trust) });
+
+    it("shows it, and still asks again when the failure said to", async () => {
+      const answers = [partly(A, 12), partly(A, 13), full(A, 13)];
+      const lookup = vi.fn(async () => [answers[lookup.mock.calls.length - 1]]);
+      const lobby = new LobbyService(lookup, () => {}, { debounceMs: 10 });
+      lobby.setMatch(match(A));
+      await vi.advanceTimersByTimeAsync(20);
+      expect(lobby.rows()[0]).toMatchObject({ status: "ok", csrep: { trustScore: 12 }, note: expect.stringMatching(/request limit/) });
+      expect(lobby.error).toMatch(/request limit/);
+
+      lobby.setMatch(match(A)); // announced again, as every few seconds: Retry-After still holds
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(lookup).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(lookup).toHaveBeenCalledTimes(2);
+      expect(lobby.rows()[0].csrep?.trustScore).toBe(13); // the newest of two partial answers
+
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(lobby.rows()[0]).toMatchObject({ status: "ok", totalMatches: 30, note: null });
+      expect(lobby.error).toBeNull();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(lookup).toHaveBeenCalledTimes(3); // settled
+    });
+
+    it("doesn't trade a complete answer for it", async () => {
+      let answer: (id: string) => LobbyAnswer = (id) => full(id);
+      const lobby = new LobbyService(async (ids) => ids.map((id) => answer(id)), () => {}, { debounceMs: 10 });
+      lobby.setMatch(match(A));
+      await vi.advanceTimersByTimeAsync(20);
+      answer = (id) => partly(id, 12);
+      lobby.forgetWhere(() => true); // looked up again, and this time Leetify can't say
+      await vi.advanceTimersByTimeAsync(20);
+      expect(lobby.rows()[0]).toMatchObject({ status: "ok", classification: "NORMAL", totalMatches: 30, csrep: null });
+    });
+
+    it("looks the player up afresh after a restart", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "lobby-"));
+      try {
+        const store = playerCacheFileStore(join(dir, "player-cache.json"));
+        const first = new LobbyService(async () => [partly(A, 12), full(B)], () => {}, { debounceMs: 10, cacheStore: store });
+        first.setMatch(match(A, B));
+        await vi.advanceTimersByTimeAsync(20);
+        first.dispose();
+        expect([...store.load().keys()]).toEqual([B]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
   });
 
   describe("a lookup that hands over some answers early", () => {

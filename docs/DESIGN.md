@@ -165,7 +165,7 @@ Every source fails closed: when one can't be read, nothing is added and the othe
 Manages player lookups and caching:
 - Looks up players on Leetify when a match loads
 - Caches settled results in memory and on disk (`src/main/player-cache.ts`, `player-cache.json`, 6-hour TTL, capped at 500 entries)
-- Handles rate limiting and retries
+- Handles rate limiting and retries; a player whose answer failed for now still shows what the other sites said (CSRep's data while csst.at is down)
 - Tops up player list with scraped data from csst.at when API returns "not found"
 - Enriches lobby rows in parallel from csrep.gg's player pages (`src/main/csrep.ts`, read through the Cloudflare-aware `browser-fetch.ts`)
 - Only looks up the first 10 players of a lobby, plus up to 5 added by hand

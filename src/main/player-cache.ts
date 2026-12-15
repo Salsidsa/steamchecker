@@ -18,6 +18,8 @@ export interface CachedPlayerEntry {
   note: string | null;
   at: number;
   recheckAfterMs: number | null;
+  /** Only what some of the sites said, shown until the player's retry: due at once, so it is never read back from disk. */
+  partial?: boolean;
 }
 
 export interface PlayerCacheStore {

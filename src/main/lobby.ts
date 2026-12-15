@@ -30,7 +30,7 @@ export interface LobbyAnswer {
   csst?: CsstSummary | null;
   /** Why there's no class, or a problem to show. */
   note?: string | null;
-  /** A temporary failure (rate limit, network): not remembered, asked again later. */
+  /** A temporary failure (rate limit, network): asked again later. What other sites said is shown until then. */
   transient?: boolean;
   /** For a transient answer: don't ask again before this long (ms). */
   retryAfterMs?: number;
@@ -337,6 +337,7 @@ export class LobbyService {
           this.failed.set(a.steamId, a.note ?? null);
           problem ??= a.note ?? null;
           retryIn = Math.max(retryIn ?? 0, a.retryAfterMs ?? this.opts.retryMs ?? 15_000);
+          this.showMeanwhile(a, at);
           continue;
         }
         this.cache.set(a.steamId, this.toCached(a, at));
@@ -373,6 +374,17 @@ export class LobbyService {
     }
     if (retryIn !== null) this.scheduleRetry(retryIn);
     else this.schedule();
+  }
+
+  /**
+   * A temporary failure may still carry what another site said (CSRep's data while csst.at is down): the row shows that
+   * until the retry. The player stays due for it, and a complete answer from before is not traded for a partial one.
+   */
+  private showMeanwhile(a: LobbyAnswer, at: number): void {
+    if (!a.steamId || !(a.csrep || a.csst || a.faceit)) return;
+    const known = this.cache.get(a.steamId);
+    if (known && !known.partial) return;
+    this.cache.set(a.steamId, { ...this.toCached(a, at - 1), recheckAfterMs: 0, partial: true });
   }
 
   private toCached(a: LobbyAnswer, at: number): Cached {
