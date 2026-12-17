@@ -20,6 +20,7 @@ describe("parseCsstAtHtml: the current csst.at page", () => {
     expect(parseCsstAtHtml(PAGE, ID)).toMatchObject({
       steam64_id: ID,
       source: "csst.at",
+      privacy_mode: "private",
       total_matches: 30,
       winrate: 0.43,
       ranks: { leetify: -0.1 },
@@ -39,6 +40,11 @@ describe("parseCsstAtHtml: the current csst.at page", () => {
   it("doesn't read the buttons' icon or data attribute as a stat (aim, preaim and time to damage all came back as 1.75)", () => {
     const p = parseCsstAtHtml(PAGE, ID)!;
     for (const v of [p.rating?.aim, p.stats?.preaim, p.stats?.reaction_time_ms]) expect(v).not.toBe(1.75);
+  });
+
+  it("makes up nothing csst.at doesn't show", () => {
+    const p = parseCsstAtHtml(PAGE, ID)!;
+    for (const v of [p.rating?.clutch, p.rating?.positioning, p.ranks?.premier, p.ranks?.faceit, p.recent_matches]) expect(v).toBeUndefined();
   });
 
   it("finds nothing for a different player's id", () => {
@@ -140,6 +146,10 @@ describe("parseCsstAtHtml: reading an element's text", () => {
     const profile = parseCsstAtHtml(`${p("aim", "  ")}\n<span id="leetify-games-${ID}">30</span>`, ID)!;
     expect(profile.rating?.aim).toBeNull();
     expect(profile.total_matches).toBe(30);
+  });
+
+  it("takes 0 for a value, not for a missing one", () => {
+    expect(parseCsstAtHtml(p("aim", "0"), ID)?.rating?.aim).toBe(0);
   });
 
   it("is null when no stat has a value", () => {

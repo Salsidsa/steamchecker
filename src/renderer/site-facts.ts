@@ -8,12 +8,8 @@ export type Tone = "good" | "neutral" | "warn" | "bad";
 /** CSRep's scores from this level are shown green; from TRUST_WARN orange; below it red. */
 const TRUST_GOOD = 80;
 const TRUST_WARN = 50;
-/** A Steam account younger than this many months is shown as fresh. */
-const FRESH_MONTHS = 12;
-const MONTH_MS = 30.44 * 86_400_000;
 
 export { plural } from "../shared/plural";
-import { plural } from "../shared/plural";
 
 /** 12345 as "12 345", with a narrow no-break space between the thousands. */
 export function grouped(n: number): string {
@@ -28,19 +24,6 @@ export function trustTone(score: number): Tone {
 
 export function hoursText(hours: number): string {
   return `${grouped(hours)} ч`;
-}
-
-/** How old a Steam account is ("11 лет", "3 мес."), and whether it is fresh; null without a date. */
-export function accountAge(iso: string | null | undefined, now = Date.now()): { text: string; fresh: boolean } | null {
-  if (!iso) return null;
-  const created = Date.parse(iso);
-  if (!Number.isFinite(created)) return null;
-  const months = Math.floor((now - created) / MONTH_MS);
-  const fresh = months < FRESH_MONTHS;
-  if (months < 1) return { text: "< 1 мес.", fresh };
-  if (months < 12) return { text: `${months} мес.`, fresh };
-  const years = Math.floor(months / 12);
-  return { text: `${years} ${plural(years, ["год", "года", "лет"])}`, fresh };
 }
 
 /** CSRep's anomaly checks in Russian; a check the app doesn't know keeps its own name. */

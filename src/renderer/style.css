@@ -1379,7 +1379,6 @@ kbd {
   text-align: right;
 }
 
-.wordmark-accent { color: #f0a13a; }
 .lvl { font: 700 0.82em var(--display); letter-spacing: 0.08em; }
 .lvl-high { color: #ef4444; }
 .lvl-medium { color: #eab308; }

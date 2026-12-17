@@ -556,7 +556,7 @@ describe("csrep anomalies", () => {
   });
 
   it("reads an anomaly that has an impact", () => {
-    const html = REAL.replace("<span>Match Manipulation</span></div>\n<div><span>No Impact", "<span>Match Manipulation</span></div>\n<div><span>High Impact");
+    const html = REAL.replace(/(<span>Match Manipulation<\/span><\/div>\s*<div><span>)No Impact/, "$1High Impact"); // \s*: Git on Windows may check the page out with CRLF
     expect(parseCsrepHtml(html, STEAM_A)?.anomalies).toContainEqual({ name: "Match Manipulation", impact: "High" });
   });
 

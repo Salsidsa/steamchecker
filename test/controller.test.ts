@@ -741,6 +741,14 @@ describe("Controller", () => {
       expect(published).toBe(1);
     });
   });
+
+  it("has no Steam-overlay address until the local server has one, then shows it", () => {
+    const { c } = setup();
+    expect(c.state.webOverlayUrl).toBeNull();
+    c.setWebOverlayUrl("http://127.0.0.1:37216/abc/");
+    expect(c.state.webOverlayUrl).toBe("http://127.0.0.1:37216/abc/");
+  });
+
   describe("adding a player by hand", () => {
     class ManualSource extends FakeSource {
       added: string[] = [];

@@ -7,7 +7,6 @@ import { dataOf } from "../src/main/player-source";
 const ID_A = "76561198000000001";
 const ID_B = "76561198000000002";
 const S1MPLE = "76561198034202275";
-const FRAGMENT = readFileSync(join(process.cwd(), "fixtures/csst-leetify-extra.html"), "utf8");
 const FULL = readFileSync(join(process.cwd(), "fixtures/csst-profile.html"), "utf8").replaceAll(S1MPLE, ID_A);
 const WITHOUT_PREMIER = FULL.replace(/Premier rating over the last/g, "Premier pending");
 
@@ -29,10 +28,6 @@ describe("CsstSite", () => {
     expect(dataOf(out.get(ID_A))?.summary).toMatchObject({ premier: 26235, faceitElo: 3669, faceitLevel: 10 });
     expect(out.get(ID_B)).toEqual({ kind: "nothing" });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
-  });
-
-  it("still parses the older leetify-extra fragment when that is what came back", async () => {
-    expect((await page(showing(FRAGMENT)))?.leetify).not.toBeNull();
   });
 
   it("a page with nothing to read on it knows nothing about the player", async () => {

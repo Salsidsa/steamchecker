@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { accountAge, hoursText, plural, trustTone } from "../src/renderer/site-facts";
+import { hoursText, plural, trustTone } from "../src/renderer/site-facts";
 import type { CsstSummary } from "../src/shared/types";
-
-const NOW = Date.parse("2026-12-12T12:00:00Z");
 
 const CSST: CsstSummary = {
   name: "x", premier: 18500, premierPeak: 19000, faceitElo: 2100, faceitLevel: 8, faceitMatches: 900, faceitWinrate: 52,
@@ -38,17 +36,6 @@ describe("hoursText", () => {
   it("rounds and groups thousands with a narrow space", () => {
     expect(hoursText(1383.4)).toBe("1 383 ч");
     expect(hoursText(42)).toBe("42 ч");
-  });
-});
-
-describe("accountAge", () => {
-  it("says how old a Steam account is, in years or months", () => {
-    expect(accountAge("2015-03-01T00:00:00+00:00", NOW)).toEqual({ text: "11 лет", fresh: false });
-    expect(accountAge("2025-12-01T00:00:00+00:00", NOW)).toEqual({ text: "1 год", fresh: false });
-    expect(accountAge("2026-09-01T00:00:00+00:00", NOW)).toEqual({ text: "3 мес.", fresh: true });
-    expect(accountAge("2026-12-01T00:00:00+00:00", NOW)).toEqual({ text: "< 1 мес.", fresh: true });
-    expect(accountAge(null, NOW)).toBeNull();
-    expect(accountAge("garbage", NOW)).toBeNull();
   });
 });
 
