@@ -28,31 +28,10 @@ describe("settings file: save and load", () => {
     expect(settingsFileStore(file, keychain()).load()).toEqual({});
   });
 
-  it("keeps the FACEIT key across a restart, encrypted on disk", () => {
-    settingsFileStore(file, keychain()).save({ faceitKey: "F-key" });
-    expect(onDisk().faceitKeyEnc).toBe(Buffer.from("enc:F-key").toString("base64"));
-    expect(onDisk()).not.toHaveProperty("faceitKey");
-    expect(settingsFileStore(file, keychain()).load().faceitKey).toBe("F-key");
-  });
-
-  it("keeps the FACEIT key as plain text where there is no keychain", () => {
-    settingsFileStore(file, keychain(false)).save({ faceitKey: "F-key" });
-    expect(onDisk().faceitKey).toBe("F-key");
-    expect(settingsFileStore(file, keychain(false)).load().faceitKey).toBe("F-key");
-  });
-
-  it("forgets a removed FACEIT key", () => {
-    const store = settingsFileStore(file, keychain());
-    store.save({ faceitKey: "F-key" });
-    store.save({ faceitKey: null });
-    expect(onDisk()).not.toHaveProperty("faceitKeyEnc");
-    expect(store.load().faceitKey).toBeNull();
-  });
-
   it("round-trips the keys, siren and friends-list setting", () => {
     const store = settingsFileStore(file, keychain());
     store.save({ leetifyKey: "L-key", steamApiKey: "S-key", siren: false, autoOpenFriendsList: false });
-    expect(store.load()).toEqual({ leetifyKey: "L-key", steamApiKey: "S-key", faceitKey: null, siren: false, autoOpenFriendsList: false });
+    expect(store.load()).toEqual({ leetifyKey: "L-key", steamApiKey: "S-key", siren: false, autoOpenFriendsList: false });
   });
 
   it("keeps the keys encrypted on disk when the keychain is available", () => {
@@ -112,6 +91,16 @@ describe("settings file: what a save leaves alone", () => {
     expect(disk).not.toHaveProperty("csrepApiKey");
     expect(disk).not.toHaveProperty("csrepApiKeyEnc");
     expect(disk).not.toHaveProperty("flaresolverrUrl");
+  });
+
+  it("drops a saved FACEIT key (csst.at has what it was for)", () => {
+    writeFileSync(file, JSON.stringify({ siren: true, faceitKey: "plain", faceitKeyEnc: "enc" }));
+    const store = settingsFileStore(file, keychain());
+    expect(store.load()).not.toHaveProperty("faceitKey");
+    store.save(store.load());
+    expect(Object.keys(onDisk())).not.toContain("faceitKey");
+    expect(Object.keys(onDisk())).not.toContain("faceitKeyEnc");
+    expect(onDisk().siren).toBe(true);
   });
 
   it("drops what the overlay window saved (it is gone, with its hotkeys)", () => {

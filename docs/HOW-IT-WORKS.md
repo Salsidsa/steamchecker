@@ -35,7 +35,7 @@ This page is for anyone curious about what the app reads, what it sends, and whe
 
 ## Privacy
 
-- **Your keys:** your Leetify, Steam Web API, and FACEIT keys are encrypted with your OS keychain (Windows DPAPI, Linux desktop keyring), or stored as plain text (with `0600` file permissions) if none is available.
+- **Your keys:** your Leetify and Steam Web API keys are encrypted with your OS keychain (Windows DPAPI, Linux desktop keyring), or stored as plain text (with `0600` file permissions) if none is available.
 - **What the app contacts:**
   - Leetify.
   - `csst.at` for players Leetify doesn't know.

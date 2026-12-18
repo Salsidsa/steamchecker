@@ -50,7 +50,7 @@ export function Sidebar({ s, activeTab, onSelectTab, themeMode, onCycleTheme }: 
   const hasHighPlayer = s.lobby.rows.some(
     (r) => !r.isLocal && (r.classification === "HIGH" || r.classification === "VERY_HIGH"),
   );
-  const keyCount = (s.leetify.hasKey ? 1 : 0) + (s.steam.hasKey ? 1 : 0) + (s.faceit.hasKey ? 1 : 0);
+  const keyCount = (s.leetify.hasKey ? 1 : 0) + (s.steam.hasKey ? 1 : 0);
 
   const navItems: Array<{
     id: NavTab;
@@ -70,7 +70,7 @@ export function Sidebar({ s, activeTab, onSelectTab, themeMode, onCycleTheme }: 
       id: "keys",
       label: "Ключи API",
       icon: KeyRound,
-      badge: `${keyCount}/3`,
+      badge: `${keyCount}/2`,
     },
     {
       id: "steam-overlay",

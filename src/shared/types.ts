@@ -133,13 +133,6 @@ export interface PlayerDetail {
   bans?: { platform: string | null; nickname: string | null; bannedSince: string | null }[];
 }
 
-export interface FaceitRankInfo {
-  /** FACEIT CS2 skill level, 1 to 10. */
-  level: number | null;
-  /** FACEIT CS2 Elo. */
-  elo: number | null;
-}
-
 /** One of CSRep's anomaly checks and how much it weighs ("No", "Low", "Medium", "High"...). */
 export interface CsrepAnomaly {
   name: string;
@@ -210,8 +203,6 @@ export interface LobbyRow extends RosterPlayer {
   reputation: PlayerReputation | null;
   /** Optional CSRep.GG enrichment (bans, autoflag, hours, Steam account age). */
   csrep?: CsrepSummary | null;
-  /** Optional direct FACEIT fallback rank when Leetify lacks FACEIT data (including NO_DATA players). */
-  faceit?: FaceitRankInfo | null;
   /** What csst.at's player page says (Premier, FACEIT, Steam account). */
   csst?: CsstSummary | null;
   /** Why there is no class (private profile, not on Leetify, rate limit...), for a tooltip. */
@@ -254,12 +245,6 @@ export interface AppState {
     enabled: boolean;
     /** csrep.gg takes a few players a minute, and some of these are still waiting for their turn. */
     busy?: boolean;
-  };
-  faceit: {
-    /** A FACEIT Data API v4 key is saved (or set in FACEIT_API_KEY). */
-    hasKey: boolean;
-    /** null until the first lookup; false when FACEIT rejected the key or couldn't be reached. */
-    reachable: boolean | null;
   };
   /** Shown once, e.g. "Leetify rejected the API key". */
   notice: string | null;
@@ -363,12 +348,6 @@ export interface Bridge {
   openCsstPlayer(steamId: string): Promise<void>;
   /** Opens a visible window where the person passes a site's Cloudflare check (csrep.gg, csst.at); true once passed. */
   verifySite(host: string): Promise<boolean>;
-  /** Saves a FACEIT Data API v4 key; returns false if empty. */
-  setFaceitApiKey(key: string): Promise<boolean>;
-  /** Removes the saved FACEIT Data API v4 key. */
-  clearFaceitApiKey(): Promise<void>;
-  /** Opens developers.faceit.com in the browser. */
-  openFaceitDeveloper(): Promise<void>;
   /** Checks GitHub for a newer version now; a newer one downloads by itself (see AppState.update). */
   checkForUpdates(): Promise<void>;
   /** Restarts the app into the downloaded update now, CS2 running or not. Nothing happens without one. */

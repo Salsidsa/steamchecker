@@ -94,7 +94,7 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
             {r.groupName && <span className="group-badge">{r.groupName}</span>}
             {r.via === "manual" && <span className="group-badge">вручную</span>}
             {r.via === "profile" && <span className="group-badge">возможно</span>}
-            <PlayerRanks m={m} faceit={r.faceit} csst={r.csst} />
+            <PlayerRanks m={m} csst={r.csst} />
           </div>
 
           <div className="modal-head-actions">

@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CsrepSite, type CsrepProfile } from "../src/main/csrep";
 import { CsstSite, type CsstPage } from "../src/main/csst";
-import { FaceitClient } from "../src/main/faceit";
 import { LeetifyClient } from "../src/main/leetify";
 import type { LobbyAnswer } from "../src/main/lobby";
 import { BUSY_RECHECK_MS, ENRICHMENT_RECHECK_MS, lookupLobbyPlayers, type LobbyLookupDeps } from "../src/main/lobby-lookup";
@@ -30,7 +29,7 @@ const csrepSite = (answer: Answer) => new CsrepSite(asFetch(answer), { delayMs: 
 const csstSite = (answer: Answer) => new CsstSite({ fetchImpl: asFetch(answer), delayMs: 0 });
 
 const deps = (over: Partial<LobbyLookupDeps>): LobbyLookupDeps => ({
-  leetify: leetifyKnows(), csrep: NO_SOURCE, csst: NO_SOURCE, faceit: NO_SOURCE, skipLeetify: false,
+  leetify: leetifyKnows(), csrep: NO_SOURCE, csst: NO_SOURCE, skipLeetify: false,
   onKeyRequired: () => {}, onLeetifyReach: () => {}, ...over,
 });
 /** undefined: the answer is kept for the lobby cache's usual six hours. */
@@ -97,15 +96,6 @@ describe("a site's hiccup isn't remembered as 'no data'", () => {
     const gone = () => new Response("", { status: 404 });
     const out = await lookupLobbyPlayers(deps({ csrep: csrepSite(gone), csst: csstSite(gone) }), IDS);
     expect(rechecks(out)).toEqual([undefined, undefined, undefined, undefined]);
-  });
-
-  it("FACEIT: a failure is asked about again, a refused key isn't (a new key asks by itself)", async () => {
-    const noLevel = () => new LeetifyClient("k", asFetch(() => Response.json({ ...AVERAGE(), ranks: { leetify: 1 } })) as unknown as typeof fetch);
-    const faceit = (answer: Answer) => new FaceitClient("key", vi.fn(async (url: unknown) => answer(idIn(String(url).split("game_player_id=")[1]))) as unknown as typeof fetch);
-    const flaky = await lookupLobbyPlayers(deps({ leetify: noLevel(), faceit: faceit((id) => (id === ID(2) ? new Response("", { status: 500 }) : new Response("", { status: 404 }))) }), IDS);
-    expect(rechecks(flaky)).toEqual([undefined, SOON, undefined, undefined]);
-    const refused = await lookupLobbyPlayers(deps({ leetify: noLevel(), faceit: faceit(() => new Response("", { status: 401 })) }), IDS);
-    expect(rechecks(refused)).toEqual([undefined, undefined, undefined, undefined]);
   });
 
   it("the second look costs a request only at the site that missed the players", async () => {

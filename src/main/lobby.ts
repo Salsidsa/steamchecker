@@ -7,7 +7,7 @@
 import { MAX_LOOKUPS } from "../shared/lobby-size";
 import { isSameMatch } from "../shared/match-identity";
 import type { PlayerReputation } from "../shared/reputation-types";
-import type { CsrepSummary, CsstSummary, EvidenceClass, FaceitRankInfo, LobbyRow, MatchState, PlayerDetail, RosterPlayer } from "../shared/types";
+import type { CsrepSummary, CsstSummary, EvidenceClass, LobbyRow, MatchState, PlayerDetail, RosterPlayer } from "../shared/types";
 import type { CachedPlayerEntry, PlayerCacheStore } from "./player-cache";
 import { groupPlayers } from "./steam/friends";
 
@@ -24,8 +24,6 @@ export interface LobbyAnswer {
   reputation?: PlayerReputation | null;
   /** Optional CSRep.GG enrichment (bans, autoflag, hours, Steam account age). */
   csrep?: CsrepSummary | null;
-  /** Optional direct FACEIT fallback rank when Leetify lacks FACEIT data (including NO_DATA players). */
-  faceit?: FaceitRankInfo | null;
   /** What csst.at's player page says (Premier, FACEIT, the Steam account). */
   csst?: CsstSummary | null;
   /** Why there's no class, or a problem to show. */
@@ -259,7 +257,7 @@ export class LobbyService {
           ...p,
           // Steam sometimes doesn't know a stranger's name yet; the server's last known name fills in.
           name: p.name === UNKNOWN_NAME && c.name ? c.name : p.name,
-          classification: c.classification, totalMatches: c.totalMatches, status: "ok", detail: c.detail, reputation: c.reputation, csrep: c.csrep, faceit: c.faceit ?? null, csst: c.csst ?? null, note: c.note,
+          classification: c.classification, totalMatches: c.totalMatches, status: "ok", detail: c.detail, reputation: c.reputation, csrep: c.csrep, csst: c.csst ?? null, note: c.note,
           groupId: this.friendshipGroups.get(p.steamId!)?.groupId ?? null,
           groupName: this.friendshipGroups.get(p.steamId!)?.groupName ?? null,
         };
@@ -381,7 +379,7 @@ export class LobbyService {
    * until the retry. The player stays due for it, and a complete answer from before is not traded for a partial one.
    */
   private showMeanwhile(a: LobbyAnswer, at: number): void {
-    if (!a.steamId || !(a.csrep || a.csst || a.faceit)) return;
+    if (!a.steamId || !(a.csrep || a.csst)) return;
     const known = this.cache.get(a.steamId);
     if (known && !known.partial) return;
     this.cache.set(a.steamId, { ...this.toCached(a, at - 1), recheckAfterMs: 0, partial: true });
@@ -389,7 +387,7 @@ export class LobbyService {
 
   private toCached(a: LobbyAnswer, at: number): Cached {
     return { classification: a.classification, totalMatches: a.totalMatches,
-             name: a.name ?? null, detail: a.detail ?? null, reputation: a.reputation ?? null, csrep: a.csrep ?? null, faceit: a.faceit ?? null, csst: a.csst ?? null, note: a.note ?? null, at,
+             name: a.name ?? null, detail: a.detail ?? null, reputation: a.reputation ?? null, csrep: a.csrep ?? null, csst: a.csst ?? null, note: a.note ?? null, at,
              recheckAfterMs: a.recheckAfterMs ?? null };
   }
 

@@ -184,12 +184,12 @@ HTTP client for Leetify's Public API:
 
 ### Player sources (`src/main/player-source.ts`)
 
-csrep.gg (`csrep.ts`), csst.at (`csst.ts`) and FACEIT (`faceit.ts`) are adapters of one interface, `PlayerSource`: give it
+csrep.gg (`csrep.ts`) and csst.at (`csst.ts`) are adapters of one interface, `PlayerSource`: give it
 Steam IDs, get an answer for each of them. There are three kinds of answer, and the difference between the last two matters:
 
 - `data`: what the site says about the player.
 - `nothing`: the site answered that it doesn't know the player. Worth remembering (the lobby cache's 6 hours).
-- `missed`: the site said nothing (Cloudflare's `check`, a refused `key`, `busy` for "too many requests", `unavailable`, or an answer the app couldn't read,
+- `missed`: the site said nothing (Cloudflare's `check`, `busy` for "too many requests", `unavailable`, or an answer the app couldn't read,
   `broken`). The player is asked about again after `ENRICHMENT_RECHECK_MS` (3 minutes), except after a refused key.
 
 A lookup never throws and never leaves a player out. `askEach` holds the rules the adapters share (pace, one player's
@@ -299,7 +299,7 @@ exclusive fullscreen included. The app has no window over the game and registers
 
 Full-featured sidebar-navigated window (`Match`, `Keys & APIs`, `Steam overlay`, `Settings`) with a top action bar and persistent bottom status bar:
 - **Match & Lobby**: live lookup progress bar, how many players Steam left out ("Не видно N из 9"), team-grouped lobby list with player details, manual "Check a player" form (Steam source), and clear empty/community-server states
-- **Keys & APIs**: Leetify, optional Steam Web API and FACEIT key management with connection status badges
+- **Keys & APIs**: Leetify and optional Steam Web API key management with connection status badges
 - **Steam overlay**: the address of the page for Steam's overlay browser, and how to open it in the game
 - **Settings**: desktop theme mode (`Dark` / `Light` / `System`), theme presets, custom accent color, layout density, siren volume & threshold (`High & Very High` vs `Very High Only`), ignore list shortcut, Start with Windows, auto-open Steam friends list, and inline update checker
 - **Siren** (`use-siren.ts`): the window plays it, hidden in the tray or not: `main.ts` keeps it unthrottled and lets it play sound without a click
@@ -402,7 +402,7 @@ npm test      # Run vitest tests
 npm run typecheck  # TypeScript type checking
 ```
 
-**Source tests**: `test/player-source.test.ts` covers the rules every site shares, `test/csst.test.ts`, `test/csrep.test.ts` and `test/faceit.test.ts` the adapters with a fake `fetch`, and `test/lobby-lookup.test.ts` what a site's hiccup does to the players' answers.
+**Source tests**: `test/player-source.test.ts` covers the rules every site shares, `test/csst.test.ts` and `test/csrep.test.ts` the adapters with a fake `fetch`, and `test/lobby-lookup.test.ts` what a site's hiccup does to the players' answers.
 
 **Replay fixture**: `fixtures/premier-mirage.jsonl` — hand-written test data for replay mode without CS2.
 
@@ -424,4 +424,4 @@ npm run typecheck  # TypeScript type checking
 
 7. **Process isolation**: Steam coplay reading runs in a persistent separate utility process to prevent Steam client quirks from crashing the app without reloading native `koffi` bindings on every scan.
 
-8. **Encrypted API keys**: The Leetify, Steam Web API, and FACEIT keys are encrypted with the OS keychain (Windows DPAPI, Linux desktop keyring), and stored as plain text (with `0600` permissions) only when none is available.
+8. **Encrypted API keys**: The Leetify and Steam Web API keys are encrypted with the OS keychain (Windows DPAPI, Linux desktop keyring), and stored as plain text (with `0600` permissions) only when none is available.

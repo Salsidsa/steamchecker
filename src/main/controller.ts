@@ -5,11 +5,10 @@ import { EventEmitter } from "node:events";
 import { isSameMatch } from "../shared/match-identity";
 import { MAX_MANUAL } from "../shared/lobby-size";
 import { parseSteamInput } from "../shared/steam-id";
-import type { AppState, Encounters, FaceitRankInfo, LobbyRow, MatchState, SirenThreshold, UpdateStatus } from "../shared/types";
+import type { AppState, Encounters, LobbyRow, MatchState, SirenThreshold, UpdateStatus } from "../shared/types";
 import type { GameSource } from "./game/source";
 import { CsrepSite, type CsrepProfile } from "./csrep";
 import type { CsstPage } from "./csst";
-import { FaceitClient } from "./faceit";
 import { LeetifyClient } from "./leetify";
 import { LobbyService, type LobbyAnswer, type LobbyOptions } from "./lobby";
 import { logLine } from "./logger";
@@ -25,8 +24,6 @@ export interface Settings {
   leetifyKey?: string | null;
   /** The user's Steam Web API key (https://steamcommunity.com/dev/apikey). */
   steamApiKey?: string | null;
-  /** The user's FACEIT Data API v4 key (https://developers.faceit.com). */
-  faceitKey?: string | null;
   /** Siren when a HIGH player is found (default on). */
   siren?: boolean;
   /** Siren volume from 0 to 1 (default 0.22). */
@@ -59,8 +56,6 @@ export interface ControllerDeps {
   envKey?: string | null;
   /** Steam Web API key from STEAM_API_KEY environment variable. */
   steamApiKey?: string | null;
-  /** FACEIT Data API v4 key from FACEIT_API_KEY environment variable. */
-  faceitKey?: string | null;
   /** The Cloudflare-aware fetch for csrep.gg's pages (main.ts passes browser-fetch.ts's); without it CSRep is off. */
   csrepFetchImpl?: typeof fetch;
   /** The pause between csrep.gg's pages (ms); its own when left out. */
@@ -85,9 +80,8 @@ export interface ControllerDeps {
 export class Controller extends EventEmitter<{ state: [AppState] }> {
   readonly leetify: LeetifyClient;
   readonly csrep: CsrepSite;
-  readonly faceit: FaceitClient;
   /** The sites as lookups use them: how each one fares shows in the window, and what it said is remembered a while. */
-  private readonly sites: { csrep: PlayerSource<CsrepProfile>; csst: PlayerSource<CsstPage>; faceit: PlayerSource<FaceitRankInfo> };
+  private readonly sites: { csrep: PlayerSource<CsrepProfile>; csst: PlayerSource<CsstPage> };
   private lobby: LobbyService;
   /** Takes this controller's listeners off the game source; null while they aren't on it (before start(), after stop()). */
   private detachSource: (() => void) | null = null;
@@ -109,12 +103,9 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.leetify = new LeetifyClient(key, deps.fetchImpl);
     this.csrep = new CsrepSite(deps.csrepFetchImpl ?? null, { delayMs: deps.csrepDelayMs });
     this.csrep.off = this.settings.csrepEnabled === false;
-    const faceitKey = this.settings.faceitKey || deps.faceitKey || null;
-    this.faceit = new FaceitClient(faceitKey, deps.fetchImpl);
     this.sites = {
       csrep: new WatchedSource(CSREP_HOST, this.csrep, { onStatus: (s) => this.onCsrepStatus(s) }),
       csst: new WatchedSource(CSST_HOST, deps.csst ?? NO_SOURCE, { onStatus: (s) => this.onCsstStatus(s) }),
-      faceit: new WatchedSource("FACEIT", this.faceit, { onStatus: (s) => this.onFaceitStatus(s) }),
     };
     const steamKey = this.steamKey;
     this.lobby = this.createLobby();
@@ -123,7 +114,6 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       leetify: { hasKey: !!key, reachable: null, needsKey: false, fallback: { working: null, reason: null } },
       steam: { hasKey: !!steamKey },
       csrep: { reachable: null, enabled: this.csrep.enabled },
-      faceit: { hasKey: !!faceitKey, reachable: null },
       notice: null,
       game: { source: deps.source.kind, running: false, problem: null, hint: null, rosterUnavailable: false },
       match: null,
@@ -278,31 +268,6 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     const sitesNeedingCheck = on ? this.state.sitesNeedingCheck : this.state.sitesNeedingCheck.filter((h) => h !== CSREP_HOST);
     this.update({ csrep: { ...this.state.csrep, enabled: this.csrep.enabled, reachable: null }, sitesNeedingCheck });
     if (on) this.lobby.forgetWhere((c) => !c.csrep);
-  }
-
-  /** Saves a FACEIT Data API v4 key and clears the lobby cache so missing FACEIT ranks are re-checked. */
-  async setFaceitApiKey(raw: string): Promise<boolean> {
-    const trimmed = raw.trim();
-    if (!trimmed) {
-      this.update({ notice: "Сначала вставьте ключ FACEIT API." });
-      return false;
-    }
-    this.settings = { ...this.settings, faceitKey: trimmed };
-    this.deps.store.save(this.settings);
-    this.faceit.apiKey = trimmed;
-    this.update({ faceit: { hasKey: true, reachable: null }, notice: null });
-    this.lobby.clear();
-    return true;
-  }
-
-  /** Removes the saved FACEIT Data API v4 key; FACEIT_API_KEY takes over if set. */
-  clearFaceitApiKey(): void {
-    this.settings = { ...this.settings, faceitKey: null };
-    this.deps.store.save(this.settings);
-    const fallbackKey = this.deps.faceitKey || null;
-    this.faceit.apiKey = fallbackKey;
-    this.update({ faceit: { hasKey: !!fallbackKey, reachable: null } });
-    this.lobby.clear();
   }
 
   private useKey(key: string | null): void {
@@ -520,12 +485,6 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     const next = { working: s.state === "ok", reason: s.detail && `Причина: ${s.detail}.` };
     const cur = this.state.leetify.fallback;
     if (cur.working !== next.working || cur.reason !== next.reason) this.update({ leetify: { ...this.state.leetify, fallback: next } });
-  }
-
-  private onFaceitStatus(s: SourceStatus): void {
-    const reachable = s.state === "ok";
-    if (s.state === "key") this.update({ faceit: { ...this.state.faceit, reachable }, notice: s.detail });
-    else if (this.state.faceit.reachable !== reachable) this.update({ faceit: { ...this.state.faceit, reachable } });
   }
 
   /** Cloudflare's check wants the person: the window offers a button for it, until the site answers again. */

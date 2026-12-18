@@ -84,7 +84,7 @@ const PlayerCard = memo(function PlayerCard({ r, s, open, onToggle }: { r: Lobby
         <SideEmblem side={r.side} size={14} />
         <span className="pl-name">{r.name}{r.isLocal && <span className="pl-you"> (вы)</span>}</span>
         {r.friend && <span className="pl-flag tone-neutral">друг</span>}
-        <PlayerRanks m={r.detail?.metrics} faceit={r.faceit} csst={r.csst} compact />
+        <PlayerRanks m={r.detail?.metrics} csst={r.csst} compact />
         {r.met && <span className="pl-met">{metText(r.met)}</span>}
         <span className="row-spacer" />
         {r.classification && r.classification !== "INSUFFICIENT_DATA" && <ClassBadge value={r.classification} compact />}

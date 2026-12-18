@@ -487,7 +487,6 @@ if (!app.requestSingleInstanceLock()) {
       },
       envKey: process.env.LEETIFY_API_KEY?.trim() || null,
       steamApiKey: process.env.STEAM_API_KEY?.trim() || null,
-      faceitKey: process.env.FACEIT_API_KEY?.trim() || null,
       csrepFetchImpl: sites.fetch as typeof fetch,
       csst: new CsstSite({
         fetchImpl: sites.fetch,
@@ -558,12 +557,6 @@ if (!app.requestSingleInstanceLock()) {
       logLine(`check ${host} by the person: ${passed ? "passed" : "not passed"}`);
       if (passed) controller.siteVerified(host);
       return passed;
-    });
-    ipcMain.handle("faceit:set-key", (_e, key: unknown) =>
-      (typeof key === "string" ? controller.setFaceitApiKey(key) : false));
-    ipcMain.handle("faceit:clear-key", () => controller.clearFaceitApiKey());
-    ipcMain.handle("faceit:open-developer", () => {
-      openSafeExternal("https://developers.faceit.com/");
     });
     // Only the app's own window may restart the app.
     ipcMain.handle("update:check", (e) => {

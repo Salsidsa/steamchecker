@@ -2,7 +2,7 @@
 // csst.at (Premier, FACEIT, the Steam account). Pure functions over LobbyAnswer, used by the controller.
 
 import { faceitIdle } from "../shared/faceit-idle";
-import type { CsstSummary, FaceitRankInfo } from "../shared/types";
+import type { CsstSummary } from "../shared/types";
 import { toCsrepSummary, type CsrepProfile } from "./csrep";
 import type { LobbyAnswer } from "./lobby";
 import { mergeCsrepReputation } from "./reputation";
@@ -53,31 +53,6 @@ export function enrichAnswerWithCsrep(answer: LobbyAnswer, csrep: CsrepProfile |
     reputation,
     detail,
     csrep: toCsrepSummary(csrep),
-  };
-}
-
-export function enrichAnswerWithFaceit(answer: LobbyAnswer, info: FaceitRankInfo | undefined): LobbyAnswer {
-  if (!info) return answer;
-  let detail = answer.detail ?? null;
-  if (detail) {
-    const needsFallback =
-      (detail.metrics.faceit === null && info.level !== null) ||
-      (detail.metrics.faceitElo === null && info.elo !== null);
-    if (needsFallback) {
-      detail = {
-        ...detail,
-        metrics: {
-          ...detail.metrics,
-          faceit: detail.metrics.faceit ?? info.level,
-          faceitElo: detail.metrics.faceitElo ?? info.elo,
-        },
-      };
-    }
-  }
-  return {
-    ...answer,
-    detail,
-    faceit: info,
   };
 }
 

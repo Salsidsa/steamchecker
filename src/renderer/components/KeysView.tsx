@@ -39,26 +39,6 @@ export function KeysView({ s }: { s: AppState }) {
         onSave={(k) => bridge.setSteamApiKey(k)}
         onClear={() => bridge.clearSteamApiKey()}
       />
-
-      <ApiKeySection
-        title="Ключ FACEIT Data API"
-        description="Необязательно. Берёт уровень и Elo FACEIT напрямую у FACEIT, если их нет ни у Leetify, ни на csst.at."
-        linkLabel="developers.faceit.com"
-        onOpenLink={() => bridge.openFaceitDeveloper()}
-        hasKey={s.faceit.hasKey}
-        statusLabel={
-          !s.faceit.hasKey
-            ? "Необязательно · не задан"
-            : s.faceit.reachable === false
-              ? "Сохранён · недоступен"
-              : "Сохранён · работает"
-        }
-        statusTone={!s.faceit.hasKey ? "neutral" : s.faceit.reachable === false ? "bad" : "ok"}
-        placeholder="Вставьте server-side ключ FACEIT"
-        savingLabel="Сохраняем…"
-        onSave={(k) => bridge.setFaceitApiKey(k)}
-        onClear={() => bridge.clearFaceitApiKey()}
-      />
     </>
   );
 }

@@ -35,7 +35,7 @@ describe("askEach", () => {
     expect(out.get(ID(3))).toEqual({ kind: "missed", reason: "broken", detail: "parser bug" });
   });
 
-  it.each(["check", "key", "busy"] as const)("stops at %s, and whoever is left is missed for the same reason", async (reason) => {
+  it.each(["check", "busy"] as const)("stops at %s, and whoever is left is missed for the same reason", async (reason) => {
     const ask = vi.fn(async (id: string) => (id === ID(2) ? missed(reason, "stop") : data(id)));
     const out = await askEach(IDS, ask, { concurrency: 1 });
     expect(ask).toHaveBeenCalledTimes(2);
@@ -127,19 +127,17 @@ describe("WatchedSource", () => {
 
   it("says how the site fared, and nothing when it wasn't asked", async () => {
     const answers: Record<string, PlayerAnswer<string>> = {
-      [ID(1)]: data("x"), [ID(2)]: missed("unavailable", "HTTP 500"), [ID(3)]: missed("check", "Cloudflare"), [ID(4)]: missed("key", "refused"),
+      [ID(1)]: data("x"), [ID(2)]: missed("unavailable", "HTTP 500"), [ID(3)]: missed("check", "Cloudflare"),
     };
     const { source, seen } = watch(fakeSource<string>((id) => answers[id]));
     await source.lookup([ID(2)]);
     await source.lookup([ID(1), ID(2)]); // it answered for somebody: the site is fine
     await source.lookup([ID(1)]); // remembered
     await source.lookup([ID(1), ID(3)]);
-    await source.lookup([ID(4)]);
     expect(seen).toEqual([
       { state: "unavailable", detail: "HTTP 500" },
       { state: "ok", detail: null },
       { state: "check", detail: "Cloudflare" },
-      { state: "key", detail: "refused" },
     ]);
   });
 

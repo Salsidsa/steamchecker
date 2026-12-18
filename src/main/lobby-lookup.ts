@@ -1,11 +1,10 @@
 // One lookup of a lobby's players across every source: Leetify (optional), csst.at (once for everybody, also Leetify's
-// fallback), CSRep.GG and FACEIT. Answers that are settled early go out through onEarly, and the sites' later answers are
+// fallback) and CSRep.GG. Answers that are settled early go out through onEarly, and the sites' later answers are
 // folded into them as they arrive.
 
-import type { FaceitRankInfo } from "../shared/types";
 import type { CsrepProfile } from "./csrep";
 import type { CsstPage } from "./csst";
-import { enrichAnswerWithCsrep, enrichAnswerWithCsst, enrichAnswerWithFaceit } from "./enrich";
+import { enrichAnswerWithCsrep, enrichAnswerWithCsst } from "./enrich";
 import { LeetifyError, lookupLobby, type LeetifyClient, type LeetifyProfile } from "./leetify";
 import { LookupBlocked, type LobbyAnswer } from "./lobby";
 import { dataOf, NOTHING, isSettled, type PlayerAnswer, type PlayerAnswers, type PlayerSource } from "./player-source";
@@ -20,7 +19,6 @@ export interface LobbyLookupDeps {
   csrep: PlayerSource<CsrepProfile>;
   /** Its Leetify numbers are also Leetify's fallback, so csst.at is asked once per player. */
   csst: PlayerSource<CsstPage>;
-  faceit: PlayerSource<FaceitRankInfo>;
   /** Us and our friends: asked about last where a site has time for only a few players at once (csrep.gg). */
   known?: ReadonlySet<string>;
   leetifyConcurrency?: number;
@@ -52,42 +50,27 @@ export async function lookupLobbyPlayers(
   // What each site has said so far; empty while it is still out.
   let csrep: PlayerAnswers<CsrepProfile> = new Map();
   let csst: PlayerAnswers<CsstPage> = new Map();
-  let faceit: PlayerAnswers<FaceitRankInfo> = new Map();
   let earlyAnswers: LobbyAnswer[] | null = null;
   let lobbyDone = false;
-  let faceitPromise: Promise<void> | null = null;
 
-  /** The site has yet to say something about this player: it missed them, or isn't done. A refused key won't change its mind. */
+  /** The site has yet to say something about this player: it missed them, or isn't done. */
   const owes = (source: PlayerSource<unknown>, answer: PlayerAnswer<unknown> | undefined): boolean =>
-    source.enabled && (!answer || (!isSettled(answer) && !(answer.kind === "missed" && answer.reason === "key")));
+    source.enabled && (!answer || !isSettled(answer));
 
   /** The sites fill in what they know; a player one of them owes an answer for is asked again soon. */
   const enrich = (list: LobbyAnswer[]): LobbyAnswer[] =>
     list.map((a) => {
       if (!a.steamId) return a;
-      const fromCsrep = csrep.get(a.steamId), fromCsst = csst.get(a.steamId), fromFaceit = faceit.get(a.steamId);
+      const fromCsrep = csrep.get(a.steamId), fromCsst = csst.get(a.steamId);
       let next = enrichAnswerWithCsrep(a, dataOf(fromCsrep));
-      next = enrichAnswerWithFaceit(next, dataOf(fromFaceit));
       next = enrichAnswerWithCsst(next, dataOf(fromCsst)?.summary ?? undefined);
-      // FACEIT is asked only about the players nobody else had a level for: no answer there means nothing.
-      const again = owes(d.csrep, fromCsrep) || owes(d.csst, fromCsst) || (!!fromFaceit && owes(d.faceit, fromFaceit));
-      const busy = [fromCsrep, fromCsst, fromFaceit].some((x) => x?.kind === "missed" && x.reason === "busy");
+      const again = owes(d.csrep, fromCsrep) || owes(d.csst, fromCsst);
+      const busy = [fromCsrep, fromCsst].some((x) => x?.kind === "missed" && x.reason === "busy");
       const soon = busy ? BUSY_RECHECK_MS : ENRICHMENT_RECHECK_MS;
       return again && !next.transient ? { ...next, recheckAfterMs: Math.min(next.recheckAfterMs ?? soon, soon) } : next;
     });
   const reEmit = () => {
     if (!lobbyDone && earlyAnswers && onEarly) onEarly(enrich(earlyAnswers));
-  };
-
-  const startFaceit = (known: LobbyAnswer[]): Promise<void> => {
-    const missing = steamIds.filter((id) => {
-      const ans = known.find((a) => a.steamId === id);
-      return !ans || (ans.detail?.metrics.faceit == null && dataOf(csst.get(id))?.summary?.faceitLevel == null);
-    });
-    return (faceitPromise ??= ask(d.faceit, missing).then((answers) => {
-      faceit = answers;
-      if (answers.size > 0) reEmit();
-    }));
   };
 
   const strangersFirst = [...steamIds.filter((id) => !d.known?.has(id)), ...steamIds.filter((id) => d.known?.has(id))];
@@ -113,7 +96,6 @@ export async function lookupLobbyPlayers(
         onEarly: onEarly
           ? (answers) => {
             earlyAnswers = answers;
-            void startFaceit(answers);
             onEarly(enrich(answers));
           }
           : undefined,
@@ -123,7 +105,6 @@ export async function lookupLobbyPlayers(
       csstPromise,
     ]);
     lobbyDone = true;
-    await startFaceit(rawAnswers);
     return enrich(rawAnswers);
   } catch (e) {
     // A rejected key fails the same way every time: tell the lobby, which then waits for a new key (or a new match).

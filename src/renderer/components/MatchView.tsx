@@ -260,7 +260,7 @@ const LobbyLine = memo(function LobbyLine({
           >
             {r.name}
           </button>
-          <PlayerRanks m={r.detail?.metrics} faceit={r.faceit} csst={r.csst} />
+          <PlayerRanks m={r.detail?.metrics} csst={r.csst} />
           {(r.isLocal || r.via || r.friend || r.met) && <PlayerTags r={r} />}
         </div>
       </div>

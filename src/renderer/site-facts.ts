@@ -1,7 +1,7 @@
 // How CSRep.GG's and csst.at's numbers are worded and coloured on a player's card. Pure functions, tested in
 // test/site-facts.test.ts.
 
-import type { CsrepAnomaly, CsrepSummary, CsstSummary } from "../shared/types";
+import type { CsrepAnomaly, CsstSummary } from "../shared/types";
 
 export type Tone = "good" | "neutral" | "warn" | "bad";
 

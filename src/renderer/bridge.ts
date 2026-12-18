@@ -125,7 +125,6 @@ function simulated(): Bridge {
     },
     steam: { hasKey: false },
     csrep: { reachable: null, enabled: true },
-    faceit: { hasKey: false, reachable: null },
     notice: null,
     game: {
       source: "steam",
@@ -184,13 +183,6 @@ function simulated(): Bridge {
       set({ sitesNeedingCheck: state.sitesNeedingCheck.filter((h) => h !== host) });
       return true;
     },
-    setFaceitApiKey: async (key) => {
-      if (!key.trim()) return false;
-      set({ faceit: { hasKey: true, reachable: null } });
-      return true;
-    },
-    clearFaceitApiKey: async () => set({ faceit: { hasKey: false, reachable: null } }),
-    openFaceitDeveloper: async () => {},
     checkForUpdates: async () => set({ update: { ...state.update, state: "current", checkedAt: Date.now() } }),
     installUpdate: async () => {},
     openReleases: async () => {},

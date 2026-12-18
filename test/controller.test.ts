@@ -426,23 +426,6 @@ describe("Controller", () => {
     c.stop();
   });
 
-  it("says so when FACEIT refuses the key", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const src = new FakeSource();
-    const leetify = fakeLeetify();
-    const fetchImpl = (async (url: string, init?: RequestInit) =>
-      new URL(url).hostname === "open.faceit.com" ? new Response("{}", { status: 403 }) : leetify.fetchImpl(url, init)) as typeof fetch;
-    const { c } = setup({ faceitKey: "bad" }, src, { fetchImpl });
-    const p = AVERAGE();
-    leetify.s.profiles[P(1).steamId] = { ...p, ranks: { ...p.ranks, faceit: null, faceit_elo: null } };
-    c.start();
-    src.send({ players: [P(1)] });
-    await vi.advanceTimersByTimeAsync(50);
-    expect(c.state.notice).toBe("FACEIT не принял ключ API.");
-    expect(c.state.faceit).toEqual({ hasKey: true, reachable: false });
-    c.stop();
-  });
-
   it("builds Leetify profile links only for Steam IDs", async () => {
     const { c } = setup();
     expect(c.playerUrl("76561198000000002")).toBe("https://leetify.com/app/profile/76561198000000002");
