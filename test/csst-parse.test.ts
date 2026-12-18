@@ -157,6 +157,19 @@ describe("parseCsstAtHtml: reading an element's text", () => {
   });
 });
 
+describe("csst.at's page since December 2026", () => {
+  const S1MPLE = "76561198034202275";
+  const page = (f: string) => readFileSync(join(__dirname, "..", "fixtures", f), "utf8");
+
+  it("still gives the number of matches, now only in the pro comparison's data (without it nobody can be rated)", () => {
+    expect(parseCsstAtHtml(page("csst-profile.html"), S1MPLE)?.total_matches).toBe(30);
+  });
+
+  it("has nothing to read while the numbers are still loading", () => {
+    expect(parseCsstAtHtml(page("csst-leetify-loading.html"), S1MPLE)).toBeNull();
+  });
+});
+
 describe("csst.at stats as a browser shows them", () => {
   it("reads the stat, not the pro comparison the page adds after it", async () => {
     const { parseCsstAtHtml } = await import("../src/main/csst-parse");

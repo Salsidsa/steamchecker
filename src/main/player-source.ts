@@ -24,7 +24,14 @@ export interface Missed {
   detail: string;
 }
 
-export type PlayerAnswer<T> = { kind: "data"; data: T } | { kind: "nothing" } | Missed;
+export interface Data<T> {
+  kind: "data";
+  data: T;
+  /** The site hadn't finished answering: worth showing, but not worth remembering, and worth asking again. */
+  unfinished?: boolean;
+}
+
+export type PlayerAnswer<T> = Data<T> | { kind: "nothing" } | Missed;
 
 export type PlayerAnswers<T> = ReadonlyMap<string, PlayerAnswer<T>>;
 
@@ -47,6 +54,11 @@ export function missed(reason: MissReason, detail: string): Missed {
 /** The answer's data, when it has any. */
 export function dataOf<T>(answer: PlayerAnswer<T> | undefined): T | undefined {
   return answer?.kind === "data" ? answer.data : undefined;
+}
+
+/** The site has said all it has to say about the player. */
+export function isSettled(answer: PlayerAnswer<unknown>): boolean {
+  return answer.kind === "data" ? !answer.unfinished : answer.kind === "nothing";
 }
 
 function errorText(e: unknown): string {
@@ -182,7 +194,7 @@ export class WatchedSource<T> implements PlayerSource<T> {
     const until = now() + (this.o.keepMs ?? KEEP_MS);
     for (const [id, answer] of asked) {
       out.set(id, answer);
-      if (answer.kind !== "missed") this.known.set(id, { answer, until });
+      if (isSettled(answer)) this.known.set(id, { answer, until });
     }
     const status = statusOf(asked.map(([, answer]) => answer));
     if (status.state !== "ok") warn(this.site, `${status.state}:`, status.detail);

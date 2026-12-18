@@ -1,7 +1,7 @@
 // Parses a csst.at player page (https://csst.at/profile/<steamId>) into the summary the player list shows: Premier,
 // FACEIT, the Steam account, and the Leetify numbers csst.at mirrors.
 //
-// Pure JS, no Electron: tested against fixtures/csst-profile.html (a real page, scripts stripped). Every field is
+// Pure JS, no Electron: tested against fixtures/csst-profile.html (the blocks read here, from a real page). Every field is
 // found by an anchor csst.at uses for its own scripts (element ids, data-* attributes, aria-labels, <time datetime>),
 // never by position, and a field that isn't there is null rather than a guess.
 
@@ -84,9 +84,9 @@ function faceit(html: string): Pick<CsstSummary, "faceitElo" | "faceitLevel" | "
     faceitElo: elo,
     faceitLevel: level,
     faceitMatches: toNumber(valueAfterLabel(block, "Matches")?.match(/[\d,]+/)?.[0]),
-    faceitWinrate: pct("Winrate"),
-    faceitKd: pct("KD"),
-    faceitHsPct: pct("HS%"),
+    faceitWinrate: pct("Win rate"),
+    faceitKd: pct("K/D"),
+    faceitHsPct: pct("HS %"),
     faceitAdr: pct("ADR"),
     faceitLastMatch: dateAfterLabel(block, "Last match"),
   };

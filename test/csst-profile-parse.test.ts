@@ -42,11 +42,11 @@ describe("parseCsstProfile (csst.at/profile/<id>)", () => {
 
   it("reads the Leetify numbers csst.at mirrors", () => {
     expect(p).toMatchObject({
-      aim: 96.6,
-      preaim: 7.62,
-      reactionMs: 461,
-      leetifyRating: 3.7,
-      hsKills: 46.8,
+      aim: 98.3,
+      preaim: 7.08,
+      reactionMs: 454,
+      leetifyRating: 3,
+      hsKills: 49.8,
     });
   });
 
@@ -88,6 +88,6 @@ describe("parseCsstProfile (csst.at/profile/<id>)", () => {
 
 describe("parseCsstProfile K/D", () => {
   it("reads the Leetify K/D csst.at shows", () => {
-    expect(parseCsstProfile(PROFILE_HTML, S1MPLE)?.kd).toBe(1.35);
+    expect(parseCsstProfile(PROFILE_HTML, S1MPLE)?.kd).toBe(1.27);
   });
 });

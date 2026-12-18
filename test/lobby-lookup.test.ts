@@ -2,12 +2,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CsrepSite } from "../src/main/csrep";
-import { CsstSite } from "../src/main/csst";
+import { CsstSite, type CsstPage } from "../src/main/csst";
 import { FaceitClient } from "../src/main/faceit";
 import { LeetifyClient } from "../src/main/leetify";
 import type { LobbyAnswer } from "../src/main/lobby";
 import { ENRICHMENT_RECHECK_MS, lookupLobbyPlayers, type LobbyLookupDeps } from "../src/main/lobby-lookup";
-import { missed, NO_SOURCE, WatchedSource, type PlayerSource } from "../src/main/player-source";
+import { dataOf, missed, NO_SOURCE, WatchedSource, type PlayerSource } from "../src/main/player-source";
 import { AVERAGE } from "./profiles";
 import { csstWith, fakeSource } from "./sources";
 
@@ -57,6 +57,14 @@ describe("a site's hiccup isn't remembered as 'no data'", () => {
   it("asks again soon about the player csst.at failed for, and only about that one", async () => {
     const out = await lookupLobbyPlayers(deps({ csst: csstSite((id) => (id === ID(3) ? new Response("", { status: 502 }) : csstPage(id))) }), IDS);
     expect(rechecks(out)).toEqual([undefined, undefined, SOON, undefined]);
+  });
+
+  it("asks again soon when csst.at's page didn't finish loading, and shows what did load meanwhile", async () => {
+    const loaded = dataOf((await csstSite(csstPage).lookup([IDS[0]])).get(IDS[0]))!.summary!;
+    const csst = fakeSource<CsstPage>(() => ({ kind: "data", data: { summary: { ...loaded, aim: null }, leetify: null }, unfinished: true }));
+    const out = await lookupLobbyPlayers(deps({ csst }), [IDS[0]]);
+    expect(rechecks(out)).toEqual([SOON]);
+    expect(out[0].csst?.premier).toBe(26235);
   });
 
   it("asks again soon about the players csrep.gg turned away after the first one", async () => {

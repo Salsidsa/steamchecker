@@ -36,7 +36,7 @@ const STEAM64_RE = /^\d{17}$/;
  * without the Leetify numbers it loads later, and rosters cut short (up to 1.0.6); 5 — players a site had failed to answer
  * for, kept as if it had nothing on them (up to 1.0.1).
  */
-const FORMAT = 5;
+const FORMAT = 6;
 const FORMAT_KEY = "__format";
 
 function isValidEntry(v: unknown): v is CachedPlayerEntry {

@@ -136,9 +136,15 @@ export function parseCsstAtHtml(html: string, steamId: string): LeetifyProfile |
     return m ? parseFloat(m[1]) : null;
   };
 
+  /** The matches the stats are from: an element of its own, or (since December 2026) only in the pro comparison's data. */
   const getGames = (): number | null => {
     const n = parseInt(textFor("games") ?? "", 10);
-    return Number.isFinite(n) ? n : null;
+    if (Number.isFinite(n)) return n;
+    for (const key of ["aim", "preaim", "reaction-time"]) {
+      const games = /(?:&quot;|&#34;)games(?:&quot;|&#34;):\s*(\d+)/.exec(innerHtmlOf(html, `leetify-${key}-${steamId}`) ?? "")?.[1];
+      if (games) return Number(games);
+    }
+    return null;
   };
 
   const aim = getValue("aim");

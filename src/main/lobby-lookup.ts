@@ -8,7 +8,7 @@ import type { CsstPage } from "./csst";
 import { enrichAnswerWithCsrep, enrichAnswerWithCsst, enrichAnswerWithFaceit } from "./enrich";
 import { LeetifyError, lookupLobby, type LeetifyClient, type LeetifyProfile } from "./leetify";
 import { LookupBlocked, type LobbyAnswer } from "./lobby";
-import { dataOf, NOTHING, type PlayerAnswer, type PlayerAnswers, type PlayerSource } from "./player-source";
+import { dataOf, NOTHING, isSettled, type PlayerAnswer, type PlayerAnswers, type PlayerSource } from "./player-source";
 
 /** A player one of the sites missed is asked again after this long (ms). */
 export const ENRICHMENT_RECHECK_MS = 3 * 60_000;
@@ -55,7 +55,7 @@ export async function lookupLobbyPlayers(
 
   /** The site has yet to say something about this player: it missed them, or isn't done. A refused key won't change its mind. */
   const owes = (source: PlayerSource<unknown>, answer: PlayerAnswer<unknown> | undefined): boolean =>
-    source.enabled && (!answer || (answer.kind === "missed" && answer.reason !== "key"));
+    source.enabled && (!answer || (!isSettled(answer) && !(answer.kind === "missed" && answer.reason === "key")));
 
   /** The sites fill in what they know; a player one of them owes an answer for is asked again soon. */
   const enrich = (list: LobbyAnswer[]): LobbyAnswer[] =>

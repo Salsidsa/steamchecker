@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { askEach, missed, NOTHING, WatchedSource, type PlayerAnswer, type PlayerSource, type SourceStatus } from "../src/main/player-source";
+import { askEach, dataOf, missed, NOTHING, WatchedSource, type PlayerAnswer, type PlayerSource, type SourceStatus } from "../src/main/player-source";
 import { fakeSource } from "./sources";
 
 const ID = (n: number) => String(76561198000000000n + BigInt(n));
@@ -90,6 +90,17 @@ describe("WatchedSource", () => {
     expect(out.get(ID(1))).toEqual(data("one"));
     expect(out.get(ID(2))).toEqual(NOTHING);
     expect(out.get(ID(3))).toEqual(data("late"));
+  });
+
+  it("doesn't remember an unfinished answer: the next look asks the site again", async () => {
+    let unfinished = true;
+    const site = fakeSource<number>(() => (unfinished ? { kind: "data", data: 1, unfinished } : { kind: "data", data: 2 }));
+    const watched = new WatchedSource("site", site, { onStatus: () => {} });
+    const ask = async () => dataOf((await watched.lookup(["76561198000000001"])).get("76561198000000001"));
+    expect(await ask()).toBe(1);
+    unfinished = false;
+    expect([await ask(), await ask()]).toEqual([2, 2]);
+    expect(site.calls).toHaveLength(2);
   });
 
   it("forgets what the site said after a while", async () => {

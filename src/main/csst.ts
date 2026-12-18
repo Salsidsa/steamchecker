@@ -20,13 +20,36 @@ export interface CsstPage {
 }
 
 /**
- * When a csst.at page, opened in a window, is complete enough to read: its cstracker block (Premier) has stopped
- * loading, or the page has had 12 seconds. A JavaScript expression run in the page (browser-fetch.ts renderPage).
+ * What a block of the page holds while it is loading: a spinner, or, in the Leetify block, the request its numbers come
+ * in (the block itself arrives first, with empty places for them).
  */
-export const CSST_READY = `(() => {
-  const loading = document.querySelector('[data-slot="cstracker"] .provider-loader, [data-slot="leetify"] .provider-loader');
-  return !loading || performance.now() > 12000;
-})()`;
+const LOADING = /provider-loader|id="leetify-extra-meta-[^>]*\shx-get=/;
+/** The page's blocks (data-slot) the app reads numbers from. Others, like the match history, keep a spinner until clicked. */
+const SLOTS = ["leetify", "faceit", "cstracker"];
+
+/** One of those blocks is still loading on this page. */
+function stillLoading(html: string): boolean {
+  return SLOTS.some((slot) => {
+    const from = html.indexOf(`data-slot="${slot}"`);
+    if (from === -1) return false;
+    const to = html.indexOf('data-slot="', from + 1);
+    return LOADING.test(html.slice(from, to === -1 ? undefined : to));
+  });
+}
+
+/** How long the window may take to show a player's page (ms). */
+export const CSST_RENDER_MS = 20_000;
+/** After this long in the window the page is read as it is (ms): what did load is worth more than nothing. */
+const READ_ANYWAY_MS = 14_000;
+
+/**
+ * When a csst.at page, opened in a window, is complete enough to read: Leetify's, FACEIT's and cstracker's (Premier)
+ * blocks have loaded, or it has had its time. A JavaScript expression run in the page (browser-fetch.ts renderPage).
+ */
+export const CSST_READY = `(${JSON.stringify(SLOTS)}.every((slot) => {
+  const block = document.querySelector('[data-slot="' + slot + '"]');
+  return !block || !${LOADING}.test(block.innerHTML);
+}) || performance.now() > ${READ_ANYWAY_MS})`;
 
 const PAGE_TIMEOUT_MS = 20_000;
 /** The pause between one player's request and the next (ms). csst.at is a website, not an API: go easy on it. */
@@ -34,13 +57,15 @@ const DELAY_MS = 1200;
 const CONCURRENCY = 2;
 /** A player whose page showed nothing more in a window isn't opened in one again for this long (ms). */
 const NOTHING_MORE_MS = 6 * 60 * 60 * 1000;
+/** A page that never finishes loading in a window is taken for what it is after this many windows. */
+const MAX_UNFINISHED = 3;
 
 export interface CsstOptions {
   /** The Cloudflare-aware fetch. */
   fetchImpl: FetchImpl;
   /**
-   * Opens a page in a hidden window and gives back its HTML once loaded, or null: csst.at loads Premier, and sometimes
-   * the Leetify numbers, only in a browser. Without it the fetched page has to do.
+   * Opens a page in a hidden window and gives back its HTML once loaded, or null: csst.at loads the Leetify, FACEIT and
+   * Premier numbers only in a browser (the fetched page has the Steam account). Without it the fetched page has to do.
    */
   render?: (url: string) => Promise<string | null>;
   origin?: string;
@@ -75,6 +100,8 @@ export class CsstSite implements PlayerSource<CsstPage> {
   private readonly origin: string;
   /** Players whose page had no Premier or Leetify numbers in a window either (unranked, say), and until when that holds. */
   private readonly nothingMoreUntil = new Map<string, number>();
+  /** How many windows in a row didn't finish showing a player's page. */
+  private readonly unfinished = new Map<string, number>();
 
   constructor(private readonly o: CsstOptions) {
     this.origin = (o.origin ?? process.env.CS2CLEAN_CSST_ORIGIN ?? "https://csst.at").replace(/\/+$/, "");
@@ -89,13 +116,24 @@ export class CsstSite implements PlayerSource<CsstPage> {
     const html = await readSitePage(this.o.fetchImpl, url, PAGE_TIMEOUT_MS);
     if (html.kind !== "data") return html;
     let page = read(steamId, html.data);
+    let unfinished = false;
     if (this.o.render && lacking(page.summary) && (this.nothingMoreUntil.get(steamId) ?? 0) < Date.now()) {
       const shown = await this.o.render(url).catch(() => null);
-      if (shown) {
-        page = fillGaps(page, read(steamId, shown));
+      if (shown) page = fillGaps(page, read(steamId, shown));
+      unfinished = lacking(page.summary) && (!shown || stillLoading(shown)) && this.mayLookAgain(steamId);
+      if (!unfinished) {
+        this.unfinished.delete(steamId);
         if (lacking(page.summary)) this.nothingMoreUntil.set(steamId, Date.now() + NOTHING_MORE_MS);
       }
     }
-    return page.summary || page.leetify ? { kind: "data", data: page } : NOTHING;
+    if (!page.summary && !page.leetify) return NOTHING;
+    return unfinished ? { kind: "data", data: page, unfinished } : { kind: "data", data: page };
+  }
+
+  /** Counts a window that didn't finish; false once there have been enough of them. */
+  private mayLookAgain(steamId: string): boolean {
+    const windows = (this.unfinished.get(steamId) ?? 0) + 1;
+    this.unfinished.set(steamId, windows);
+    return windows < MAX_UNFINISHED;
   }
 }

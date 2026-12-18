@@ -20,7 +20,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { BrowserFetcher } from "./browser-fetch";
 import { Controller, CSREP_HOST, CSST_HOST, type SettingsStore } from "./controller";
-import { CSST_READY, CsstSite } from "./csst";
+import { CSST_READY, CSST_RENDER_MS, CsstSite } from "./csst";
 import { logLine, setLogFile } from "./logger";
 import { playerCacheFileStore } from "./player-cache";
 import { APP_USER_MODEL_ID, AUTOSTART_ARG, startupMode } from "./startup-mode";
@@ -484,8 +484,8 @@ if (!app.requestSingleInstanceLock()) {
       csrepFetchImpl: sites.fetch as typeof fetch,
       csst: new CsstSite({
         fetchImpl: sites.fetch,
-        // Premier on csst.at loads in the browser: such a page is opened in a hidden window of the same session.
-        render: async (url) => (await sites.renderPage(url, CSST_READY, 12_000))?.html ?? null,
+        // csst.at loads a player's numbers in the browser: the page is opened in a hidden window of the same session.
+        render: async (url) => (await sites.renderPage(url, CSST_READY, CSST_RENDER_MS))?.html ?? null,
       }),
       // Store (MSIX) installs can't add a plain login item, so they don't offer it.
       startup: app.isPackaged && process.platform === "win32" && !process.windowsStore ? startup : undefined,

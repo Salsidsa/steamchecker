@@ -191,8 +191,12 @@ remembers what it said for 30 minutes, so looking a player up again for one site
 ### csst.at (`src/main/csst.ts`)
 
 Read once per player, for two things: the summary on the rows, and Leetify's numbers for players Leetify has no profile for.
-It fetches `https://csst.at/profile/<steamId>` with 2 workers and a 1200-1600 ms pause between requests. Premier, and
-sometimes the Leetify numbers, only load in a browser: a page without them is opened in a hidden window as well.
+It fetches `https://csst.at/profile/<steamId>` with 2 workers and a 1200-1600 ms pause between requests. Since December
+2026 the fetched page has only the Steam account in it: Leetify, FACEIT and Premier load in a browser, so the page is
+opened in a hidden window as well. Leetify's numbers come last, in a request of their own after their block is there, and
+take a second or five for a player nobody looked at lately. `CSST_READY` waits for all of it, for 14 seconds at most. A
+page that still hadn't finished is shown as far as it got, marked `unfinished`, and asked for again in three minutes
+(three windows at most), instead of being kept as "no data" for six hours.
 
 **Failures are never silent.** They are logged (`warn("csst.at", ...)`) and the window shows "csst.at недоступен" with the
 reason. A player csst.at couldn't answer for gets a note saying so, not "profile isn't public".
@@ -209,8 +213,10 @@ use head accuracy, spotted accuracy and the "moving" check for csst.at players t
 It reads each element's visible text only (tags and their attributes dropped, nested elements of the same name skipped) and takes
 the last number in it. That matters because csst.at wraps aim, preaim and time to damage in a "compare with pros" button that holds an
 icon (`stroke-width="1.75"`) and a `data-pro-distribution` attribute full of numbers; reading those as stats gave 1.75 for all three.
-`fixtures/csst-leetify-extra.html` is a copy of a real answer (the pro lists in those attributes cut short): drop a fresh one in when
-csst.at changes its markup and run `test/csst-parse.test.ts`.
+The number of matches is only in that attribute's data since December 2026 (`games`); without it nobody could be rated.
+`fixtures/csst-profile.html` holds the blocks the app reads from a real page, `fixtures/csst-leetify-loading.html` the Leetify block
+before its numbers arrive, and `fixtures/csst-leetify-extra.html` an older answer (the pro lists cut short in all of them): when csst.at
+changes its markup, capture the page again (`npm run probe -- --only=csst --render`) and run `test/csst*.test.ts`.
 The profile is marked `source: "csst.at"`: csst.at shows at most the last 30 matches, so assess.ts counts 30 matches there
 as a full sample (50 for the API). csst.at sends no positioning rating, so the reputation's `lopsided` signal compares the
 aim rating with utility alone (against a range moved up by 5 points, because one rating varies more than the mean of two).

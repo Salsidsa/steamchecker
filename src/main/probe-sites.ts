@@ -43,6 +43,9 @@ async function probeRender(f: BrowserFetcher, name: string, url: string, ready: 
   writeFileSync(join(outDir, `${name}.rendered.html`), page.html);
 }
 
+// The check's hidden window closing isn't the end of the run.
+app.on("window-all-closed", () => {});
+
 app.whenReady().then(async () => {
   mkdirSync(outDir, { recursive: true });
   const fetcher = new BrowserFetcher({ onStatus: (host, status) => console.log(`[cf] ${host}: ${status}`) });
