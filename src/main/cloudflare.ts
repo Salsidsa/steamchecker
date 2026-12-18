@@ -31,21 +31,6 @@ export function isChallengeDocument(title: string, html: string): boolean {
 }
 
 /**
- * The User-Agent of a plain Chrome of the same version as Electron's Chromium, in Chrome's reduced form. Electron's
- * default UA carries "Electron/x.y" and the app's name, which bot filters single out. The window that solves the
- * challenge and the requests that reuse its cookie must send the same UA, or Cloudflare rejects the cookie.
- */
-export function chromeUserAgent(chromeVersion: string, platform: string): string {
-  const major = chromeVersion.split(".")[0] || "140";
-  const os = platform === "win32"
-    ? "Windows NT 10.0; Win64; x64"
-    : platform === "darwin"
-      ? "Macintosh; Intel Mac OS X 10_15_7"
-      : "X11; Linux x86_64";
-  return `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
-}
-
-/**
  * The page to open in the solving window for a request that hit the challenge. Normally the same URL; an HTMX fragment
  * (csst.at's /<steamId>/leetify-extra) isn't a page a browser would open, so its player's profile page is used.
  */
@@ -76,6 +61,9 @@ function originOf(url: string): string {
 
 /** How long the request sent again after a solved challenge may take (ms). */
 const RETRY_TIMEOUT_MS = 20_000;
+
+/** How long a site that answered a window but not a plain request is asked through windows alone (ms). */
+const WINDOWS_ONLY_MS = 60 * 60_000;
 
 /** Told when an answer turned out to be the real page (not Cloudflare's challenge). */
 export interface SolverHooks {
@@ -183,20 +171,70 @@ export class SiteCheckGate {
   }
 }
 
+/** How many of a site's pages may be opened in windows in how long. */
+export interface WindowLimit {
+  pages: number;
+  perMs: number;
+}
+
+/**
+ * Keeps windows within what a site puts up with: a page in a browser makes it answer a dozen requests, and it says "too many
+ * requests" to more than a few of those a minute. A site without a limit isn't counted.
+ */
+export class WindowBudget {
+  private readonly opened = new Map<string, number[]>();
+
+  constructor(private readonly limits: Record<string, WindowLimit>, private readonly now: () => number = Date.now) {}
+
+  /** Counts one more page; false when that would be too many for now. */
+  take(host: string): boolean {
+    const limit = this.limits[host];
+    if (!limit) return true;
+    const recent = (this.opened.get(host) ?? []).filter((t) => this.now() - t < limit.perMs);
+    const may = recent.length < limit.pages;
+    this.opened.set(host, may ? [...recent, this.now()] : recent);
+    return may;
+  }
+
+  /** The site said it was too much all the same: nothing more for the whole time. */
+  refused(host: string): void {
+    const limit = this.limits[host];
+    if (limit) this.opened.set(host, Array.from({ length: limit.pages }, () => this.now()));
+  }
+}
+
 /**
  * Wraps a fetch for page requests (Accept: text/html): when the answer is still Cloudflare's challenge, `render` loads
- * the page in a real browser window of the same session, and its HTML stands in for the answer. Cloudflare may let a
- * window with the person's cf_clearance through while still challenging plain requests that lack a browser's headers.
+ * the page in a real browser window of the same session, and what the window got stands in for the answer. Cloudflare may
+ * let a window with the session's cf_clearance through while still challenging plain requests that lack a browser's
+ * headers. Such a site is asked through windows alone for a while: requests it is sure to refuse do nobody any good.
  * Anything else (API, HTMX fragments) is left as it is.
  */
-export function withPageFallback(fetchFn: FetchImpl, render: (url: string) => Promise<string | null>): FetchImpl {
+export function withPageFallback(
+  fetchFn: FetchImpl,
+  render: (url: string) => Promise<{ html: string; status: number } | null>,
+  now: () => number = Date.now,
+): FetchImpl {
+  const windowsOnlyUntil = new Map<string, number>();
+  const rendered = async (url: string): Promise<Response | null> => {
+    const page = await render(url).catch(() => null);
+    return page && new Response(page.html, { status: page.status, headers: { "content-type": "text/html; charset=utf-8" } });
+  };
   return async (input, init) => {
-    const res = await fetchFn(input, init);
+    const url = urlOf(input), origin = originOf(url);
     const accept = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get("Accept") ?? "";
-    if (!accept.includes("text/html") || (res.status !== 403 && res.status !== 503 && res.status !== 200)) return res;
+    if (!accept.includes("text/html")) return fetchFn(input, init);
+    if ((windowsOnlyUntil.get(origin) ?? 0) > now()) {
+      const page = await rendered(url);
+      if (page) return page;
+      windowsOnlyUntil.delete(origin);
+    }
+    const res = await fetchFn(input, init);
+    if (res.status !== 403 && res.status !== 503 && res.status !== 200) return res;
     const body = await res.clone().text().catch(() => "");
     if (!isChallengeResponse(res.status, res.headers.get("cf-mitigated"), body)) return res;
-    const html = await render(urlOf(input)).catch(() => null);
-    return html ? new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }) : res;
+    const page = await rendered(url);
+    if (page) windowsOnlyUntil.set(origin, now() + WINDOWS_ONLY_MS);
+    return page ?? res;
   };
 }

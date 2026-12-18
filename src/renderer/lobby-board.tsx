@@ -61,10 +61,11 @@ export function MissingLine({ missing }: { missing: MissingPlayers }) {
 }
 
 /** Why a player has no CSRep data, in a few words. */
-function csrepMissing(s: AppState, r: LobbyRow): string {
-  if (r.status === "loading") return "загружается…";
+export function csrepMissing(s: AppState, r?: LobbyRow): string {
+  if (r?.status === "loading") return "загружается…";
   if (!s.csrep.enabled) return "выключен";
   if (s.sitesNeedingCheck.includes(CSREP_HOST)) return "нет доступа: нужна проверка Cloudflare";
+  if (s.csrep.busy) return "в очереди: сайт отдаёт не всех сразу";
   return "нет данных";
 }
 

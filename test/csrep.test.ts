@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Controller } from "../src/main/controller";
-import { CsrepSite, toCsrepSummary } from "../src/main/csrep";
+import { CSREP_READY, CsrepSite, toCsrepSummary } from "../src/main/csrep";
 import { parseCsrepHtml, type CsrepProfile } from "../src/main/csrep-parse";
 import type { CsstPage } from "../src/main/csst";
 import type { GameSource } from "../src/main/game/source";
@@ -118,6 +118,42 @@ describe("CsrepSite", () => {
     expect(out.get(STEAM_A)).toMatchObject({ kind: "data", data: { trustScore: 99 } });
     expect(out.get(STEAM_B)).toEqual({ kind: "nothing" });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes a page it can't read for a hiccup, not for csrep.gg knowing nothing about the player", async () => {
+    const answer = async (html: string) => (await site(async () => new Response(html)).lookup([STEAM_A])).get(STEAM_A);
+    expect(await answer("<html><head><title>CSRep.gg</title></head><body>Loading</body></html>")).toMatchObject({ kind: "missed", reason: "broken" });
+    expect(await answer("<html><body>Player not found</body></html>")).toEqual({ kind: "nothing" });
+  });
+
+  describe("CSREP_READY, run in the page", () => {
+    const ready = (text: string, ms = 1000) =>
+      new Function("document", "performance", `return ${CSREP_READY}`)({ body: { innerText: text } }, { now: () => ms });
+    const scores = "TRUST SCORE\n100%\nStatistical Trust 99\n", anomalies = "Anomalies\nMatch Manipulation\nNo Impact\n";
+
+    it("waits for the anomaly checks, which come after the scores", () => {
+      expect(ready("")).toBe(false);
+      expect(ready(scores)).toBe(false);
+      expect(ready(scores + anomalies)).toBe(true);
+    });
+
+    it("does with the scores after a while, and with whatever there is after a longer one", () => {
+      expect(ready(scores, 6000)).toBe(true);
+      expect(ready("Loading", 6000)).toBe(false);
+      expect(ready("Loading", 13_000)).toBe(true);
+    });
+
+    it("doesn't wait for a player csrep.gg says it doesn't know", () => {
+      expect(ready("Player not found")).toBe(true);
+    });
+  });
+
+  it("stops asking when csrep.gg says it is too much, and leaves the rest for later", async () => {
+    const fetchSpy = vi.fn(async () => (fetchSpy.mock.calls.length > 1 ? new Response("slow down", { status: 429 }) : new Response(SAMPLE_CSREP_HTML)));
+    const ids = [STEAM_A, STEAM_B, "76561198000000003", "76561198000000004"];
+    const out = await site(fetchSpy).lookup(ids);
+    expect(ids.map((id) => { const a = out.get(id)!; return a.kind === "missed" ? a.reason : a.kind; })).toEqual(["data", "busy", "busy", "busy"]);
+    expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(3); // both workers were on their way
   });
 
   it("asks about one player only while csrep.gg still shows its challenge", async () => {
@@ -272,6 +308,7 @@ describe("Controller and CSRep", () => {
       store: { load: () => ({}), save: () => {} },
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
+      csrepDelayMs: 0,
     });
 
     controller.start();
@@ -279,7 +316,7 @@ describe("Controller and CSRep", () => {
 
     await vi.waitFor(() => expect(controller.state.lobby.rows[0]?.csrep?.trustScore).toBe(99));
     const row = controller.state.lobby.rows[0];
-    expect(controller.state.csrep).toEqual({ reachable: true, enabled: true });
+    expect(controller.state.csrep).toMatchObject({ reachable: true, enabled: true });
     expect(row.reputation?.tier).toBe("NORMAL");
     expect(row.reputation?.score).toBe(69);
     expect(row.classification).toBe("NORMAL");
@@ -299,6 +336,7 @@ describe("Controller and CSRep", () => {
       store: { load: () => ({}), save: () => {} },
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
+      csrepDelayMs: 0,
     });
 
     controller.start();
@@ -323,6 +361,7 @@ describe("Controller and CSRep", () => {
       store: { load: () => saved, save: (st) => { saved = st as Record<string, unknown>; } },
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
+      csrepDelayMs: 0,
     });
     expect(controller.state.csrep.enabled).toBe(false);
 
@@ -350,6 +389,7 @@ describe("Controller and CSRep", () => {
       store: { load: () => ({}), save: () => {} },
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
+      csrepDelayMs: 0,
     });
 
     controller.start();
@@ -376,6 +416,7 @@ describe("Controller and CSRep", () => {
       lobby: { debounceMs: 0 },
       fetchImpl: (async () => jsonResponse({ error: "no" }, leetifyStatus)) as unknown as typeof fetch,
       csrepFetchImpl: (async () => new Response(SAMPLE_CSREP_HTML)) as unknown as typeof fetch,
+      csrepDelayMs: 0,
       csst: fakeSite<CsstPage>(() => missed("unavailable", "HTTP 500")),
     });
     controller.start();
@@ -408,6 +449,7 @@ describe("Controller and CSRep", () => {
       store: { load: () => ({}), save: () => {} },
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
+      csrepDelayMs: 0,
     });
 
     controller.start();
@@ -477,6 +519,7 @@ describe("Controller and CSRep", () => {
       lobby: { debounceMs: 0 },
       fetchImpl: fetchImpl as unknown as typeof fetch,
       csrepFetchImpl: csrepFetch as unknown as typeof fetch,
+      csrepDelayMs: 0,
       csst: csstWith(() => null, () => gate),
     });
 

@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CsrepSite } from "../src/main/csrep";
+import { CsrepSite, type CsrepProfile } from "../src/main/csrep";
 import { CsstSite, type CsstPage } from "../src/main/csst";
 import { FaceitClient } from "../src/main/faceit";
 import { LeetifyClient } from "../src/main/leetify";
 import type { LobbyAnswer } from "../src/main/lobby";
-import { ENRICHMENT_RECHECK_MS, lookupLobbyPlayers, type LobbyLookupDeps } from "../src/main/lobby-lookup";
+import { BUSY_RECHECK_MS, ENRICHMENT_RECHECK_MS, lookupLobbyPlayers, type LobbyLookupDeps } from "../src/main/lobby-lookup";
 import { dataOf, missed, NO_SOURCE, WatchedSource, type PlayerSource } from "../src/main/player-source";
 import { AVERAGE } from "./profiles";
 import { csstWith, fakeSource } from "./sources";
@@ -67,10 +67,18 @@ describe("a site's hiccup isn't remembered as 'no data'", () => {
     expect(out[0].csst?.premier).toBe(26235);
   });
 
-  it("asks again soon about the players csrep.gg turned away after the first one", async () => {
+  it("asks csrep.gg, which has time for a few at once, about strangers before us and our friends", async () => {
+    const csrep = fakeSource<CsrepProfile>(() => missed("busy", "HTTP 429"));
+    const csst = fakeSource<CsstPage>(() => ({ kind: "nothing" }));
+    await lookupLobbyPlayers(deps({ csrep, csst, known: new Set([IDS[0], IDS[2]]) }), IDS);
+    expect(csrep.calls).toEqual([[IDS[1], IDS[3], IDS[0], IDS[2]]]);
+    expect(csst.calls).toEqual([IDS]);
+  });
+
+  it("asks again in a minute about the players csrep.gg had no time for", async () => {
     const out = await lookupLobbyPlayers(deps({ csrep: csrepSite((id) => (id === ID(1) ? csrepPage(id) : new Response("", { status: 429 }))) }), IDS);
     expect(out[0].csrep?.trustScore).toBe(88);
-    expect(rechecks(out)).toEqual([undefined, SOON, SOON, SOON]);
+    expect(rechecks(out)).toEqual([undefined, BUSY_RECHECK_MS, BUSY_RECHECK_MS, BUSY_RECHECK_MS]);
   });
 
   it("keeps CSRep for the players read before Cloudflare stepped in, and asks again soon only for the rest", async () => {

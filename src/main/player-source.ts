@@ -12,10 +12,11 @@ import { warn } from "./logger";
  * Why a site has no answer for a player:
  * - "check": Cloudflare wants the person to pass its check;
  * - "key": the site refused the API key, so asking again won't help until it is changed;
+ * - "busy": the site says it is asked too much (HTTP 429), so it is left alone for now;
  * - "unavailable": the site didn't answer, or answered with an error;
  * - "broken": the app couldn't make sense of the answer (a bug here, or the site changed).
  */
-export type MissReason = "check" | "key" | "unavailable" | "broken";
+export type MissReason = "check" | "key" | "busy" | "unavailable" | "broken";
 
 export interface Missed {
   kind: "missed";
@@ -68,6 +69,8 @@ function errorText(e: unknown): string {
 // ------------------------------------------------------------------ for the adapters
 
 const STEAM64_RE = /^\d{17}$/;
+/** What a site says to one player's question and would say to all of them. */
+const STOPPING: ReadonlySet<MissReason> = new Set<MissReason>(["check", "key", "busy"]);
 
 /** How hard a site may be asked. */
 export interface Pace {
@@ -80,8 +83,8 @@ export interface Pace {
 }
 
 /**
- * Asks a site about each player at its pace. The check and a refused key are the same for everybody, so they stop the
- * batch: whoever wasn't asked yet is missed for the same reason. Any other failure costs only its own player.
+ * Asks a site about each player at its pace. The check, a refused key and "too many requests" are the same for everybody, so
+ * they stop the batch: whoever wasn't asked yet is missed for the same reason. Any other failure costs only its own player.
  */
 export async function askEach<T>(
   steamIds: string[],
@@ -101,7 +104,7 @@ export async function askEach<T>(
     const id = queue[next++];
     const answer = await ask(id).catch((e: unknown) => missed("broken", errorText(e)));
     out.set(id, answer);
-    if (answer.kind === "missed" && (answer.reason === "check" || answer.reason === "key")) stopped ??= answer;
+    if (answer.kind === "missed" && STOPPING.has(answer.reason)) stopped ??= answer;
   };
   const pause = (): Promise<void> => {
     const ms = pace.delayMs ?? 0;
@@ -134,18 +137,23 @@ export interface SourceStatus {
   state: "ok" | "check" | "key" | "unavailable";
   /** What happened, in one line; null when it is fine. */
   detail: string | null;
+  /** It had no time for some of the players (HTTP 429): they are asked about again in a minute. */
+  busy?: boolean;
 }
 
 /** A site that answered for anybody is fine, unless it wants its check passed or refuses the key. */
 function statusOf(answers: Iterable<PlayerAnswer<unknown>>): SourceStatus {
   let settled = false;
+  let busy = false;
   let unavailable: Missed | null = null;
   for (const a of answers) {
     if (a.kind !== "missed") settled = true;
+    else if (a.reason === "busy") busy = true;
     else if (a.reason === "check" || a.reason === "key") return { state: a.reason, detail: a.detail };
     else unavailable ??= a;
   }
-  return unavailable && !settled ? { state: "unavailable", detail: unavailable.detail } : { state: "ok", detail: null };
+  if (unavailable && !settled) return { state: "unavailable", detail: unavailable.detail };
+  return busy ? { state: "ok", detail: null, busy } : { state: "ok", detail: null };
 }
 
 /** What a site said about a player isn't asked for again for this long (ms). */

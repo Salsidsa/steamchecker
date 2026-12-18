@@ -12,6 +12,8 @@ import { dataOf, NOTHING, isSettled, type PlayerAnswer, type PlayerAnswers, type
 
 /** A player one of the sites missed is asked again after this long (ms). */
 export const ENRICHMENT_RECHECK_MS = 3 * 60_000;
+/** The same for a player a site had no time for (it takes a few a minute). */
+export const BUSY_RECHECK_MS = 60_000;
 
 export interface LobbyLookupDeps {
   leetify: LeetifyClient;
@@ -19,6 +21,8 @@ export interface LobbyLookupDeps {
   /** Its Leetify numbers are also Leetify's fallback, so csst.at is asked once per player. */
   csst: PlayerSource<CsstPage>;
   faceit: PlayerSource<FaceitRankInfo>;
+  /** Us and our friends: asked about last where a site has time for only a few players at once (csrep.gg). */
+  known?: ReadonlySet<string>;
   leetifyConcurrency?: number;
   /** Leave Leetify out: it wants a key and there is none. */
   skipLeetify: boolean;
@@ -67,9 +71,9 @@ export async function lookupLobbyPlayers(
       next = enrichAnswerWithCsst(next, dataOf(fromCsst)?.summary ?? undefined);
       // FACEIT is asked only about the players nobody else had a level for: no answer there means nothing.
       const again = owes(d.csrep, fromCsrep) || owes(d.csst, fromCsst) || (!!fromFaceit && owes(d.faceit, fromFaceit));
-      return again && !next.transient
-        ? { ...next, recheckAfterMs: Math.min(next.recheckAfterMs ?? ENRICHMENT_RECHECK_MS, ENRICHMENT_RECHECK_MS) }
-        : next;
+      const busy = [fromCsrep, fromCsst, fromFaceit].some((x) => x?.kind === "missed" && x.reason === "busy");
+      const soon = busy ? BUSY_RECHECK_MS : ENRICHMENT_RECHECK_MS;
+      return again && !next.transient ? { ...next, recheckAfterMs: Math.min(next.recheckAfterMs ?? soon, soon) } : next;
     });
   const reEmit = () => {
     if (!lobbyDone && earlyAnswers && onEarly) onEarly(enrich(earlyAnswers));
@@ -86,7 +90,8 @@ export async function lookupLobbyPlayers(
     }));
   };
 
-  const csrepPromise = ask(d.csrep, steamIds).then((answers) => {
+  const strangersFirst = [...steamIds.filter((id) => !d.known?.has(id)), ...steamIds.filter((id) => d.known?.has(id))];
+  const csrepPromise = ask(d.csrep, strangersFirst).then((answers) => {
     csrep = answers;
     if (answers.size > 0) reEmit();
   });

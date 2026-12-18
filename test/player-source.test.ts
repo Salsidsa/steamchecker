@@ -35,7 +35,7 @@ describe("askEach", () => {
     expect(out.get(ID(3))).toEqual({ kind: "missed", reason: "broken", detail: "parser bug" });
   });
 
-  it.each(["check", "key"] as const)("stops at %s, and whoever is left is missed for the same reason", async (reason) => {
+  it.each(["check", "key", "busy"] as const)("stops at %s, and whoever is left is missed for the same reason", async (reason) => {
     const ask = vi.fn(async (id: string) => (id === ID(2) ? missed(reason, "stop") : data(id)));
     const out = await askEach(IDS, ask, { concurrency: 1 });
     expect(ask).toHaveBeenCalledTimes(2);
@@ -90,6 +90,15 @@ describe("WatchedSource", () => {
     expect(out.get(ID(1))).toEqual(data("one"));
     expect(out.get(ID(2))).toEqual(NOTHING);
     expect(out.get(ID(3))).toEqual(data("late"));
+  });
+
+  it("says when the site had no time for everybody, which is no failure of its", async () => {
+    const statuses: SourceStatus[] = [];
+    const site = fakeSource<string>((id) => (id === ID(1) ? data("x") : missed("busy", "HTTP 429")));
+    const watched = new WatchedSource("site", site, { onStatus: (s) => statuses.push(s) });
+    await watched.lookup([ID(1), ID(2)]);
+    await watched.lookup([ID(3)]);
+    expect(statuses).toEqual([{ state: "ok", detail: null, busy: true }, { state: "ok", detail: null, busy: true }]);
   });
 
   it("doesn't remember an unfinished answer: the next look asks the site again", async () => {

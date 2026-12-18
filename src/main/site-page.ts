@@ -20,6 +20,7 @@ export async function readSitePage(fetchImpl: FetchImpl, url: string, timeoutMs:
   }
   if (isChallengeResponse(res.status, res.headers.get("cf-mitigated"), body))
     return missed("check", "нужна проверка Cloudflare");
+  if (res.status === 429) return missed("busy", "сайт просит подождать (HTTP 429)");
   if (!res.ok) return missed("unavailable", `HTTP ${res.status}`);
   return { kind: "data", data: body };
 }

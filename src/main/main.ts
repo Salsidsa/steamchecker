@@ -20,6 +20,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { BrowserFetcher } from "./browser-fetch";
 import { Controller, CSREP_HOST, CSST_HOST, type SettingsStore } from "./controller";
+import { CSREP_READY, CSREP_WINDOWS } from "./csrep";
 import { CSST_READY, CSST_RENDER_MS, CsstSite } from "./csst";
 import { EncounterBook } from "./encounters";
 import { logLine, setLogFile } from "./logger";
@@ -466,6 +467,8 @@ if (!app.requestSingleInstanceLock()) {
     if (arg("record")) console.log("recording to", record(source, join(app.getPath("userData"), "recordings")));
     // csrep.gg and csst.at: Chromium's network stack with the cookies of a session that has passed Cloudflare's check.
     const sites = new BrowserFetcher({
+      ready: { [CSREP_HOST]: CSREP_READY },
+      limits: { [CSREP_HOST]: CSREP_WINDOWS },
       onStatus: (host, status) => {
         logLine(`site ${host}: ${status}`);
         if (!controller) return;

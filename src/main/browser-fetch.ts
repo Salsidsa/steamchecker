@@ -1,7 +1,11 @@
 // Fetching csrep.gg and csst.at through Electron's own Chromium, so Cloudflare's check can be passed.
 //
 // One persistent session ("persist:cf") keeps the cf_clearance cookies across restarts. Requests go out with
-// session.fetch: Chromium's network stack, the session's cookies, and the same plain-Chrome User-Agent as its windows.
+// session.fetch: Chromium's network stack, the session's cookies, and the same User-Agent as its windows.
+//
+// That User-Agent is Electron's own, app name included. Don't replace it: session.setUserAgent doesn't reach a page's
+// workers, so Cloudflare's check sees two names in one visit and rejects everybody, the person's own click included
+// (csrep.gg, up to 1.0.6). Going by its real name, the app is let in, mostly without a click.
 //
 // When an answer is Cloudflare's challenge, a *hidden* window opens the page and lets Chromium pass it. Some sites (from
 // some networks) want a click on "Verify you are human": a hidden window can't do that, and the app never clicks it for
@@ -16,14 +20,15 @@ import { BrowserWindow, session as electronSession, type Session } from "electro
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  chromeUserAgent,
   isChallengeDocument,
   isChallengeResponse,
   SiteCheckGate,
   Slots,
   withChallengeSolver,
+  WindowBudget,
   withPageFallback,
   type FetchImpl,
+  type WindowLimit,
 } from "./cloudflare";
 import { debug, logLine, warn } from "./logger";
 
@@ -34,6 +39,8 @@ const HIDDEN_TIMEOUT_MS = 20_000;
 const VISIBLE_TIMEOUT_MS = Number(process.env.CF_INTERACTIVE_TIMEOUT_MS) || 180_000;
 /** After a site wanted a click, hidden tries wait this long (unless the person passes the check first). */
 const HIDDEN_RETRY_MS = 10 * 60_000;
+/** HTTP "Too Many Requests". */
+const TOO_MANY = 429;
 /** Windows open at once, all tasks together (each is a whole Chromium page). */
 const MAX_WINDOWS = 2;
 const POLL_MS = 400;
@@ -47,10 +54,16 @@ export type SiteStatus = "ok" | "needs-check";
 export interface BrowserFetcherEvents {
   /** A site started wanting the person to pass its check ("needs-check"), or let us through again ("ok"). */
   onStatus?: (host: string, status: SiteStatus) => void;
+  /** Per site, when a page of it is complete enough to read: a JavaScript expression run in the page. Default: once loaded. */
+  ready?: Record<string, string>;
+  /** Per site, how many of its pages may be opened in hidden windows in how long. Default: no limit. */
+  limits?: Record<string, WindowLimit>;
 }
 
 /** What renderPage read from the window: the document's HTML once the page (not the challenge) has loaded. */
 export interface RenderedPage {
+  /** The HTTP status the page came with. */
+  status: number;
   url: string;
   title: string;
   html: string;
@@ -111,8 +124,14 @@ function stateScript(readyScript: string): string {
   })()`;
 }
 
+/**
+ * The page's HTML without what nobody reads here: scripts, styles, and the cookie consent dialog, which lists a thousand
+ * advertisers in 4.7 MB of markup and stood before everything else on csrep.gg (seen 2026-12-18).
+ */
 const HTML_SCRIPT = `(() => {
-  const html = document.documentElement ? document.documentElement.outerHTML : "";
+  const copy = document.documentElement ? document.documentElement.cloneNode(true) : null;
+  if (copy) for (const el of copy.querySelectorAll('script, style, noscript, [id^="CybotCookiebot"]')) el.remove();
+  const html = copy ? copy.outerHTML : "";
   return html.length > ${MAX_HTML_CHARS} ? html.slice(0, ${MAX_HTML_CHARS}) : html;
 })()`;
 
@@ -123,16 +142,17 @@ export class BrowserFetcher {
   readonly fetch: FetchImpl;
   private readonly gate = new SiteCheckGate(HIDDEN_RETRY_MS);
   private readonly windows = new Slots(MAX_WINDOWS);
+  private readonly budget: WindowBudget;
   private readonly sessionFetch: FetchImpl;
   /** The visible check per site, so a second press of the button doesn't open another window. */
   private readonly checks = new Map<string, Promise<boolean>>();
   /** Pages windows have just loaded, by URL (a solved challenge's page, reused by the page fallback). */
-  private readonly recentPages = new Map<string, { html: string; at: number }>();
+  private readonly recentPages = new Map<string, { page: RenderedPage; at: number }>();
 
   constructor(private readonly events: BrowserFetcherEvents = {}, partition = CF_PARTITION) {
+    this.budget = new WindowBudget(events.limits ?? {});
     this.session = electronSession.fromPartition(partition);
-    this.userAgent = chromeUserAgent(process.versions.chrome ?? "140", process.platform);
-    this.session.setUserAgent(this.userAgent);
+    this.userAgent = this.session.getUserAgent();
     // The pages need no camera, notifications or the like.
     this.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
     this.sessionFetch = (input, init) =>
@@ -148,8 +168,8 @@ export class BrowserFetcher {
     // a page request then takes its HTML from a window.
     this.fetch = withPageFallback(solving, async (url) => {
       const recent = this.recentPages.get(url);
-      if (recent && Date.now() - recent.at < RECENT_PAGE_MS) return recent.html;
-      return (await this.renderPage(url))?.html ?? null;
+      if (recent && Date.now() - recent.at < RECENT_PAGE_MS) return recent.page;
+      return this.renderPage(url);
     });
   }
 
@@ -182,24 +202,31 @@ export class BrowserFetcher {
   /**
    * Opens a page in a hidden window of the session and gives back its HTML once Cloudflare's challenge is gone and
    * `readyScript` (a JavaScript expression run in the page) is true. Null when it didn't get there, or when the site is
-   * known to want a click (it is left alone until the person passes its check).
+   * known to want a click (it is left alone until the person passes its check). Status 429 without a window when the site
+   * has had all the pages it puts up with for now.
    */
-  async renderPage(pageUrl: string, readyScript = "true", timeoutMs = HIDDEN_TIMEOUT_MS): Promise<RenderedPage | null> {
+  async renderPage(pageUrl: string, readyScript = this.events.ready?.[hostOf(pageUrl)] ?? "true", timeoutMs = HIDDEN_TIMEOUT_MS): Promise<RenderedPage | null> {
     const host = hostOf(pageUrl);
     if (!this.gate.mayTryHidden(host)) return null;
+    if (!this.budget.take(host)) return { status: TOO_MANY, url: pageUrl, title: "", html: "" };
     const o = await this.open(pageUrl, { visible: false, readyScript, timeoutMs });
+    if (o.kind === "ok" && o.page.status === TOO_MANY) {
+      logLine(`hidden window ${pageUrl}: too many requests`);
+      this.budget.refused(host);
+      return o.page;
+    }
     if (o.kind === "needs-click") this.noteNeedsClick(host);
     if (o.kind !== "ok") {
       logLine(`hidden window ${pageUrl}: ${o.kind}`);
       return null;
     }
-    this.recentPages.set(pageUrl, { html: o.page.html, at: Date.now() });
+    this.recentPages.set(pageUrl, { page: o.page, at: Date.now() });
     for (const [url, p] of this.recentPages) if (Date.now() - p.at > RECENT_PAGE_MS) this.recentPages.delete(url);
     return o.page;
   }
 
   private async solveHidden(pageUrl: string): Promise<boolean> {
-    return (await this.renderPage(pageUrl)) !== null;
+    return ((await this.renderPage(pageUrl))?.status ?? TOO_MANY) !== TOO_MANY;
   }
 
   /** Cloudflare's clearance cookie for the site is in the session. */
@@ -259,6 +286,8 @@ export class BrowserFetcher {
     wc.on("will-navigate", stayOnSite);
     wc.on("will-redirect", stayOnSite);
     wc.setAudioMuted(true);
+    let status = 200;
+    wc.on("did-navigate", (_e, _url, code) => { if (code >= 200 && code <= 599) status = code; });
     if (o.visible) {
       win.center();
       win.show();
@@ -269,12 +298,15 @@ export class BrowserFetcher {
       for (;;) {
         if (win.isDestroyed()) return { kind: "closed" };
         const state = await this.pageState(win, host, o.readyScript);
-        if (state && !state.challenged && state.ready) {
+        // "Too many requests" comes with a challenge of its own; passing that isn't what the site asks for.
+        if (state && !o.visible && status === TOO_MANY) return { kind: "ok", page: { status, url: state.url, title: state.title, html: "" } };
+        // An error page has nothing to wait for.
+        if (state && !state.challenged && (state.ready || status >= 400)) {
           const html = await this.pageHtml(win);
           if (html === null) return { kind: "closed" };
           if (!isChallengeDocument(state.title, html)) {
             debug("cf", "page ready:", pageUrl, `${html.length} chars`, `${Date.now() - started} ms`);
-            return { kind: "ok", page: { url: state.url, title: state.title, html } };
+            return { kind: "ok", page: { status, url: state.url, title: state.title, html } };
           }
         }
         const elapsed = Date.now() - started;
@@ -282,6 +314,9 @@ export class BrowserFetcher {
           await this.screenshot(win, "timeout");
           // Still the challenge after all this time in a hidden window: it wants a click.
           if (!o.visible && state?.challenged) return { kind: "needs-click" };
+          // The site itself, not all of it there yet: what did load is worth more than nothing.
+          const html = state && !state.challenged ? await this.pageHtml(win) : null;
+          if (state && html !== null) return { kind: "ok", page: { status, url: state.url, title: state.title, html } };
           warn("cf", `Gave up on ${pageUrl} after ${elapsed} ms`);
           return { kind: "timeout" };
         }
@@ -300,7 +335,8 @@ export class BrowserFetcher {
   private async pageState(win: BrowserWindow, host: string, readyScript: string): Promise<PageState | null> {
     if (win.isDestroyed()) return null;
     const wc = win.webContents;
-    if (wc.isLoading() || !onSite(wc.getURL(), host)) return null;
+    // The page itself, not its frames: an advert may keep loading for as long as anyone looks.
+    if (wc.isLoadingMainFrame() || !onSite(wc.getURL(), host)) return null;
     try {
       const state = (await wc.executeJavaScript(stateScript(readyScript))) as PageState;
       return onSite(state.url, host) ? state : null;

@@ -189,13 +189,30 @@ Steam IDs, get an answer for each of them. There are three kinds of answer, and 
 
 - `data`: what the site says about the player.
 - `nothing`: the site answered that it doesn't know the player. Worth remembering (the lobby cache's 6 hours).
-- `missed`: the site said nothing (Cloudflare's `check`, a refused `key`, `unavailable`, or an answer the app couldn't read,
+- `missed`: the site said nothing (Cloudflare's `check`, a refused `key`, `busy` for "too many requests", `unavailable`, or an answer the app couldn't read,
   `broken`). The player is asked about again after `ENRICHMENT_RECHECK_MS` (3 minutes), except after a refused key.
 
 A lookup never throws and never leaves a player out. `askEach` holds the rules the adapters share (pace, one player's
 failure costs only that player, the check and a refused key stop the batch); `site-page.ts` reads one page of a site behind
 Cloudflare. The controller wraps each adapter in a `WatchedSource`, which reports how the site fared to the window and
 remembers what it said for 30 minutes, so looking a player up again for one site's sake costs the others no request.
+
+### csrep.gg (`src/main/csrep.ts`)
+
+Read once per player from `https://csrep.gg/player/<steamId>`, through `browser-fetch.ts`.
+
+**The app goes by its own name.** Electron's User-Agent is left as it is, app name included. Up to 1.0.6 the session called itself
+plain Chrome; `session.setUserAgent` doesn't reach a page's workers, so Cloudflare's check saw two names in one visit, gave the
+person a clearance for their click, and then refused it, over and over. Under its real name the app is let in, mostly
+without a click. Don't disguise it again.
+
+**Windows.** Cloudflare lets a window of the session in but still refuses plain requests, so after the first refusal the site is
+asked through hidden windows alone for an hour (`withPageFallback`). `CSREP_READY` waits for the scores and the anomaly checks. The
+page's scripts, styles and its 4.7 MB cookie consent dialog are dropped before it is read.
+
+**Pace.** A page in a window makes csrep.gg answer a dozen requests, and it says 429 after about five of them in a row.
+`CSREP_WINDOWS` keeps to five in two minutes; the other players are `busy`, show "в очереди", and are asked about a minute later.
+Strangers come first, us and our friends last. A 429 stops the batch at once.
 
 ### csst.at (`src/main/csst.ts`)
 

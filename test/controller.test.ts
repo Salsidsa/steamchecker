@@ -765,6 +765,18 @@ describe("Controller", () => {
       c.stop();
     });
 
+    it("puts us and our friends last in csrep.gg's queue", async () => {
+      const src = new FakeSource();
+      const asked: string[] = [];
+      const csrepFetchImpl = (async (url: string) => { asked.push(/\d{17}/.exec(String(url))![0]); return new Response("Player not found", { status: 404 }); }) as unknown as typeof fetch;
+      const { c } = setup({}, src, { csrepFetchImpl, csrepDelayMs: 0 });
+      c.start();
+      src.send({ localSteamId: P(0).steamId, players: [P(0), { ...P(1), friend: true }, P(2), P(3)] });
+      await vi.advanceTimersByTimeAsync(200);
+      expect([asked.slice(0, 2).sort(), asked.slice(2).sort()]).toEqual([[P(2).steamId, P(3).steamId], [P(0).steamId, P(1).steamId]]);
+      c.stop();
+    });
+
     it("counts matches, not players checked by hand with no match on", () => {
       const src = new FakeSource();
       const encounters = book({});

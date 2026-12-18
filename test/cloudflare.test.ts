@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   challengePageFor,
-  chromeUserAgent,
   isChallengeDocument,
   isChallengeResponse,
   withChallengeSolver,
@@ -60,18 +59,6 @@ describe("isChallengeDocument", () => {
 
   it("is false for the real page", () => {
     expect(isChallengeDocument("Player | CSRep.gg", "<html><body><h1>Trust Score</h1></body></html>")).toBe(false);
-  });
-});
-
-describe("chromeUserAgent", () => {
-  it("builds a reduced Chrome UA for Windows without Electron or app tokens", () => {
-    const ua = chromeUserAgent("140.0.7339.80", "win32");
-    expect(ua).toBe("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36");
-    expect(ua).not.toMatch(/Electron|cs2clean|steamchecker/i);
-  });
-
-  it("uses an X11 platform token on Linux", () => {
-    expect(chromeUserAgent("140.0.7339.80", "linux")).toContain("(X11; Linux x86_64)");
   });
 });
 
@@ -237,7 +224,7 @@ describe("withPageFallback", () => {
 
   it("gives the page a browser window loaded when plain requests still get the challenge", async () => {
     const { withPageFallback } = await import("../src/main/cloudflare");
-    const render = vi.fn(async () => "<html><body>Trust Score 99%</body></html>");
+    const render = vi.fn(async () => ({ html: "<html><body>Trust Score 99%</body></html>", status: 200 }));
     const f = withPageFallback(async () => challenged(), render);
     const res = await f("https://csrep.gg/player/1", { headers: { Accept: "text/html" } });
     expect(res.status).toBe(200);
@@ -247,7 +234,7 @@ describe("withPageFallback", () => {
 
   it("leaves a request that got its page alone", async () => {
     const { withPageFallback } = await import("../src/main/cloudflare");
-    const render = vi.fn(async () => "x");
+    const render = vi.fn(async () => ({ html: "x", status: 200 }));
     const f = withPageFallback(async () => response("real"), render);
     expect(await (await f("https://csrep.gg/player/1", { headers: { Accept: "text/html" } })).text()).toBe("real");
     expect(render).not.toHaveBeenCalled();
@@ -255,7 +242,7 @@ describe("withPageFallback", () => {
 
   it("only stands in for page requests, not for API or fragment requests", async () => {
     const { withPageFallback } = await import("../src/main/cloudflare");
-    const render = vi.fn(async () => "x");
+    const render = vi.fn(async () => ({ html: "x", status: 200 }));
     const f = withPageFallback(async () => challenged(), render);
     const res = await f("https://csrep.gg/api/players?ids=1", { headers: { Accept: "application/json" } });
     expect(res.status).toBe(403);
@@ -268,6 +255,77 @@ describe("withPageFallback", () => {
     const res = await f("https://csrep.gg/player/1", { headers: { Accept: "text/html" } });
     expect(res.status).toBe(403);
     expect(await res.text()).toContain("_cf_chl_opt");
+  });
+});
+
+describe("WindowBudget", () => {
+  it("lets a site's pages through up to its number, and again once the time is over", async () => {
+    const { WindowBudget } = await import("../src/main/cloudflare");
+    let now = 1_000_000;
+    const b = new WindowBudget({ "csrep.gg": { pages: 2, perMs: 60_000 } }, () => now);
+    expect([b.take("csrep.gg"), b.take("csrep.gg"), b.take("csrep.gg")]).toEqual([true, true, false]);
+    now += 30_000;
+    expect(b.take("csrep.gg")).toBe(false);
+    now += 31_000;
+    expect([b.take("csrep.gg"), b.take("csrep.gg"), b.take("csrep.gg")]).toEqual([true, true, false]);
+  });
+
+  it("leaves a site alone for its whole time once it said it was too much", async () => {
+    const { WindowBudget } = await import("../src/main/cloudflare");
+    let now = 1_000_000;
+    const b = new WindowBudget({ "csrep.gg": { pages: 5, perMs: 60_000 } }, () => now);
+    b.take("csrep.gg");
+    b.refused("csrep.gg");
+    now += 59_000;
+    expect(b.take("csrep.gg")).toBe(false);
+    now += 2_000;
+    expect(b.take("csrep.gg")).toBe(true);
+  });
+
+  it("doesn't limit a site without a number", async () => {
+    const { WindowBudget } = await import("../src/main/cloudflare");
+    const b = new WindowBudget({}, () => 0);
+    b.refused("csst.at");
+    for (let i = 0; i < 50; i++) expect(b.take("csst.at")).toBe(true);
+  });
+});
+
+describe("withPageFallback for a site that answers only a window", () => {
+  const ask = { headers: { Accept: "text/html" } };
+  const setup = async (rendered: () => { html: string; status: number } | null) => {
+    const { withPageFallback } = await import("../src/main/cloudflare");
+    let now = 0;
+    const plain = vi.fn(async () => response(CHALLENGE_HTML, 403, { "cf-mitigated": "challenge" }));
+    const render = vi.fn(async () => rendered());
+    return { f: withPageFallback(plain, render, () => now), plain, render, wait: (ms: number) => { now += ms; } };
+  };
+
+  it("stops sending the requests that only get the challenge, and tries one again after an hour", async () => {
+    const { f, plain, render, wait } = await setup(() => ({ html: "page", status: 200 }));
+    for (let i = 1; i <= 3; i++) expect(await (await f(`https://csrep.gg/player/${i}`, ask)).text()).toBe("page");
+    expect(plain).toHaveBeenCalledTimes(1);
+    expect(render).toHaveBeenCalledTimes(3);
+    await f("https://csst.at/profile/1", ask); // another site is asked its own way
+    expect(plain).toHaveBeenCalledTimes(2);
+    wait(61 * 60_000);
+    await f("https://csrep.gg/player/4", ask);
+    expect(plain).toHaveBeenCalledTimes(3);
+  });
+
+  it("asks plainly again as soon as the window is turned away too", async () => {
+    let page: { html: string; status: number } | null = { html: "page", status: 200 };
+    const { f, plain } = await setup(() => page);
+    await f("https://csrep.gg/player/1", ask);
+    page = null;
+    expect((await f("https://csrep.gg/player/2", ask)).status).toBe(403);
+    expect(plain).toHaveBeenCalledTimes(2);
+  });
+
+  it("passes on what the site said to the window: no such page, or too many requests", async () => {
+    for (const status of [404, 429]) {
+      const { f } = await setup(() => ({ html: "sorry", status }));
+      expect((await f("https://csrep.gg/player/1", ask)).status).toBe(status);
+    }
   });
 });
 

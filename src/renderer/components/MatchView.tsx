@@ -7,7 +7,7 @@ import { groupColor } from "../group-color";
 import { GroupStack } from "../group-stack";
 import { metText, PlayerClass } from "../parts";
 import { PlayerRanks } from "../ranks";
-import { CsrepLine, CsstLine, MissingLine } from "../lobby-board";
+import { CsrepLine, csrepMissing, CsstLine, MissingLine } from "../lobby-board";
 import { PlayerDetailsModal } from "./PlayerDetailsModal";
 
 const MODES: Record<string, string> = {
@@ -102,7 +102,7 @@ export function MatchView({ s }: { s: AppState }) {
 
         {rows.length > 0 ? (
           <div style={{ marginTop: 14 }}>
-            <LobbyTable rows={rows} checks={s.sitesNeedingCheck} onInspect={setSelectedSlot} />
+            <LobbyTable rows={rows} noCsrep={csrepMissing(s)} onInspect={setSelectedSlot} />
             {s.game.source === "steam" && !checkedOnly && (
               <p className="xs muted" style={{ margin: "12px 0 0", lineHeight: 1.45 }}>
                 Игроки берутся из списка «Недавние игроки» Steam, поэтому команды неизвестны. Автоматически проверяются
@@ -183,7 +183,7 @@ function AddPlayerForm() {
   );
 }
 
-function LobbyTable({ rows, checks, onInspect }: { rows: LobbyRow[]; checks: string[]; onInspect: (slot: number) => void }) {
+function LobbyTable({ rows, noCsrep, onInspect }: { rows: LobbyRow[]; noCsrep: string; onInspect: (slot: number) => void }) {
   const { groupSizes, teams } = useMemo(() => {
     const sizes = new Map<string, number>();
     const ct: LobbyRow[] = [];
@@ -223,7 +223,7 @@ function LobbyTable({ rows, checks, onInspect }: { rows: LobbyRow[]; checks: str
               key={r.slot}
               r={r}
               groupSize={r.groupId ? (groupSizes.get(r.groupId) ?? 0) : 0}
-              checks={checks}
+              noCsrep={noCsrep}
               onInspect={onInspect}
             />
           ))}
@@ -236,12 +236,13 @@ function LobbyTable({ rows, checks, onInspect }: { rows: LobbyRow[]; checks: str
 const LobbyLine = memo(function LobbyLine({
   r,
   groupSize,
-  checks,
+  noCsrep,
   onInspect,
 }: {
   r: LobbyRow;
   groupSize: number;
-  checks: string[];
+  /** What to say where CSRep's numbers would be. */
+  noCsrep: string;
   onInspect: (slot: number) => void;
 }) {
   const groupStyle = r.groupId ? { borderLeftColor: groupColor(r.groupId) } : undefined;
@@ -320,7 +321,7 @@ const LobbyLine = memo(function LobbyLine({
       )}
       {r.status === "ok" && (
         <div className="match-stats">
-          <CsrepLine c={r.csrep} missing={checks.includes("csrep.gg") ? "нет доступа (нужна проверка Cloudflare)" : "нет данных"} />
+          <CsrepLine c={r.csrep} missing={noCsrep} />
           <CsstLine c={r.csst} />
         </div>
       )}

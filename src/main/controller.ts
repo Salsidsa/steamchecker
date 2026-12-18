@@ -63,6 +63,8 @@ export interface ControllerDeps {
   faceitKey?: string | null;
   /** The Cloudflare-aware fetch for csrep.gg's pages (main.ts passes browser-fetch.ts's); without it CSRep is off. */
   csrepFetchImpl?: typeof fetch;
+  /** The pause between csrep.gg's pages (ms); its own when left out. */
+  csrepDelayMs?: number;
   /**
    * csst.at (main.ts passes a CsstSite): its summaries go on the rows, and its Leetify numbers are the fallback for
    * players Leetify's API doesn't know. Without it csst.at isn't asked.
@@ -105,7 +107,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.settings = { ...deps.store.load() };
     const key = this.settings.leetifyKey || deps.envKey || null;
     this.leetify = new LeetifyClient(key, deps.fetchImpl);
-    this.csrep = new CsrepSite(deps.csrepFetchImpl ?? null);
+    this.csrep = new CsrepSite(deps.csrepFetchImpl ?? null, { delayMs: deps.csrepDelayMs });
     this.csrep.off = this.settings.csrepEnabled === false;
     const faceitKey = this.settings.faceitKey || deps.faceitKey || null;
     this.faceit = new FaceitClient(faceitKey, deps.fetchImpl);
@@ -490,6 +492,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     return lookupLobbyPlayers({
       leetify: this.leetify,
       ...this.sites,
+      known: new Set((this.lastMatch?.players ?? []).flatMap((p) => ((p.isLocal || p.friend) && p.steamId ? [p.steamId] : []))),
       leetifyConcurrency: this.deps.leetifyConcurrency,
       // Without a key Leetify is left out, but asked again now and then in case it stops wanting one.
       skipLeetify: keyless && Date.now() - this.leetifyKeyAskedAt < LEETIFY_KEY_REPROBE_MS,
@@ -508,8 +511,8 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   private onCsrepStatus(s: SourceStatus): void {
     if (!this.csrep.enabled) return; // switched off while it was being asked
     this.followCheck(CSREP_HOST, s);
-    const reachable = s.state === "ok";
-    if (this.state.csrep.reachable !== reachable) this.update({ csrep: { ...this.state.csrep, reachable } });
+    const reachable = s.state === "ok", busy = s.busy === true;
+    if (this.state.csrep.reachable !== reachable || this.state.csrep.busy !== busy) this.update({ csrep: { ...this.state.csrep, reachable, busy } });
   }
 
   private onCsstStatus(s: SourceStatus): void {

@@ -2,7 +2,7 @@
 // session, which keeps the cf_clearance cookie the person earned by passing Cloudflare's check once.
 
 import type { CsrepSummary } from "../shared/types";
-import type { FetchImpl } from "./cloudflare";
+import type { FetchImpl, WindowLimit } from "./cloudflare";
 import { parseCsrepHtml, type CsrepProfile } from "./csrep-parse";
 import { askEach, missed, NOTHING, type PlayerAnswer, type PlayerAnswers, type PlayerSource } from "./player-source";
 import { readSitePage } from "./site-page";
@@ -13,6 +13,24 @@ const PLAYER_PAGE = "https://csrep.gg/player";
 /** One page, with room for a hidden window to pass Cloudflare's check first (browser-fetch.ts). */
 const PAGE_TIMEOUT_MS = 45_000;
 const DELAY_MS = 1000;
+/**
+ * The pages csrep.gg lets one visitor open in a window before it says "too many requests": five in a row went through and the
+ * sixth didn't, and a minute later there was room for three (2026-12-18). The other players wait their turn. Plain requests
+ * aren't limited here.
+ */
+export const CSREP_WINDOWS: WindowLimit = { pages: 5, perMs: 120_000 };
+
+/**
+ * When a player's page, opened in a window, is complete enough to read: the scores come first, the anomaly checks in a
+ * request of their own. After 5 seconds the scores will do, and after 12 whatever there is. The stats (K/D and the like) come
+ * later still and aren't waited for: csst.at has them. A JavaScript expression run in the page (browser-fetch.ts).
+ */
+export const CSREP_READY = `(() => {
+  const text = document.body ? document.body.innerText : "";
+  if (/player not found/i.test(text) || performance.now() > 12000) return true;
+  if (!/Trust Score/i.test(text)) return false;
+  return performance.now() > 5000 || /\\bImpact\\b/i.test(text);
+})()`;
 const CONCURRENCY = 2;
 
 export class CsrepSite implements PlayerSource<CsrepProfile> {
@@ -35,7 +53,8 @@ export class CsrepSite implements PlayerSource<CsrepProfile> {
     const page = await readSitePage(this.fetchImpl, `${PLAYER_PAGE}/${steamId}`, PAGE_TIMEOUT_MS);
     if (page.kind !== "data") return page;
     const profile = parseCsrepHtml(page.data, steamId);
-    return profile ? { kind: "data", data: profile } : NOTHING;
+    if (profile) return { kind: "data", data: profile };
+    return /player not found/i.test(page.data) ? NOTHING : missed("broken", "страница игрока не прочиталась");
   }
 }
 

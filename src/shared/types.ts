@@ -252,6 +252,8 @@ export interface AppState {
     reachable: boolean | null;
     /** Players are looked up on csrep.gg (its pages, through the app's own browser). */
     enabled: boolean;
+    /** csrep.gg takes a few players a minute, and some of these are still waiting for their turn. */
+    busy?: boolean;
   };
   faceit: {
     /** A FACEIT Data API v4 key is saved (or set in FACEIT_API_KEY). */
