@@ -9,10 +9,20 @@ Steam's players list (Steam > View > Players) leaves out people who are already 
 | Option | Setup | Result |
 |--------|-------|--------|
 | **Do nothing** (Steam profile pages) | None | A guess. Friends that have public profiles and are playing the same map as you are added and marked "maybe", but Steam updates that information only about every 10 minutes (on the hour, :10, :20 and so on) |
+| **Open their profile in Steam's overlay** | None | Exact, one click per player. Also finds people who appear offline and aren't your friends |
 | **The `status` command** *(recommended)* | One launch option, and a key to press during a match | Exact. Players are matched to your friends by name |
 | **Steam's debug port** *(advanced)* | Change how Steam starts | Live/automatic retrieval. Read the security note first |
 
 You can use more than one. A friend found by several methods appears once. The order is Steam's players list, then `status`, then the friends list, then profile pages, and the lobby never grows past the mode's size. While a friend is playing CS2 and the match has an empty slot, the app's window says what would find them.
+
+## Opening a profile in Steam's overlay
+
+While the window says "Не видно N из 9", open the missing player's Steam profile from the scoreboard. They join the list at
+once, marked "вручную", and are looked up like anyone else.
+
+- Steam's browser writes the address of every tab it opens to `logs/webhelper.txt` in Steam's folder. The app only reads the new lines of that file.
+- Only in Premier, Competitive and Wingman, and only while a player is missing. Opening another profile, or your own, changes nothing.
+- A player added by mistake is taken off with the bin on their row in the app's window.
 
 ## The `status` command (recommended)
 

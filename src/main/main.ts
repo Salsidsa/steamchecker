@@ -21,6 +21,7 @@ import { dirname, join } from "node:path";
 import { BrowserFetcher } from "./browser-fetch";
 import { Controller, CSREP_HOST, CSST_HOST, type SettingsStore } from "./controller";
 import { CSST_READY, CSST_RENDER_MS, CsstSite } from "./csst";
+import { EncounterBook } from "./encounters";
 import { logLine, setLogFile } from "./logger";
 import { playerCacheFileStore } from "./player-cache";
 import { APP_USER_MODEL_ID, AUTOSTART_ARG, startupMode } from "./startup-mode";
@@ -37,12 +38,13 @@ import { SteamSource } from "./game/steam";
 import { SirenIgnoreList, SIREN_IGNORE_FILE } from "./siren-ignore";
 import type { CoplayResult } from "./steam/coplay";
 import { FRIENDS_WINDOW_URL, FriendsWindowOpener } from "./steam/friends-window";
-import { installGsiConfig, newGsiToken, readActiveSteamId, startGsiServer } from "./steam/gsi";
+import { installGsiConfig, newGsiToken, readActiveSteamId, startGsiServer, steamPath } from "./steam/gsi";
 import { isCs2Running } from "./steam/process";
 import { cefHint, detectCef, findCs2ConsoleLog, friendsHint, profileFallbackWanted, systemCefIo, systemConsoleLog, type CefCapability, type ConsoleLogCapability } from "./steam/capabilities";
 import { MiniprofileStatus } from "./steam/miniprofile";
 import { watchStatusBlocks } from "./steam/console-log";
 import { FriendNameDirectory } from "./steam/friend-names";
+import { watchOverlayProfiles, webhelperLog } from "./steam/overlay-profiles";
 import { findFriendsTarget, listDebugTargets, readFriendUi } from "./steam/steam-ui";
 
 const root = join(__dirname, "..", "..");
@@ -249,6 +251,8 @@ let desktop: BrowserWindow | null = null;
 let controller: Controller;
 /** The player list for the Steam overlay's browser, on 127.0.0.1 (main/web-overlay-server.ts). */
 let webOverlay: WebOverlayServer | null = null;
+/** Follows the profiles opened in Steam's overlay (steam/overlay-profiles.ts). */
+let overlayProfiles: { stop(): void } | null = null;
 
 /** The siren ignore list in the app's data folder (main/siren-ignore.ts); made when the app starts. */
 let sirenIgnore: SirenIgnoreList | null = null;
@@ -490,6 +494,8 @@ if (!app.requestSingleInstanceLock()) {
       // Store (MSIX) installs can't add a plain login item, so they don't offer it.
       startup: app.isPackaged && process.platform === "win32" && !process.windowsStore ? startup : undefined,
       sirenIgnore: () => sirenIgnore!.ids(),
+      // Real matches only: a recording's players were not met.
+      encounters: source.kind === "steam" ? new EncounterBook(join(app.getPath("userData"), "encounters.json")) : undefined,
     });
     controller.on("state", (s) => {
       if (desktop && !desktop.isDestroyed()) desktop.webContents.send("state", s);
@@ -588,6 +594,11 @@ if (!app.requestSingleInstanceLock()) {
     if (mode.notify) notify("SteamChecker запущен", "Программа работает в трее. Нажмите на значок, чтобы открыть окно.");
     if (mode.updated) notify(`SteamChecker обновлён до ${app.getVersion()}`, "Программа работает в трее, как и раньше.");
     controller.start();
+    const steamDir = source.kind === "steam" ? steamPath() : null;
+    if (steamDir)
+      overlayProfiles = watchOverlayProfiles(webhelperLog(steamDir), (url) => {
+        controller.profileOpened(url).catch((e: unknown) => logLine(`opened profile not added: ${e instanceof Error ? e.message : e}`));
+      });
     // CS2 in exclusive fullscreen hides every window over it; Steam's own overlay doesn't. The list is served as a page for
     // its browser (Shift+Tab -> web browser -> pin), on this PC only.
     startWebOverlayServer({ token: webOverlayToken(), ports: WEB_OVERLAY_PORTS, staticDir: rendererDir, getState: () => controller.state })
@@ -608,6 +619,7 @@ if (!app.requestSingleInstanceLock()) {
     tray?.destroy();
     tray = null;
     webOverlay?.close();
+    overlayProfiles?.stop();
     stopCoplayWorker();
     controller?.stop();
   });

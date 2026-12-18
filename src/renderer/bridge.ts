@@ -110,6 +110,8 @@ function simulated(): Bridge {
     steamId: status === "no-steam-id" ? null : String(76561198000000001n + BigInt(slot)),
     groupId: FAKE_GROUPS[slot]?.groupId ?? null,
     groupName: FAKE_GROUPS[slot]?.groupName ?? null,
+    friend: slot === 1 || slot === 3,
+    met: slot === 5 ? { times: 2, last: Date.now() - 5 * 86_400_000 } : slot === 9 ? { times: 1, last: Date.now() - 86_400_000 } : null,
   })) : [];
   let state: AppState = {
     version: "1.0.0",
@@ -136,7 +138,7 @@ function simulated(): Bridge {
         ? "Friends of yours are playing CS2. Run `status` in the CS2 console to find the ones in your match (tip: `bind <key> status` once, then press that key)."
         : null,
     },
-    match: inGame ? { map: "de_mirage", mode: "premier", phase: "warmup" } : null,
+    match: inGame ? { map: "de_mirage", mode: "premier", phase: "warmup", missing: { count: 1, of: 9 } } : null,
     lobby: {
       rows,
       updatedAt: inGame ? new Date().toISOString() : null,

@@ -5,9 +5,9 @@ import { DISCLAIMER, mapName, SideEmblem } from "../brand";
 import { bridge } from "../bridge";
 import { groupColor } from "../group-color";
 import { GroupStack } from "../group-stack";
-import { PlayerClass } from "../parts";
+import { metText, PlayerClass } from "../parts";
 import { PlayerRanks } from "../ranks";
-import { CsrepLine, CsstLine } from "../lobby-board";
+import { CsrepLine, CsstLine, MissingLine } from "../lobby-board";
 import { PlayerDetailsModal } from "./PlayerDetailsModal";
 
 const MODES: Record<string, string> = {
@@ -85,6 +85,8 @@ export function MatchView({ s }: { s: AppState }) {
             </div>
           </div>
         )}
+
+        {s.match?.missing && <MissingLine missing={s.match.missing} />}
 
         {s.lobby.error && (
           <div className="banner error" style={{ marginTop: 12 }}>
@@ -258,7 +260,7 @@ const LobbyLine = memo(function LobbyLine({
             {r.name}
           </button>
           <PlayerRanks m={r.detail?.metrics} faceit={r.faceit} csst={r.csst} />
-          {(r.isLocal || r.via) && <PlayerTags r={r} />}
+          {(r.isLocal || r.via || r.friend || r.met) && <PlayerTags r={r} />}
         </div>
       </div>
       <PlayerClass r={r} />
@@ -326,11 +328,13 @@ const LobbyLine = memo(function LobbyLine({
   );
 });
 
-/** "you", and how a player not from Steam's list was found. */
+/** "you", a friend, a player met before, and how a player not from Steam's list was found. */
 function PlayerTags({ r }: { r: LobbyRow }) {
   return (
     <span className="player-tags">
       {r.isLocal && <span className="you">вы</span>}
+      {r.friend && <span className="group-badge">друг</span>}
+      {r.met && <span className="group-badge" title="В Premier и Соревновательном, за последний год">{metText(r.met)}</span>}
       {r.via === "profile" && (
         <span
           className="group-badge"
@@ -340,7 +344,7 @@ function PlayerTags({ r }: { r: LobbyRow }) {
         </span>
       )}
       {r.via === "manual" && (
-        <span className="group-badge" title="Добавлен вручную">
+        <span className="group-badge" title="Добавлен вручную или по профилю, открытому в оверлее Steam">
           вручную
         </span>
       )}

@@ -57,6 +57,8 @@ export interface CoplayResult {
   /** Friends playing CS2 now. Steam leaves friends out of the players list, so a friend in your match
    * (often your party) is only found here. Missing on older app builds. */
   friends?: FriendInGame[];
+  /** The Steam IDs of all our friends, playing or not. Missing when they couldn't be read. */
+  friendIds?: string[];
   /** Our own rich presence (e.g. steam_player_group, the party), when Steam gives it. */
   localPresence?: Record<string, string>;
 }
@@ -226,6 +228,7 @@ export function readCoplay(localSteamId?: string | null): CoplayResult {
     };
     // Friends are a bonus: if this part fails, the players list above still counts.
     const inGame: FriendInGame[] = [];
+    const friendIds: string[] = [];
     let localPresence: Record<string, string> | undefined;
     try {
       const total = call(friends, 3, P.friendCount, FRIEND_FLAG_IMMEDIATE) as number;
@@ -233,6 +236,7 @@ export function readCoplay(localSteamId?: string | null): CoplayResult {
       for (let i = 0; i < Math.min(total, 2000); i++) {
         const id = steamIdCall(friends, 4, P.friendByIndex, i, FRIEND_FLAG_IMMEDIATE);
         if (!id) continue;
+        friendIds.push(id.toString());
         info.fill(0);
         if (!call(friends, 8, P.gamePlayed, id, info)) continue;
         if (Number(info.readBigUInt64LE(0) & 0xffffffn) !== CS2_APP_ID) continue;
@@ -242,7 +246,7 @@ export function readCoplay(localSteamId?: string | null): CoplayResult {
     } catch {
       /* keep what we have */
     }
-    return { localName, entries, friends: inGame, localPresence };
+    return { localName, entries, friends: inGame, friendIds, localPresence };
   } finally {
     if (user) call(client, 4, P.releaseUser, pipe, user);
     call(client, 1, P.releasePipe, pipe);

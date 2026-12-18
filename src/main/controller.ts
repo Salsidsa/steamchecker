@@ -5,13 +5,14 @@ import { EventEmitter } from "node:events";
 import { isSameMatch } from "../shared/match-identity";
 import { MAX_MANUAL } from "../shared/lobby-size";
 import { parseSteamInput } from "../shared/steam-id";
-import type { AppState, FaceitRankInfo, MatchState, SirenThreshold, UpdateStatus } from "../shared/types";
+import type { AppState, Encounters, FaceitRankInfo, LobbyRow, MatchState, SirenThreshold, UpdateStatus } from "../shared/types";
 import type { GameSource } from "./game/source";
 import { CsrepSite, type CsrepProfile } from "./csrep";
 import type { CsstPage } from "./csst";
 import { FaceitClient } from "./faceit";
 import { LeetifyClient } from "./leetify";
 import { LobbyService, type LobbyAnswer, type LobbyOptions } from "./lobby";
+import { logLine } from "./logger";
 import { lookupLobbyPlayers } from "./lobby-lookup";
 import { NO_SOURCE, WatchedSource, type PlayerSource, type SourceStatus } from "./player-source";
 import { validateSteamKey } from "./steam/friends";
@@ -75,6 +76,8 @@ export interface ControllerDeps {
   startup?: { get(): boolean; set(on: boolean): void };
   /** The SteamID64s the siren leaves out (the person's siren ignore list); asked only when it is about to go off. */
   sirenIgnore?: () => ReadonlySet<string>;
+  /** Who was met in earlier matches (main.ts passes an EncounterBook). Without it nobody is said to have been. */
+  encounters?: { seen(m: MatchState): void; forget(steamId: string): void; before(steamId: string): Encounters | null };
 }
 
 export class Controller extends EventEmitter<{ state: [AppState] }> {
@@ -360,7 +363,8 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       this.alerted.clear();
     }
     this.lastMatch = current; // always the newest announcement: it knows the most (the map, the players found since)
-    this.state.match = inMatch ? { map: m.map, mode: m.mode, phase: m.phase } : null;
+    if (current) this.deps.encounters?.seen(current);
+    this.state.match = inMatch ? { map: m.map, mode: m.mode, phase: m.phase, missing: m.missing ?? null } : null;
     if (this.state.game.rosterUnavailable !== (m.rosterUnavailable === true))
       this.state.game = { ...this.state.game, rosterUnavailable: m.rosterUnavailable === true };
     this.lobby.setMatch(m.players.length > 0 ? m : null);
@@ -405,6 +409,26 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   }
 
   /**
+   * The person opened a Steam profile in the overlay (steam/overlay-profiles.ts). In a match with a player missing that is
+   * most likely them, so they join the list. Nobody asked for anything, so it never says why it didn't work.
+   */
+  async profileOpened(url: string): Promise<void> {
+    const source = this.deps.source;
+    const input = parseSteamInput(url);
+    if (this.stopped || !input || !source.hasRoomFor(input.kind === "id" ? input.steamId : null)) return;
+    let steamId: string;
+    if (input.kind === "id") steamId = input.steamId;
+    else {
+      const r = await resolveVanity(input.name, this.steamKey, this.deps.fetchImpl);
+      if (!r.ok || this.stopped || !source.hasRoomFor(r.steamId)) return; // found in the meantime, or the match is over
+      steamId = r.steamId;
+    }
+    if (source.addPlayer(steamId) !== "added") return;
+    logLine("player added from a profile opened in Steam's overlay");
+    await this.nameAddedPlayer(steamId);
+  }
+
+  /**
    * Gives a player added by hand their Steam name: their row says "Unknown player" until it arrives. From the Steam Web API
    * when there is a key, else from Steam's mini-profile page (steam/player-name.ts). The row keeps "Unknown player" when
    * neither knows them; a player taken off the list meanwhile is simply not there to name.
@@ -417,6 +441,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   /** Takes a player added by hand off the list. */
   removePlayer(steamId: string): void {
     this.deps.source.removePlayer(steamId);
+    this.deps.encounters?.forget(steamId);
   }
 
   /**
@@ -513,8 +538,14 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.publish();
   }
 
+  /** A friend is met all the time, and says so by being one. */
+  private withEncounters(r: LobbyRow): LobbyRow {
+    const met = r.steamId && !r.isLocal && !r.friend ? this.deps.encounters?.before(r.steamId) : null;
+    return met ? { ...r, met } : r;
+  }
+
   private publish(): void {
-    this.state.lobby = { rows: this.lobby.rows(), updatedAt: this.lobby.updatedAt, error: this.lobby.error };
+    this.state.lobby = { rows: this.lobby.rows().map((r) => this.withEncounters(r)), updatedAt: this.lobby.updatedAt, error: this.lobby.error };
     this.checkAlerts();
     this.emit("state", this.state);
   }

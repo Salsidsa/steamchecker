@@ -39,6 +39,11 @@ export abstract class GameSource extends EventEmitter<GameSourceEvents> {
     return "unsupported";
   }
 
+  /** Whether a player of the match is missing from the list and this could be them (null: not known yet who it is). */
+  hasRoomFor(_steamId: string | null): boolean {
+    return false;
+  }
+
   /** Puts a name on a player added by hand once it is known (they are added as "Unknown player"); false when nothing changed. */
   setPlayerName(_steamId: string, _name: string): boolean {
     return false;

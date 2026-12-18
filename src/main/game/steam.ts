@@ -5,7 +5,7 @@
 //     players' Steam IDs, reported by CS2 when the match loads. It has no teams.
 // Nothing here opens, reads or changes the CS2 process.
 
-import type { MatchState, RosterPlayer } from "../../shared/types";
+import type { MatchState, MissingPlayers, RosterPlayer } from "../../shared/types";
 import type { LobbyPlayer, StatusBlock } from "../steam/console-log";
 import type { CoplayResult, FriendInGame } from "../steam/coplay";
 import type { FriendNames } from "../steam/friend-names";
@@ -14,7 +14,7 @@ import { matchLobbyNames, type NameCandidate } from "../steam/name-match";
 import type { GameState } from "../steam/gsi";
 import type { FriendsWindow } from "../steam/friends-window";
 import { logLine } from "../logger";
-import { othersToFind, pickFriends, pickMatchPlayers } from "../steam/pick";
+import { hasFixedLobby, othersToFind, pickFriends, pickMatchPlayers } from "../steam/pick";
 import { matchFriends, type FriendMatch, type UiResult } from "../steam/steam-ui";
 import { MAX_MANUAL } from "../../shared/lobby-size";
 import { GameSource, type AddPlayerResult } from "./source";
@@ -121,6 +121,8 @@ export class SteamSource extends GameSource {
   /** Coplay time (s) of the current match's group; null until found. */
   private groupStart: number | null = null;
   private localName: string | null = null;
+  /** Our Steam friends, as last read from the Steam client. */
+  private friendIds: ReadonlySet<string> = new Set();
   private stopListening: (() => void) | null = null;
   private timer: NodeJS.Timeout | null = null;
   private watchdog: NodeJS.Timeout | null = null;
@@ -262,17 +264,42 @@ export class SteamSource extends GameSource {
    * and a working read of Steam, so a closed Steam or a missing feed is a problem to report, not this.
    */
   private get rosterUnavailable(): boolean {
-    return this.gsiLive && !!this.game?.map && this.mapSince != null && !this.listed
+    return this.rosterDue && !this.listed;
+  }
+
+  /** In a map for long enough, over enough good reads, that Steam would have named its players by now. */
+  private get rosterDue(): boolean {
+    return this.gsiLive && !!this.game?.map && this.mapSince != null
       && this.now - this.mapSince >= ROSTER_GRACE_MS && this.scansInMap >= ROSTER_MIN_SCANS;
+  }
+
+  /** The match's players nobody has named: not Steam, not a friends source, and not the person by hand. */
+  private freeSlots(known: RosterPlayer[]): number {
+    if (!this.gsiLive || !this.game?.map || !hasFixedLobby(this.game.mode)) return 0;
+    return Math.max(0, this.others - known.length);
+  }
+
+  private missing(known: RosterPlayer[]): MissingPlayers | null {
+    const count = this.rosterDue && this.listed ? this.freeSlots(known) : 0;
+    return count > 0 ? { count, of: this.others } : null;
+  }
+
+  /** A guess (a friend's old status line) doesn't take the place of someone the person has just looked up. */
+  hasRoomFor(steamId: string | null): boolean {
+    const base = this.baseRoster;
+    const known = [...base, ...this.manualRows(base)];
+    if (this.freeSlots(known) === 0) return false;
+    return steamId === null || (steamId !== this.localSteamId && !known.some((p) => p.steamId === steamId));
   }
 
   /**
    * Adds a player to look up, whether or not a match is on: with one they join its list (on top of its size); without
    * one they are the whole list. They go when the match's players do (a new map, CS2 closing), or by removePlayer.
+   * At most MAX_MANUAL of them, but always as many as the match is missing.
    */
   addPlayer(steamId: string): AddPlayerResult {
     if (this.currentMatch().players.some((p) => p.steamId === steamId)) return "duplicate";
-    if (this.manual.length >= MAX_MANUAL) return "full";
+    if (this.manual.length >= MAX_MANUAL && !this.hasRoomFor(steamId)) return "full";
     this.manual.push({ slot: 0, name: "Неизвестный игрок", steamId, side: null, isLocal: false, via: "manual" });
     this.scheduleMatch();
     return "added";
@@ -416,9 +443,10 @@ export class SteamSource extends GameSource {
         return;
       }
       const others = this.others; // the mode could change while Steam is read; one answer for the whole scan
-      const local = this.game?.localSteamId ?? this.deps.localSteamId?.() ?? null;
+      const local = this.localSteamId;
       const res = await this.deps.scan(local);
       this.localName = res.localName;
+      if (res.friendIds) this.friendIds = new Set(res.friendIds);
       if (this.gsiLive && this.game?.map) this.scansInMap++;
       const picked = pickMatchPlayers(res.entries, {
         now: Math.floor(this.now / 1000),
@@ -609,8 +637,17 @@ export class SteamSource extends GameSource {
     if (line) console.warn(`[cs2clean] Friends in CS2 found, but Steam's friends list can't be read. ${line}`);
   }
 
+  private get localSteamId(): string | null {
+    return this.game?.localSteamId ?? this.deps.localSteamId?.() ?? null;
+  }
+
   protected currentMatch(): MatchState {
-    const localSteamId = this.game?.localSteamId ?? this.deps.localSteamId?.() ?? null;
+    const m = this.matchNow();
+    return { ...m, players: m.players.map((p) => (p.steamId && this.friendIds.has(p.steamId) ? { ...p, friend: true } : p)) };
+  }
+
+  private matchNow(): MatchState {
+    const localSteamId = this.localSteamId;
     const roster = this.roster;
     const base = { map: this.game?.map ?? null, mode: this.game?.mode ?? null, phase: this.game?.phase ?? null, localSteamId, rosterUnavailable: this.rosterUnavailable };
     // In a match: in a map by the game's own word, or Steam named players for the one it may be in.
@@ -618,10 +655,11 @@ export class SteamSource extends GameSource {
     const me: RosterPlayer = { slot: 0, name: this.localName ?? "You", steamId: localSteamId, side: null, isLocal: true };
     const withMe = inMatch ? [me, ...roster] : [];
     const manual = this.manualRows(withMe);
+    const missing = this.missing([...roster, ...manual]);
     // In a match, we are listed once there is anyone else to list. With no match behind them, the players added by hand
     // are the whole list, without a row for us.
-    if (!inMatch || (roster.length === 0 && manual.length === 0)) return { ...base, players: inMatch ? [] : manual };
-    return { ...base, players: [...withMe, ...manual] };
+    if (!inMatch || (roster.length === 0 && manual.length === 0)) return { ...base, missing: null, players: inMatch ? [] : manual };
+    return { ...base, missing, players: [...withMe, ...manual] };
   }
 }
 

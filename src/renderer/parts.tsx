@@ -1,4 +1,4 @@
-import type { LobbyRow, PlayerDetail, PlayerMetrics } from "../shared/types";
+import type { Encounters, LobbyRow, PlayerDetail, PlayerMetrics } from "../shared/types";
 import { ClassBadge } from "./brand";
 import { plural } from "./site-facts";
 
@@ -50,6 +50,11 @@ export function ago(iso: string | null, now = Date.now()): string {
   return `${months} ${plural(months, ["месяц", "месяца", "месяцев"])} назад`;
 }
 
+/** "встречал 2 раза, последний 5 дней назад" for a player met in earlier matches. */
+export function metText(m: Encounters, now = Date.now()): string {
+  const when = ago(new Date(m.last).toISOString(), now);
+  return `встречал ${m.times} ${plural(m.times, ["раз", "раза", "раз"])}, ${m.times > 1 ? "последний " : ""}${when}`;
+}
 
 /** A Leetify number for display: as the API sent it, only rounded; "–" when the API sent none. */
 export function show(v: number | null | undefined, digits = 0, unit = ""): string {

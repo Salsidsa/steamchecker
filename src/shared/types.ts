@@ -23,6 +23,20 @@ export interface RosterPlayer {
   /** How a friend was found when that was a guess: "profile" is the mini-profile fallback, whose text can be ten minutes
    * old. Absent for everyone Steam's players list, `status` or the friends list placed in the match. */
   via?: "profile" | "manual";
+  /** One of the person's Steam friends. */
+  friend?: boolean;
+}
+
+/** Players of the match Steam didn't name: `count` of the `of` others its mode has. */
+export interface MissingPlayers {
+  count: number;
+  of: number;
+}
+
+/** The earlier matches a player was met in: how many, and when the last one was (ms). */
+export interface Encounters {
+  times: number;
+  last: number;
 }
 
 /** Map phase from the game: warm-up, then live once the match starts. */
@@ -39,6 +53,9 @@ export interface MatchState {
    * match, which don't report their players to Steam. Set by the Steam source only; manual players don't change it.
    */
   rosterUnavailable?: boolean;
+  /** How many of the match's players Steam didn't name (friends, and who appears offline); null when nobody is missing, when
+   * it is too early to say, or where players come and go. Set by the Steam source only. */
+  missing?: MissingPlayers | null;
 }
 
 /** "skipped": beyond the first players of a big lobby, which are the only ones looked up (see main/lobby.ts). */
@@ -199,6 +216,8 @@ export interface LobbyRow extends RosterPlayer {
   csst?: CsstSummary | null;
   /** Why there is no class (private profile, not on Leetify, rate limit...), for a tooltip. */
   note: string | null;
+  /** The earlier matches this player was met in; null for a first meeting, a friend, and us. */
+  met?: Encounters | null;
   /** UUID for the Steam friendship group this player belongs to in the current lobby; null when solo. */
   groupId: string | null;
   /** Group label for display, e.g. "3 friends"; null when solo. */
@@ -252,7 +271,7 @@ export interface AppState {
     /** In a map, but Steam has no players list for it (community server or offline match); see MatchState. */
     rosterUnavailable: boolean;
   };
-  match: { map: string | null; mode: string | null; phase: MatchPhase | null } | null;
+  match: { map: string | null; mode: string | null; phase: MatchPhase | null; missing?: MissingPlayers | null } | null;
   lobby: {
     rows: LobbyRow[];
     updatedAt: string | null;

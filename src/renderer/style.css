@@ -1469,6 +1469,10 @@ html:has(.web-body), .web-body { background: #0c0e12; margin: 0; color-scheme: d
 .pl-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px 4px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
 .pl-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .pl-you { color: #9aa3b2; font-weight: 400; font-size: 0.85em; }
+.pl-met { color: #9aa3b2; font-size: 0.82em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* How many players Steam left out; on both the window and the Steam-overlay page. */
+.missing { margin: 10px 0; padding: 8px 12px; font-size: 0.85em; line-height: 1.45; color: var(--theme-text-muted, #b6bdca); background: rgba(240, 161, 58, 0.08); border: 1px solid rgba(240, 161, 58, 0.28); border-radius: 6px; }
+.missing strong { color: #d98a1f; }
 .pl-chev { color: #7a8394; width: 12px; text-align: center; }
 .pl-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 2px 10px 2px 12px; font-size: 0.9em; }
 .pl-line:last-of-type { padding-bottom: 7px; }

@@ -4,8 +4,9 @@
 
 import { memo, useMemo, useState } from "react";
 import { faceitIdle } from "../shared/faceit-idle";
-import type { AppState, CsrepSummary, CsstSummary, LobbyRow } from "../shared/types";
+import type { AppState, CsrepSummary, CsstSummary, LobbyRow, MissingPlayers } from "../shared/types";
 import { ClassBadge, mapName, SideEmblem } from "./brand";
+import { metText } from "./parts";
 import { PlayerRanks } from "./ranks";
 import { anomalyText, csstLine, notableAnomalies, scoreTone } from "./site-facts";
 import { CsrepSection, CsstSection } from "./sites";
@@ -49,6 +50,16 @@ export function CsstLine({ c }: { c: CsstSummary | null | undefined }) {
   );
 }
 
+/** How many players Steam left out, and how to get them on the list. */
+export function MissingLine({ missing }: { missing: MissingPlayers }) {
+  return (
+    <p className="missing">
+      <strong>Не видно {missing.count} из {missing.of}.</strong> Steam не передаёт друзей и тех, кто в «Невидимке». Откройте
+      профиль игрока в оверлее Steam, и он появится здесь сам.
+    </p>
+  );
+}
+
 /** Why a player has no CSRep data, in a few words. */
 function csrepMissing(s: AppState, r: LobbyRow): string {
   if (r.status === "loading") return "загружается…";
@@ -71,7 +82,9 @@ const PlayerCard = memo(function PlayerCard({ r, s, open, onToggle }: { r: Lobby
       <button type="button" className="pl-head" onClick={onToggle} aria-expanded={open}>
         <SideEmblem side={r.side} size={14} />
         <span className="pl-name">{r.name}{r.isLocal && <span className="pl-you"> (вы)</span>}</span>
+        {r.friend && <span className="pl-flag tone-neutral">друг</span>}
         <PlayerRanks m={r.detail?.metrics} faceit={r.faceit} csst={r.csst} compact />
+        {r.met && <span className="pl-met">{metText(r.met)}</span>}
         <span className="row-spacer" />
         {r.classification && r.classification !== "INSUFFICIENT_DATA" && <ClassBadge value={r.classification} compact />}
         <span className="pl-chev" aria-hidden="true">{open ? "▾" : "▸"}</span>
@@ -124,6 +137,7 @@ export function LobbyBoard({ s }: { s: AppState }) {
         <strong>{mapName(s.match?.map) ?? "Лобби"}</strong>
         <span className="board-count">{s.lobby.rows.length ? `игроков: ${s.lobby.rows.length}` : ""}</span>
       </header>
+      {s.match?.missing && <MissingLine missing={s.match.missing} />}
       {s.lobby.rows.length === 0 ? (
         <p className="board-msg">
           {s.game.rosterUnavailable

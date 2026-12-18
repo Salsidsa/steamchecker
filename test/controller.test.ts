@@ -749,6 +749,82 @@ describe("Controller", () => {
     expect(c.state.webOverlayUrl).toBe("http://127.0.0.1:37216/abc/");
   });
 
+  describe("players met before, friends, and who is missing", () => {
+    const book = (known: Record<string, { times: number; last: number }>) => ({ seen: vi.fn(), forget: vi.fn(), before: (id: string) => known[id] ?? null });
+
+    it("says on the row how often and when a player was met, but not for a friend or for us", () => {
+      const src = new FakeSource();
+      const encounters = book({ [P(0).steamId]: { times: 9, last: 1 }, [P(1).steamId]: { times: 2, last: 5 }, [P(2).steamId]: { times: 57, last: 7 } });
+      const { c } = setup({}, src, { encounters });
+      c.start();
+      src.send({ players: [P(0), P(1), { ...P(2), friend: true }, P(3)], missing: { count: 6, of: 9 } });
+      expect(c.state.lobby.rows.map((r) => r.met ?? null)).toEqual([null, { times: 2, last: 5 }, null, null]);
+      expect(c.state.lobby.rows.map((r) => !!r.friend)).toEqual([false, false, true, false]);
+      expect(c.state.match?.missing).toEqual({ count: 6, of: 9 });
+      expect(encounters.seen).toHaveBeenCalledTimes(1);
+      c.stop();
+    });
+
+    it("counts matches, not players checked by hand with no match on", () => {
+      const src = new FakeSource();
+      const encounters = book({});
+      const { c } = setup({}, src, { encounters });
+      c.start();
+      src.send({ map: null, mode: null, players: [{ ...P(1), via: "manual" }] });
+      expect(encounters.seen).not.toHaveBeenCalled();
+      c.removePlayer(P(1).steamId);
+      expect(encounters.forget).toHaveBeenCalledWith(P(1).steamId);
+      c.stop();
+    });
+  });
+
+  describe("a profile opened in Steam's overlay", () => {
+    class RoomySource extends FakeSource {
+      added: string[] = [];
+      room = true;
+      hasRoomFor() { return this.room; }
+      addPlayer(steamId: string): AddPlayerResult { this.added.push(steamId); return "added"; }
+    }
+    const ID = "76561198000000007";
+
+    it("adds that player when one is missing, and says nothing about it", async () => {
+      const src = new RoomySource();
+      const { c } = setup({ steamApiKey: "steam-key" }, src);
+      c.start();
+      c.state.notice = "an older notice";
+      await c.profileOpened(`https://steamcommunity.com/profiles/${ID}/`);
+      await c.profileOpened("https://steamcommunity.com/id/some_name/");
+      expect(src.added).toEqual([ID, "76561198000000009"]);
+      expect(c.state.notice).toBe("an older notice");
+      c.stop();
+    });
+
+    it("does nothing, and asks Steam nothing, when nobody is missing", async () => {
+      const src = new RoomySource();
+      src.room = false;
+      const { c } = setup({}, src);
+      c.start();
+      vanity.resolveVanity.mockClear();
+      await c.profileOpened(`https://steamcommunity.com/profiles/${ID}/`);
+      await c.profileOpened("https://steamcommunity.com/id/some_name/");
+      expect(src.added).toEqual([]);
+      expect(vanity.resolveVanity).not.toHaveBeenCalled();
+      c.stop();
+    });
+
+    it("stays quiet about a name Steam doesn't know, and after it was stopped", async () => {
+      const src = new RoomySource();
+      const { c } = setup({}, src);
+      c.start();
+      vanity.resolveVanity.mockResolvedValueOnce({ ok: false, reason: "not-found" });
+      await c.profileOpened("https://steamcommunity.com/id/nobody_here/");
+      c.stop();
+      await c.profileOpened(`https://steamcommunity.com/profiles/${ID}/`);
+      expect(src.added).toEqual([]);
+      expect(c.state.notice).toBeNull();
+    });
+  });
+
   describe("adding a player by hand", () => {
     class ManualSource extends FakeSource {
       added: string[] = [];

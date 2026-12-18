@@ -10,10 +10,11 @@ import {
   cspLevel,
   headshotFact,
   matchesFact,
+  metText,
   ratingDisplay,
   show,
-  sprayAccuracyLevel,
   spottedAccuracyLevel,
+  sprayAccuracyLevel,
   ttdLevel,
   winrateDisplay,
 } from "../parts";
@@ -65,7 +66,7 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
 
   const discoverySource =
     r.via === "manual"
-      ? "Добавлен вручную"
+      ? "Добавлен вручную или по профилю, открытому в оверлее Steam"
       : r.via === "profile"
         ? "Мини-профиль Steam (друг)"
         : "Состав матча / «Недавние игроки» Steam";
@@ -88,6 +89,8 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
               {r.name}
             </h2>
             {r.isLocal && <span className="you">вы</span>}
+            {r.friend && <span className="group-badge">друг</span>}
+            {r.met && <span className="group-badge">{metText(r.met)}</span>}
             {r.groupName && <span className="group-badge">{r.groupName}</span>}
             {r.via === "manual" && <span className="group-badge">вручную</span>}
             {r.via === "profile" && <span className="group-badge">возможно</span>}

@@ -30,6 +30,7 @@ This page is for anyone curious about what the app reads, what it sends, and whe
 
 - **GSI:** the app listens on `127.0.0.1:37215`, an address only your own PC can reach, and CS2 sends its match information there.
 - **Steam's debug port** (optional, off unless you turn it on): the app connects to `127.0.0.1:8080` to read the Friends List window.
+- **Steam's `logs/webhelper.txt`**: the app reads its new lines to see which Steam profiles you open in the overlay, so a player Steam leaves out of its list can be added by opening their profile. Nothing else in it is used or kept.
 - **`console.log`** (optional): the app reads new lines from the file CS2 writes when launched with `-condebug`. Nothing is typed into CS2.
 
 ## Privacy
@@ -52,6 +53,6 @@ This page is for anyone curious about what the app reads, what it sends, and whe
 | Windows (portable `.zip`) | the `data` folder next to `CS2Clean.exe` |
 | Linux | `~/.config/CS2Clean` |
 
-The same folder holds `siren-ignore.txt`, the list of players the siren leaves out (one SteamID per line; **Settings > Ignore list** opens it), and `player-cache.json`, a 6-hour cache of settled player lookups.
+The same folder holds `siren-ignore.txt`, the list of players the siren leaves out (one SteamID per line; **Settings > Ignore list** opens it), `player-cache.json`, a 6-hour cache of settled player lookups, and `encounters.json`, the SteamIDs of the players you met in Premier and Competitive in the last year with the times of those matches. Delete it to forget them; it never leaves your PC.
 
 The portable zip has a `portable.txt` file next to `CS2Clean.exe`. While it is there, the app keeps its settings, API keys, player cache, and recordings in the `data` folder beside it, so deleting the whole folder removes the app. The one thing outside it is `gamestate_integration_cs2clean.cfg` in CS2's `cfg` folder, which is harmless to leave.

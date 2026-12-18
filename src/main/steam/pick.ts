@@ -87,6 +87,11 @@ export function expectedOthers(mode: string | null | undefined): number {
   return 9;
 }
 
+/** A mode whose lobby stays the same for the whole match, so a player nobody named is missing from the list. */
+export function hasFixedLobby(mode: string | null | undefined): boolean {
+  return /competitive|premier|wingman|scrimcomp/.test((mode ?? "").toLowerCase());
+}
+
 /**
  * How many other players to look for in a mode: all of its, but no more than the lobby looks up (MAX_LOOKUPS players,
  * ourselves among them). So 9 in Competitive, Premier and the big modes, and 3 in Wingman: looking for 9 there would

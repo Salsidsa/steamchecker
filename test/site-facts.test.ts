@@ -39,6 +39,16 @@ describe("hoursText", () => {
   });
 });
 
+describe("metText", () => {
+  it("says how often and when a player was met before", async () => {
+    const { metText } = await import("../src/renderer/parts");
+    const now = Date.parse("2026-12-18T20:00:00Z"), daysAgo = (n: number) => now - n * 86_400_000;
+    expect(metText({ times: 1, last: daysAgo(5) }, now)).toBe("встречал 1 раз, 5 дней назад");
+    expect(metText({ times: 2, last: daysAgo(1) }, now)).toBe("встречал 2 раза, последний вчера");
+    expect(metText({ times: 5, last: daysAgo(90) }, now)).toBe("встречал 5 раз, последний 3 месяца назад");
+  });
+});
+
 describe("anomalies", () => {
   it("names CSRep's checks and impacts in Russian", async () => {
     const { anomalyText } = await import("../src/renderer/site-facts");

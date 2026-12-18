@@ -145,6 +145,15 @@ Steam's coplay list leaves out people who are already your friends. What was tri
 
 **`status`** (`console-log.ts`, `name-match.ts`, `friend-names.ts`). `LogTailer` polls the file every 250 ms, starts at its end (a file that appears later is read from its start), and copes with truncation, replacement, CRLF, half-written lines and characters split across reads. `StatusParser` reads the block `status` prints (`---------players--------` ... `#end`), skipping bots and `[NoChan]` slots; it carries names, not Steam IDs, so the names are matched to friends: the ones Steam says are in CS2 (with names, from `coplay.ts`) plus, with a key, all friends from the Web API (`GetFriendList` + `GetPlayerSummaries`, batches of 100, cached 5 minutes, a failure remembered as long). A name counts only when it fits exactly one friend and one lobby entry; players the app already has, and the user, use up lobby entries first, so a stranger and a friend with the same name aren't mixed up. Lists are accepted only while in a match, an arriving list triggers a scan at once (or right after the one running), and matched friends stay for the match.
 
+**Profiles opened in the overlay** (`overlay-profiles.ts`). Steam's browser logs the address of every tab it opens to
+`<Steam>/logs/webhelper.txt` ("CreatingView … url:https://steamcommunity.com/profiles/<id>/"). The file is followed like
+`console.log`, and a profile opened while a player is missing (`SteamSource.hasRoomFor`) goes to `Controller.profileOpened`, which adds
+them as a player added by hand.
+
+**Who is missing** (`MatchState.missing`). In modes with a fixed lobby (`hasFixedLobby`), the mode's players minus the ones on the list.
+Not before the map has been up for 45 seconds, since CS2 reports players to Steam in batches, and not when Steam listed nobody
+at all (`rosterUnavailable` says that).
+
 **Mini-profile** (`miniprofile.ts`). A friend's rich presence from `steamcommunity.com/miniprofile/<account id>`, which anyone can read. It is a fallback because the page refreshes only about every 10 minutes: only map and mode are used (never the score), friends on our map in a mode that can be ours are added only if they all fit the empty slots (otherwise none: the lines are too old to tell who is in this match), they are marked `via: "profile"` (a "maybe" badge), and they are worked out afresh each scan. Lookups are cached for 2 minutes, share a request in flight, and back off for 5 minutes after a 429 or a Steam error. Up to 12 friends per scan.
 
 The same page also names a player added by hand when there is no Steam key (`parseMiniprofileName`, the element with the class `persona`): see "Check a player" below.
@@ -272,7 +281,7 @@ exclusive fullscreen included. The app has no window over the game and registers
 ### Desktop Window (`src/renderer/desktop.tsx`)
 
 Full-featured sidebar-navigated window (`Match`, `Keys & APIs`, `Steam overlay`, `Settings`) with a top action bar and persistent bottom status bar:
-- **Match & Lobby**: live lookup progress bar, team-grouped lobby list with player details, manual "Check a player" form (Steam source), and clear empty/community-server states
+- **Match & Lobby**: live lookup progress bar, how many players Steam left out ("Не видно N из 9"), team-grouped lobby list with player details, manual "Check a player" form (Steam source), and clear empty/community-server states
 - **Keys & APIs**: Leetify, optional Steam Web API and FACEIT key management with connection status badges
 - **Steam overlay**: the address of the page for Steam's overlay browser, and how to open it in the game
 - **Settings**: desktop theme mode (`Dark` / `Light` / `System`), theme presets, custom accent color, layout density, siren volume & threshold (`High & Very High` vs `Very High Only`), ignore list shortcut, Start with Windows, auto-open Steam friends list, and inline update checker
@@ -307,6 +316,11 @@ interface Settings {
   autoOpenFriendsList?: boolean;    // Open Steam's friends list window when needed. Default: true
 }
 ```
+
+**Players met before** (`encounters.ts`): `encounters.json` in the same folder has, for each Steam ID, the times of the Premier
+and Competitive matches that player was in, kept for a year. A match announced again within two hours on the same map with
+at least half the same players is the same match, so a restart in the middle of one doesn't count twice. The row says "встречал N
+раз" for the matches before this one; friends show "друг" instead. Taking a player off the list takes this match off their record.
 
 **Siren ignore list**: a text file of its own, `siren-ignore.txt` in the same folder, not a setting in `settings.json`. A person edits it by hand, so it is plain text: one SteamID per line (`parseSteamInput` reads SteamID64, SteamID2, SteamID3 and `/profiles/` or Leetify links; a custom `/id/name` link needs a lookup at Steam and is reported instead), `#` comments, and a label after an ID. `main/siren-ignore.ts` makes the file with instructions in it when there is none, and `SirenIgnoreList.ids()` re-reads it when its size or time has changed (a missing file is an empty list; a file that can't be read just now keeps the last list). The `Controller` takes it as a dependency (`sirenIgnore`) and asks only when a siren is about to go off: `checkAlerts()` drops the listed players from the flagged ones and does not mark them as announced, so a player taken off the list mid-match sets the siren off at the next update. The list affects the siren only: a listed player keeps their class and reputation, and the Test button ignores it. **Settings > Ignore list** (`siren:open-ignore-list`) opens the file with `shell.openPath`, or shows it in the file manager when no program opens `.txt`.
 

@@ -792,3 +792,112 @@ describe("overlay helpers", () => {
     expect(ago(null, now)).toBe("дата неизвестна");
   });
 });
+
+describe("SteamSource: who is missing, and who is a friend", () => {
+  beforeEach(() => vi.useFakeTimers({ now: 1_800_000_000_000 }));
+  afterEach(() => vi.useRealTimers());
+  const t = () => Math.floor(Date.now() / 1000);
+  const listed = (n: number) => () => Array.from({ length: n }, (_, i) => E(i + 1, t() - 5));
+
+  function make(entries: () => CoplayEntry[], friendIds: string[] = []) {
+    let push: (s: GameState) => void = () => {};
+    const src = new SteamSource({
+      scan: async (): Promise<CoplayResult> => ({ localName: "Nova", entries: entries(), friends: [], friendIds }),
+      listen: (on) => ((push = on), () => {}),
+      fastMs: 1000,
+      slowMs: 10_000,
+    });
+    const matches: MatchState[] = [];
+    src.on("match", (m) => matches.push(m));
+    let state: Partial<GameState> = {};
+    const post = (s: Partial<GameState>) => push({ map: null, mode: null, phase: null, localSteamId: ME, ...(state = s) });
+    /** Time passes with CS2's heartbeat going on. */
+    const wait = async (s: number) => {
+      for (let i = 0; i < s; i += 5) { await vi.advanceTimersByTimeAsync(5_000); post(state); }
+      await vi.advanceTimersByTimeAsync(10);
+    };
+    src.start();
+    return { src, post, wait, last: () => matches.at(-1)! };
+  }
+
+  it("says how many of the match's players Steam didn't list, once the list has had time to fill", async () => {
+    const { src, post, wait, last } = make(listed(8));
+    post({ map: "de_mirage", mode: "competitive", phase: "warmup" });
+    await wait(10);
+    expect(last().players).toHaveLength(9);
+    expect(last().missing).toBeNull(); // CS2 reports players in batches: not yet
+    await wait(45);
+    expect(last().missing).toEqual({ count: 1, of: 9 });
+    src.stop();
+  });
+
+  it("goes by the mode: 3 others in Wingman, and nothing to say where players come and go", async () => {
+    const wingman = make(listed(2));
+    wingman.post({ map: "de_vertigo", mode: "scrimcomp2v2", phase: "live" });
+    await wingman.wait(60);
+    expect(wingman.last().missing).toEqual({ count: 1, of: 3 });
+    wingman.src.stop();
+
+    for (const mode of ["deathmatch", "casual", "retakes"]) {
+      const { src, post, wait, last } = make(listed(4));
+      post({ map: "de_mirage", mode, phase: "live" });
+      await wait(60);
+      expect(last().missing, mode).toBeNull();
+      expect(src.hasRoomFor(id(50)), mode).toBe(false);
+      src.stop();
+    }
+  });
+
+  it("has nobody missing in a full lobby, and leaves a server Steam lists nobody for to its own message", async () => {
+    const full = make(listed(9));
+    full.post({ map: "de_mirage", mode: "competitive", phase: "live" });
+    await full.wait(60);
+    expect(full.last().missing).toBeNull();
+    full.src.stop();
+
+    const community = make(() => []);
+    community.post({ map: "de_mirage", mode: "competitive", phase: "live" });
+    await community.wait(60);
+    expect(community.last()).toMatchObject({ rosterUnavailable: true, missing: null });
+    community.src.stop();
+  });
+
+  it("has room for a missing player only: not for us, someone listed, or anyone once nobody is missing", async () => {
+    const { src, post, wait, last } = make(listed(8));
+    expect(src.hasRoomFor(id(50))).toBe(false); // no match yet
+    post({ map: "de_mirage", mode: "competitive", phase: "warmup" });
+    await wait(50);
+    expect(src.hasRoomFor(ME)).toBe(false);
+    expect(src.hasRoomFor(id(1))).toBe(false);
+    expect(src.hasRoomFor(null)).toBe(true); // somebody, whoever it turns out to be
+    expect(src.hasRoomFor(id(50))).toBe(true);
+    src.addPlayer(id(50));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(last().missing).toBeNull();
+    expect(src.hasRoomFor(id(51))).toBe(false);
+    src.removePlayer(id(50));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(last().missing).toEqual({ count: 1, of: 9 });
+    src.stop();
+  });
+
+  it("takes a whole lobby by hand where Steam lists nobody, and five more players otherwise", async () => {
+    const { src, post, wait } = make(() => []);
+    post({ map: "de_mirage", mode: "competitive", phase: "live" });
+    await wait(50);
+    const results = Array.from({ length: 10 }, (_, i) => src.addPlayer(id(50 + i)));
+    expect(results).toEqual([...Array(9).fill("added"), "full"]);
+    src.stop();
+  });
+
+  it("marks Steam friends, however they were found", async () => {
+    const { src, post, wait, last } = make(listed(2), [id(2), id(50)]);
+    post({ map: "de_mirage", mode: "competitive", phase: "live" });
+    await wait(10);
+    src.addPlayer(id(50));
+    src.addPlayer(id(51));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(last().players.filter((p) => p.friend).map((p) => p.steamId)).toEqual([id(2), id(50)]);
+    src.stop();
+  });
+});
