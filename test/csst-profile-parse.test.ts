@@ -50,6 +50,19 @@ describe("parseCsstProfile (csst.at/profile/<id>)", () => {
     });
   });
 
+  it("reads the colour csst.at gives aim, preaim and time to damage: orange, red, or none", () => {
+    expect(p?.tones).toEqual({ aim: "orange", preaim: "orange" }); // 98.3 and 7.08°; 454 ms is white
+    const red = PROFILE_HTML.replace(/(id="leetify-reaction-time-[\s\S]*?)text-white/, "$1text-red-500");
+    expect(parseCsstProfile(red, S1MPLE)?.tones?.reaction).toBe("red");
+  });
+
+  it("says when the FACEIT block hasn't loaded, which is not the same as no FACEIT", () => {
+    expect(p?.faceitPending).toBe(false);
+    const loading = PROFILE_HTML.replace(/(<div[^>]*data-slot="faceit">)[\s\S]*?(?=<div[^>]*data-slot="cstracker")/, '$1<div class="provider-loader"></div></div>');
+    expect(parseCsstProfile(loading, S1MPLE)).toMatchObject({ faceitPending: true, faceitLevel: null, faceitLastMatch: null });
+    expect(parseCsstProfile(PROFILE_HTML.replace('data-slot="faceit"', 'data-slot="renamed"'), S1MPLE)?.faceitPending).toBe(true);
+  });
+
   it("leaves out the level 0 and Elo 0 csst.at shows for an account with too few FACEIT matches", () => {
     const at = PROFILE_HTML.indexOf('data-header-rank="faceit"');
     const unranked = PROFILE_HTML.slice(0, at)

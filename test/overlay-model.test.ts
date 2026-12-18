@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { boardOf, type Board } from "../src/renderer/overlay/model";
+import type { AppState, CsrepSummary, LobbyRow } from "../src/shared/types";
+import { BLATANT, STRONG, summary } from "./sources";
+
+const NOW = Date.parse("2026-12-18T20:00:00Z");
+const daysAgo = (n: number) => new Date(NOW - n * 86_400_000).toISOString();
+const csrep = (trustScore: number, o: Partial<CsrepSummary> = {}): CsrepSummary =>
+  ({ trustScore, statisticalTrust: 98, accountFlagsScore: 100, anomaliesScore: 99, bansCount: 0, flagsCount: 0, cs2Hours: 1830, inventoryUsd: null, anomalies: [], ...o });
+const row = (n: number, o: Partial<LobbyRow> = {}): LobbyRow => ({
+  slot: n, name: `p${n}`, steamId: String(76561198000000000n + BigInt(n)), side: null, isLocal: n === 0, classification: "NORMAL", totalMatches: 30, status: "ok",
+  detail: null, reputation: null, csrep: csrep(99), csst: summary({ aim: 62, preaim: 9.4, reactionMs: 590, kd: 0.97, faceitLastMatch: daysAgo(12) }), note: null, groupId: null, groupName: null, ...o,
+});
+const state = (rows: LobbyRow[], o: { match?: AppState["match"]; csrep?: Partial<AppState["csrep"]>; check?: string[]; problem?: string } = {}): AppState => ({
+  csrep: { reachable: true, enabled: true, ...o.csrep }, leetify: { fallback: { working: true, reason: null } }, sitesNeedingCheck: o.check ?? [],
+  game: { source: "steam", running: true, problem: o.problem ?? null, hint: null, rosterUnavailable: false },
+  match: o.match === undefined ? { map: "de_mirage", mode: "competitive", phase: "live", missing: null } : o.match, lobby: { rows, updatedAt: null, error: null },
+}) as unknown as AppState;
+const board = (...a: Parameters<typeof state>): Board => boardOf(state(...a), NOW);
+/** The numbers of a row as they read: "Aim 62", "!" in front of a marked one. */
+const read = (b: Board, name: string) => b.players.find((p) => p.name === name)!.stats.map((s) => `${s.marked ? "!" : ""}${s.label} ${s.text ?? "…"}`);
+
+describe("boardOf", () => {
+  it("lists the worst class first, the person below their equals, and those with no numbers last", () => {
+    const b = board([
+      row(0, { classification: "ELEVATED" }), row(1), row(2, { classification: "VERY_HIGH", csst: BLATANT }), row(3, { classification: "HIGH", csst: STRONG }),
+      row(4, { classification: "INSUFFICIENT_DATA", csst: null }), row(5, { status: "loading", classification: null, csst: null, csrep: null }), row(6, { classification: "ELEVATED" }),
+    ]);
+    expect(b.players.map((p) => p.name)).toEqual(["p2", "p3", "p6", "p0", "p1", "p4", "p5"]);
+    expect(b.players.map((p) => p.word)).toEqual(["Очень высокий", "Высокий", "Повышенный", "Повышенный", "Норма", "Мало данных", "Загружается"]);
+  });
+
+  it("writes each number with its name, and marks the ones that counted", () => {
+    const b = board([row(1), row(3, { classification: "HIGH", csst: { ...STRONG, preaim: 8, kd: 1.51, faceitLastMatch: daysAgo(760) } })]);
+    expect(read(b, "p1")).toEqual(["Доверие 99", "Aim 62", "Preaim 9,4°", "TTD 590 мс", "K/D 0,97", "FACEIT 12 дн"]);
+    expect(read(b, "p3")).toEqual(["Доверие 99", "!Aim 95", "Preaim 8,0°", "!TTD 440 мс", "K/D 1,51", "!FACEIT 2 года"]);
+  });
+
+  it("tells a number on its way from one there isn't", () => {
+    const loading = row(1, { status: "loading", classification: null, csst: null, csrep: null }), queued = row(2, { csrep: null });
+    expect(read(board([loading]), "p1")).toEqual(["Доверие …", "Aim …", "Preaim …", "TTD …", "K/D …", "FACEIT …"]);
+    expect(read(board([queued], { csrep: { busy: true } }), "p2")[0]).toBe("Доверие …");
+    expect(read(board([queued]), "p2")[0]).toBe("Доверие –");
+    expect(read(board([row(3, { csst: null })]), "p3").slice(1)).toEqual(["Aim –", "Preaim –", "TTD –", "K/D –", "FACEIT –"]);
+  });
+
+  it("gives each player Steam didn't name an empty place at the end", () => {
+    const b = board([row(0), row(1)], { match: { map: "de_nuke", mode: "competitive", phase: "live", missing: { count: 2, of: 9 } } });
+    expect(b.players.slice(-2).map((p) => [p.name, p.show])).toEqual([["UNKNOWN", "UNKNOWN"], ["UNKNOWN", "UNKNOWN"]]);
+    expect(new Set(b.players.map((p) => p.id)).size).toBe(4);
+    expect(b.count).toBe("2/10");
+    expect(board([row(0), row(1)]).count).toBe("2");
+  });
+
+  it("says in a word what matters about a player next to the class", () => {
+    const note = (o: Partial<LobbyRow>) => board([row(1, o)]).players[0].note;
+    expect(note({ csst: { ...STRONG, faceitLastMatch: daysAgo(3) } })).toBe("играет на FACEIT");
+    expect(note({ csst: STRONG, classification: "HIGH" })).toBe("не играет на FACEIT");
+    expect(note({ csst: STRONG, csrep: csrep(41, { anomalies: [{ name: "Medal Boosting", impact: "High" }, { name: "Lobby Quality", impact: "No" }] }) })).toBe("буст медалей");
+    expect(note({ met: { times: 2, last: NOW - 5 * 86_400_000 } })).toBe("встречал 2 раза");
+    expect(note({})).toBe("");
+  });
+
+  it("puts the rest in the facts, bans among them, without a colour", () => {
+    const p = board([row(1, {
+      met: { times: 2, last: NOW - 5 * 86_400_000 }, csrep: csrep(99, { bansCount: 1, anomalies: [{ name: "Medal Boosting", impact: "High" }] }),
+      csst: summary({ aim: 62, premier: 11200, faceitLevel: 5, faceitElo: 1087 }),
+    })]).players[0];
+    expect(p.show).toBe("NORMAL");
+    expect(p.facts).toEqual(["Буст медалей, влияние высокое", "Встречал 2 раза, последний 5 дней назад", "Premier 11\u202f200, FACEIT 5 (1\u202f087), 1\u202f830 ч в CS2", "Банов по CSRep: 1"]);
+  });
+
+  it("sums the lobby up", () => {
+    expect(board([row(0, { classification: "HIGH" }), row(1)]).sum).toBe("Все играют обычно"); // not counting the person
+    expect(board([row(1, { classification: "VERY_HIGH" }), row(2, { classification: "HIGH" }), row(3)]).sum).toBe("Подозрительных: 2");
+    expect(board([row(1, { classification: "ELEVATED" }), row(2)]).sum).toBe("Повышенных: 1");
+    expect(board([row(1), row(2, { status: "loading", classification: null })]).sum).toBe("Проверено 1/2");
+    expect(board([row(1, { classification: "VERY_HIGH" }), row(2, { status: "loading", classification: null })]).sum).toBe("Подозрительных: 1");
+  });
+
+  it("says below what needs the person, before anything else", () => {
+    expect(board([row(1)]).hint).toMatch(/Нажмите на игрока/);
+    expect(board([row(1, { csrep: null })], { csrep: { busy: true } }).hint).toMatch(/не всех сразу/);
+    expect(board([row(1)], { check: ["csrep.gg"] }).hint).toMatch(/csrep\.gg.*проверк/);
+    expect(board([row(1)], { check: ["csrep.gg"], problem: "Steam не запущен" }).hint).toBe("Steam не запущен");
+  });
+
+  it("shows players checked by hand with no match on", () => {
+    const b = board([row(3, { via: "manual" })], { match: null });
+    expect([b.map, b.mode, b.players.length]).toEqual(["Проверенные", "", 1]);
+    expect(board([], { match: null }).map).toBe("Матча нет");
+  });
+});

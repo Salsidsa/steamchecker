@@ -35,8 +35,11 @@ const ANOMALY_NAMES: Record<string, string> = {
 };
 const IMPACTS: Record<string, string> = { no: "нет", low: "низкое", medium: "среднее", moderate: "среднее", high: "высокое", severe: "сильное", critical: "критическое" };
 
+export const anomalyName = (a: CsrepAnomaly): string => ANOMALY_NAMES[a.name] ?? a.name;
+export const anomalyImpact = (a: CsrepAnomaly): string => IMPACTS[a.impact.toLowerCase()] ?? a.impact;
+
 export function anomalyText(a: CsrepAnomaly): string {
-  return `${ANOMALY_NAMES[a.name] ?? a.name}: ${IMPACTS[a.impact.toLowerCase()] ?? a.impact}`;
+  return `${anomalyName(a)}: ${anomalyImpact(a)}`;
 }
 
 /** The anomaly checks that found something (an impact other than "No"). */

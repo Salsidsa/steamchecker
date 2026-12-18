@@ -1384,14 +1384,8 @@ kbd {
 .lvl-medium { color: #eab308; }
 .lvl-low { color: #9aa3b2; }
 
-/* ---------------------------------------------------------------- A site's numbers (renderer/sites.tsx) */
-.ov-facts { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; margin: 0; font-size: 0.82em; }
-.ov-facts dt { color: #9aa3b2; }
-.ov-facts dd { margin: 0; text-align: right; font-weight: 600; }
-
 /* ---------------------------------------------------------------- Ranks: Premier & FACEIT */
 .ranks { --h: 20px; display: inline-flex; align-items: center; gap: calc(var(--h) * 0.25); flex: none; }
-.ranks-compact { --h: 18px; }
 .faceit { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .faceit-icon { display: block; width: calc(var(--h) * 1.5); height: calc(var(--h) * 1.5); flex: none; }
 .faceit-level { font: 700 0.7rem var(--display); letter-spacing: 0.04em; color: #ff5500; border: 1px solid color-mix(in srgb, #ff5500 55%, transparent); border-radius: 4px; padding: 0 4px; }
@@ -1441,9 +1435,8 @@ kbd {
 .chip.tone-warn { --chip: #eab308; }
 .chip.tone-bad { --chip: #ef4444; }
 .chip.tone-neutral { --chip: #9aa3b2; color: #c3c9d4; }
-.ov-facts dd.tone-bad, .facts-grid dd.tone-bad { color: #ef4444; }
-.ov-facts dd.tone-warn, .facts-grid dd.tone-warn { color: #eab308; }
-.ov-sub-site { margin: 8px 0 3px; font: 700 0.72em var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #9aa3b2; }
+.facts-grid dd.tone-bad { color: #ef4444; }
+.facts-grid dd.tone-warn { color: #eab308; }
 .detail-kv-grid dd.tone-bad { color: var(--high); font-weight: 700; }
 .detail-kv-grid dd.tone-warn { color: var(--elevated); font-weight: 700; }
 
@@ -1452,28 +1445,9 @@ kbd {
 .player-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .player-main .chips { font-size: 1.1em; }
 
-/* The Steam-overlay page (web.html) */
-html:has(.web-body), .web-body { background: #0c0e12; margin: 0; color-scheme: dark; }
-
-/* The lobby board (web.html, the Steam overlay's browser) */
-.board { min-height: 100vh; background: #0c0e12; color: #f1f3f7; font-size: 14px; padding: 8px 8px 10px; box-sizing: border-box; }
-.board-head { display: flex; align-items: baseline; gap: 10px; padding: 4px 6px 8px; }
-.board-head strong { font: 700 1.15em var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
-.board-count { color: #9aa3b2; font-size: 0.85em; margin-left: auto; }
-.board-msg { color: #9aa3b2; padding: 16px; margin: 0; }
-.board-team + .board-team { margin-top: 10px; }
-.board-team-label { font: 700 0.72em var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #7a8394; padding: 0 6px 4px; }
-.pl { border-radius: 8px; background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.07); margin-bottom: 6px; overflow: hidden; }
-.pl:hover { border-color: rgba(255, 255, 255, 0.16); }
-.pl.is-local { box-shadow: inset 3px 0 0 #f0a13a; }
-.pl-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px 4px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
-.pl-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.pl-you { color: #9aa3b2; font-weight: 400; font-size: 0.85em; }
-.pl-met { color: #9aa3b2; font-size: 0.82em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-/* How many players Steam left out; on both the window and the Steam-overlay page. */
+/* How many players Steam left out. */
 .missing { margin: 10px 0; padding: 8px 12px; font-size: 0.85em; line-height: 1.45; color: var(--theme-text-muted, #b6bdca); background: rgba(240, 161, 58, 0.08); border: 1px solid rgba(240, 161, 58, 0.28); border-radius: 6px; }
 .missing strong { color: #d98a1f; }
-.pl-chev { color: #7a8394; width: 12px; text-align: center; }
 .pl-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 2px 10px 2px 12px; font-size: 0.9em; }
 .pl-line:last-of-type { padding-bottom: 7px; }
 .pl-src { width: 46px; flex: none; color: #7a8394; font: 700 0.78em var(--display); letter-spacing: 0.08em; text-transform: uppercase; }
@@ -1487,14 +1461,6 @@ html:has(.web-body), .web-body { background: #0c0e12; margin: 0; color-scheme: d
 .tone-good.pl-trust, .tone-good.pl-stat { color: #22c55e; }
 .tone-warn.pl-trust, .tone-warn.pl-stat { color: #eab308; }
 .tone-bad.pl-trust, .tone-bad.pl-stat { color: #ef4444; }
-.pl-more { padding: 4px 12px 10px 12px; border-top: 1px solid rgba(255, 255, 255, 0.06); margin-top: 4px; }
-.pl-reasons { margin: 6px 0; padding-left: 16px; font-size: 0.85em; color: #f1f3f7; }
-.pl-anoms { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.pl-links { display: flex; gap: 12px; margin-top: 10px; font-size: 0.85em; }
-.pl-links a { color: #f0a13a; text-decoration: none; }
-.pl-links a:hover { text-decoration: underline; }
-.board-foot { color: #7a8394; font-size: 0.72em; padding: 6px 6px 0; }
-.board .ranks { margin-left: 2px; }
 
 /* CSRep / csst lines in the app's match list: a full-width second row under the player */
 .player { flex-wrap: wrap; }

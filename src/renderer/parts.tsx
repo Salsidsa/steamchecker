@@ -1,9 +1,10 @@
 import type { Encounters, LobbyRow, PlayerDetail, PlayerMetrics } from "../shared/types";
 import { ClassBadge } from "./brand";
+import { agoDays } from "../shared/ago";
 import { plural } from "./site-facts";
 
 /** A player's class and reputation score, or why there is none. */
-export function PlayerClass({ r, compact }: { r: LobbyRow; compact?: boolean }) {
+export function PlayerClass({ r }: { r: LobbyRow }) {
   if (r.status === "no-steam-id") return <span className="muted small" title="Игра не сообщила Steam ID этого игрока">Нет Steam ID</span>;
   if (r.status === "skipped") return <span className="muted small" title={r.note ?? undefined}>Не проверен</span>;
   if (r.status === "loading") return <span className="skeleton" aria-label="Ищем" />;
@@ -13,7 +14,7 @@ export function PlayerClass({ r, compact }: { r: LobbyRow; compact?: boolean }) 
   const thin = (r.reputation?.confidence ?? 1) < 0.5;
   return (
     <span className="class" title={r.note ?? undefined}>
-      <ClassBadge value={r.classification} compact={compact} />
+      <ClassBadge value={r.classification} />
       {score != null && (
         <span className={`matches${thin ? " low" : ""}`}
           title={`Репутация ${score} / 100: насколько правдоподобна статистика игрока (100 — ничего необычного).${thin ? " Данных мало." : ""} Это статистика, а не доказательство.`}>{score}</span>
@@ -42,12 +43,7 @@ export function flagged(rows: LobbyRow[]): LobbyRow[] {
 /** "3 дня назад" for a match date. */
 export function ago(iso: string | null, now = Date.now()): string {
   if (!iso) return "дата неизвестна";
-  const days = Math.floor((now - new Date(iso).getTime()) / 86_400_000);
-  if (days <= 0) return "сегодня";
-  if (days === 1) return "вчера";
-  if (days < 60) return `${days} ${plural(days, ["день", "дня", "дней"])} назад`;
-  const months = Math.round(days / 30);
-  return `${months} ${plural(months, ["месяц", "месяца", "месяцев"])} назад`;
+  return agoDays(Math.floor((now - new Date(iso).getTime()) / 86_400_000));
 }
 
 /** "встречал 2 раза, последний 5 дней назад" for a player met in earlier matches. */

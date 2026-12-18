@@ -5,7 +5,7 @@
 // found by an anchor csst.at uses for its own scripts (element ids, data-* attributes, aria-labels, <time datetime>),
 // never by position, and a field that isn't there is null rather than a guess.
 
-import type { CsstSummary } from "../shared/types";
+import type { CsstSummary, CsstTone } from "../shared/types";
 import { isChallengeDocument } from "./cloudflare";
 import { innerHtmlOf, parseCsstAtHtml, textOf } from "./csst-parse";
 
@@ -115,6 +115,26 @@ function steam(html: string, steamId: string): Pick<CsstSummary, "steamCreatedAt
   return { steamCreatedAt, xpLevel, commendations, country };
 }
 
+/** The colour csst.at gives a number: a class on the element or inside it. */
+function toneOf(html: string, id: string): CsstTone | undefined {
+  const at = html.indexOf(`id="${id}"`);
+  if (at === -1) return undefined;
+  const tag = html.slice(html.lastIndexOf("<", at), html.indexOf(">", at)); // enough of it: the class comes before any ">"
+  return /\btext-(orange|red)-\d+/.exec(`${tag} ${innerHtmlOf(html, id) ?? ""}`)?.[1] as CsstTone | undefined;
+}
+
+function tones(html: string, steamId: string): CsstSummary["tones"] {
+  const found = { aim: toneOf(html, `leetify-aim-${steamId}`), preaim: toneOf(html, `leetify-preaim-${steamId}`), reaction: toneOf(html, `leetify-reaction-time-${steamId}`) };
+  return Object.fromEntries(Object.entries(found).filter(([, t]) => t)) as CsstSummary["tones"];
+}
+
+/** The page's FACEIT block is still a spinner, or isn't where it was: either way the page doesn't say there is no FACEIT. */
+function faceitPending(html: string): boolean {
+  const from = html.indexOf('data-slot="faceit"');
+  const to = html.indexOf('data-slot="', from + 1);
+  return from === -1 || html.slice(from, to === -1 ? undefined : to).includes("provider-loader");
+}
+
 /** Parses csst.at's player page; null for a challenge page or a page that says nothing about the player. */
 export function parseCsstProfile(html: string, steamId: string): CsstSummary | null {
   if (!html || !/^\d{17}$/.test(steamId)) return null;
@@ -139,5 +159,5 @@ export function parseCsstProfile(html: string, steamId: string): CsstSummary | n
 
   const { name: _name, ...facts } = summary;
   const anything = Object.values(facts).some((v) => v !== null);
-  return anything ? summary : null;
+  return anything ? { ...summary, tones: tones(html, steamId), faceitPending: faceitPending(html) } : null;
 }

@@ -61,17 +61,15 @@ export function FaceitRank({ level, elo }: { level: number | null; elo: number |
 
 /**
  * Premier rating, FACEIT level and FACEIT Elo on one line, with no space between the Premier badge and the FACEIT
- * group. Nothing at all for a player who has none of the three. `compact` is the smaller size of the Steam-overlay page.
+ * group. Nothing at all for a player who has none of the three.
  * Leetify's numbers come first; csst.at fills in what Leetify doesn't have.
  */
 export function PlayerRanks({
   m,
   csst,
-  compact,
 }: {
   m: PlayerMetrics | null | undefined;
   csst?: CsstSummary | null;
-  compact?: boolean;
 }) {
   const rawPremier = m?.premier ?? csst?.premier;
   const premier = num(rawPremier) && rawPremier > 0 ? rawPremier : null;
@@ -81,7 +79,7 @@ export function PlayerRanks({
   const elo = num(rawElo) && rawElo > 0 ? Math.round(rawElo) : null;
   if (premier === null && level === null && elo === null) return null;
   return (
-    <span className={`ranks${compact ? " ranks-compact" : ""}`}>
+    <span className="ranks">
       {premier !== null && <PremierRating rating={premier} />}
       {(level !== null || elo !== null) && <FaceitRank level={level} elo={elo} />}
     </span>

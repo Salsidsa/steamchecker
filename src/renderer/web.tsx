@@ -4,14 +4,11 @@
 import "./web-bridge"; // first: bridge.ts must find the HTTP bridge
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { LobbyBoard } from "./lobby-board";
+import { Board } from "./overlay/Board";
 import { useAppState } from "./useAppState";
-import "./style.css";
+import "./overlay/overlay.css";
 
-function Page() {
-  const s = useAppState();
-  return s ? <LobbyBoard s={s} /> : <p className="board-msg">Подключаемся к SteamChecker…</p>;
-}
+const Page = () => <Board s={useAppState()} />;
 
 const root = document.getElementById("root");
 if (root)

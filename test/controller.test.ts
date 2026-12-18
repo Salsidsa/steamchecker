@@ -9,9 +9,9 @@ import type { LeetifyProfile } from "../src/main/leetify";
 import { missed, type PlayerAnswer } from "../src/main/player-source";
 import type { CsstPage } from "../src/main/csst";
 import { SirenIgnoreList } from "../src/main/siren-ignore";
-import type { MatchState } from "../src/shared/types";
-import { AVERAGE, ELEVATED, HIGH, VERY_HIGH } from "./profiles";
-import { csstWith, fakeSource } from "./sources";
+import type { CsstSummary, MatchState } from "../src/shared/types";
+import { AVERAGE, ELEVATED } from "./profiles";
+import { BLATANT, csstWith, fakeSource, STRONG } from "./sources";
 
 // The two Steam Web API calls behind the Steam key: checking a key, and the friendship groups.
 const steam = vi.hoisted(() => ({
@@ -71,7 +71,10 @@ class FakeSource extends GameSource {
 const P = (n: number, name = `p${n}`) => ({ slot: n, name, steamId: String(76561198000000000n + BigInt(n)), side: null, isLocal: n === 0 });
 
 function setup(settings: Settings = {}, source: GameSource = new ReplaySource(LINES), extra: Partial<ControllerDeps> = {}) {
-  const server = fakeLeetify();
+  /** What csst.at says, by SteamID64; it is asked only when there is something here. */
+  const csst: Record<string, CsstSummary> = {};
+  const server = { ...fakeLeetify(), csst };
+  const site = fakeSource<CsstPage>((id) => (csst[id] ? { kind: "data", data: { summary: csst[id], leetify: null } } : { kind: "nothing" }));
   let saved: Settings = settings;
   const c = new Controller({
     version: "test",
@@ -79,6 +82,7 @@ function setup(settings: Settings = {}, source: GameSource = new ReplaySource(LI
     store: { load: () => saved, save: (x) => (saved = x) },
     fetchImpl: server.fetchImpl,
     lobby: { debounceMs: 5 },
+    csst: { get enabled() { return Object.keys(csst).length > 0; }, lookup: site.lookup },
     ...extra,
   });
   return { c, server, saved: () => saved };
@@ -90,13 +94,13 @@ describe("Controller", () => {
 
   it("looks up every player of the match on Leetify and classifies them", async () => {
     const { c, server } = setup();
-    server.s.profiles["76561198000000002"] = VERY_HIGH();
+    server.csst["76561198000000002"] = BLATANT;
     c.start();
     await vi.advanceTimersByTimeAsync(50);
     expect(c.state.lobby.rows).toHaveLength(2);
     expect(server.s.lookups.sort()).toEqual(["76561198000000001", "76561198000000002"]);
     expect(c.state.lobby.rows.map((r) => r.classification)).toEqual(["NORMAL", "VERY_HIGH"]);
-    expect(c.state.lobby.rows[1].detail?.outlier).toBeGreaterThanOrEqual(80);
+    expect(c.state.lobby.rows[1].detail?.source).toBe("leetify");
     expect(c.state.leetify.reachable).toBe(true);
     c.stop();
   });
@@ -107,18 +111,14 @@ describe("Controller", () => {
     const gate = new Promise<void>((resolve) => (release = resolve));
     const { c, server } = setup({}, src, { csst: csstWith(() => AVERAGE(), () => gate) });
     server.s.missing.add(P(2).steamId); // not on Leetify: only csst.at may know them
-    server.s.profiles[P(1).steamId] = VERY_HIGH();
     c.start();
     src.send({ players: [P(0), P(1), P(2)] });
     await vi.advanceTimersByTimeAsync(100);
     expect(c.state.lobby.rows.map((r) => r.status)).toEqual(["ok", "ok", "loading"]);
-    expect(c.state.lobby.rows[1].classification).toBe("VERY_HIGH");
-    expect(c.state.alert.seq).toBe(1); // and the siren doesn't wait for the fallback either
 
     release();
     await vi.advanceTimersByTimeAsync(100);
     expect(c.state.lobby.rows.map((r) => r.status)).toEqual(["ok", "ok", "ok"]);
-    expect(c.state.alert.seq).toBe(1); // not again for the same player
     c.stop();
   });
 
@@ -432,10 +432,24 @@ describe("Controller", () => {
     expect(c.playerUrl("../evil")).toBeNull();
   });
 
-  it("raises the siren once per HIGH or VERY_HIGH player per match, unless turned off", async () => {
+  it("goes off for the worst class only, unless Settings say for HIGH too", async () => {
+    const src = new FakeSource();
+    const { c, server } = setup({}, src);
+    server.csst[P(2).steamId] = STRONG;
+    c.start();
+    src.send({ players: [P(0), P(1), P(2)] });
+    await vi.advanceTimersByTimeAsync(900);
+    expect(c.state.lobby.rows[2].classification).toBe("HIGH");
+    expect(c.state.alert.seq).toBe(0);
+    c.setSirenThreshold("high");
+    expect(c.state.alert).toEqual({ seq: 1, names: ["p2"] });
+    c.stop();
+  });
+
+  it("raises the siren once per flagged player per match, unless turned off", async () => {
     const src = new FakeSource();
     const { c, server, saved } = setup({}, src);
-    server.s.profiles[P(2).steamId] = HIGH();
+    server.csst[P(2).steamId] = BLATANT;
     c.start();
     await vi.advanceTimersByTimeAsync(20);
 
@@ -466,12 +480,12 @@ describe("Controller", () => {
   it("doesn't use up a flagged player's siren while it is off: turning it on mid-match sounds it once", async () => {
     const src = new FakeSource();
     const { c, server } = setup({ siren: false }, src);
-    server.s.profiles[P(2).steamId] = HIGH();
+    server.csst[P(2).steamId] = BLATANT;
     c.start();
     await vi.advanceTimersByTimeAsync(20);
     src.send({ players: [P(0), P(1), P(2)] });
     await vi.advanceTimersByTimeAsync(900);
-    expect(c.state.lobby.rows.find((r) => r.name === "p2")?.classification).toBe("HIGH");
+    expect(c.state.lobby.rows.find((r) => r.name === "p2")?.classification).toBe("VERY_HIGH");
     expect(c.state.alert.seq).toBe(0); // off: silent
 
     c.setSiren(true); // p2 is flagged and the siren never went off for them
@@ -489,12 +503,12 @@ describe("Controller", () => {
     it("looks the lobby up again after the restart, and doesn't listen to the source while it is stopped", async () => {
       const src = new FakeSource();
       const { c, server } = setup({}, src);
-      server.s.profiles[P(2).steamId] = HIGH();
+      server.csst[P(2).steamId] = BLATANT;
       c.start();
       await vi.advanceTimersByTimeAsync(20);
       src.send({ players: [P(0), P(1), P(2)] });
       await vi.advanceTimersByTimeAsync(900);
-      expect(c.state.lobby.rows.map((r) => [r.name, r.classification])).toEqual([["p0", "NORMAL"], ["p1", "NORMAL"], ["p2", "HIGH"]]);
+      expect(c.state.lobby.rows.map((r) => [r.name, r.classification])).toEqual([["p0", "NORMAL"], ["p1", "NORMAL"], ["p2", "VERY_HIGH"]]);
       expect(src.listenerCount("match")).toBe(1);
 
       c.stop();
@@ -508,7 +522,7 @@ describe("Controller", () => {
       server.s.lookups.length = 0;
       src.send({ players: [P(0), P(1), P(2), P(3)] });
       await vi.advanceTimersByTimeAsync(900);
-      expect(c.state.lobby.rows.map((r) => [r.name, r.classification])).toEqual([["p0", "NORMAL"], ["p1", "NORMAL"], ["p2", "HIGH"], ["p3", "NORMAL"]]);
+      expect(c.state.lobby.rows.map((r) => [r.name, r.classification])).toEqual([["p0", "NORMAL"], ["p1", "NORMAL"], ["p2", "VERY_HIGH"], ["p3", "NORMAL"]]);
       expect(server.s.lookups.sort()).toEqual([0, 1, 2, 3].map((n) => P(n).steamId)); // a new lobby: everybody is asked about again
       c.stop();
     });
@@ -545,15 +559,15 @@ describe("Controller", () => {
       const src = new FakeSource();
       const ignored = new Set([P(2).steamId]);
       const { c, server } = setup({}, src, { sirenIgnore: () => ignored });
-      server.s.profiles[P(2).steamId] = HIGH();
-      server.s.profiles[P(3).steamId] = VERY_HIGH();
+      server.csst[P(2).steamId] = BLATANT;
+      server.csst[P(3).steamId] = BLATANT;
       c.start();
       await vi.advanceTimersByTimeAsync(20);
 
       src.send({ players: [P(0), P(1), P(2), P(3)] });
       await vi.advanceTimersByTimeAsync(900);
-      expect(c.state.alert).toEqual({ seq: 1, names: ["p3"] }); // p2 is flagged HIGH but not announced
-      expect(c.state.lobby.rows.find((r) => r.steamId === P(2).steamId)?.classification).toBe("HIGH");
+      expect(c.state.alert).toEqual({ seq: 1, names: ["p3"] }); // p2 is flagged but not announced
+      expect(c.state.lobby.rows.find((r) => r.steamId === P(2).steamId)?.classification).toBe("VERY_HIGH");
       c.testSiren();
       expect(c.state.alert.seq).toBe(2); // the test button doesn't look at the list
       c.stop();
@@ -562,7 +576,7 @@ describe("Controller", () => {
     it("stays quiet when the only flagged player is listed", async () => {
       const src = new FakeSource();
       const { c, server } = setup({}, src, { sirenIgnore: () => new Set([P(2).steamId]) });
-      server.s.profiles[P(2).steamId] = HIGH();
+      server.csst[P(2).steamId] = BLATANT;
       c.start();
       await vi.advanceTimersByTimeAsync(20);
       src.send({ players: [P(0), P(1), P(2)] });
@@ -575,7 +589,7 @@ describe("Controller", () => {
       const src = new FakeSource();
       const ignored = new Set([P(2).steamId]);
       const { c, server } = setup({}, src, { sirenIgnore: () => ignored });
-      server.s.profiles[P(2).steamId] = HIGH();
+      server.csst[P(2).steamId] = BLATANT;
       c.start();
       await vi.advanceTimersByTimeAsync(20);
       src.send({ players: [P(0), P(1), P(2)] });
@@ -593,7 +607,7 @@ describe("Controller", () => {
       const src = new FakeSource();
       const ignored = new Set([P(2).steamId]);
       const { c, server } = setup({ siren: false }, src, { sirenIgnore: () => ignored });
-      server.s.profiles[P(2).steamId] = HIGH();
+      server.csst[P(2).steamId] = BLATANT;
       c.start();
       await vi.advanceTimersByTimeAsync(20);
       src.send({ players: [P(0), P(1), P(2)] });
@@ -615,7 +629,7 @@ describe("Controller", () => {
         const list = new SirenIgnoreList(file, () => {});
         const src = new FakeSource();
         const { c, server } = setup({}, src, { sirenIgnore: () => list.ids() });
-        server.s.profiles[P(2).steamId] = HIGH();
+        server.csst[P(2).steamId] = BLATANT;
         c.start();
         await vi.advanceTimersByTimeAsync(20);
         src.send({ players: [P(0), P(1), P(2)] });
@@ -636,7 +650,7 @@ describe("Controller", () => {
       const src = new FakeSource();
       const asked = vi.fn(() => new Set<string>());
       const { c, server } = setup({}, src, { sirenIgnore: asked });
-      server.s.profiles[P(2).steamId] = HIGH();
+      server.csst[P(2).steamId] = BLATANT;
       c.start();
       await vi.advanceTimersByTimeAsync(20);
       src.send({ players: [P(0), P(1)] }); // nobody flagged
@@ -653,7 +667,7 @@ describe("Controller", () => {
   it("doesn't start a new match, or sound the siren again, when the map name arrives after the roster", async () => {
     const src = new FakeSource();
     const { c, server } = setup({}, src);
-    server.s.profiles[P(2).steamId] = HIGH();
+    server.csst[P(2).steamId] = BLATANT;
     c.start();
     await vi.advanceTimersByTimeAsync(20);
 
@@ -670,7 +684,7 @@ describe("Controller", () => {
   it("starts a new match when another lobby fills the same map: a player announced before is announced again", async () => {
     const src = new FakeSource();
     const { c, server } = setup({}, src);
-    server.s.profiles[P(2).steamId] = HIGH();
+    server.csst[P(2).steamId] = BLATANT;
     c.start();
     await vi.advanceTimersByTimeAsync(20);
     src.send({ players: [P(0), P(1), P(2)] });
@@ -987,7 +1001,7 @@ describe("Controller", () => {
     it("lists added players with no match behind them as a list of their own: no match, no siren", async () => {
       const src = new FakeSource();
       const { c, server } = setup({}, src);
-      server.s.profiles[P(3).steamId] = VERY_HIGH();
+      server.csst[P(3).steamId] = BLATANT;
       c.start();
       src.send({ players: [{ ...P(3), via: "manual" }] }); // what the source announces in the menu or with CS2 closed
       await vi.advanceTimersByTimeAsync(100);
@@ -1014,7 +1028,7 @@ describe("Controller", () => {
     it("checks an added player on Leetify like anyone else, siren included", async () => {
       const src = new FakeSource();
       const { c, server } = setup({}, src);
-      server.s.profiles[P(3).steamId] = VERY_HIGH();
+      server.csst[P(3).steamId] = BLATANT;
       c.start();
       src.send({ players: [P(0), P(3)] }); // what the source announces once a player was added
       await vi.advanceTimersByTimeAsync(100);

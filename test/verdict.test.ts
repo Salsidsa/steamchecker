@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { verdictOf } from "../src/shared/verdict";
+import type { CsrepSummary, CsstSummary, PlayerDetail } from "../src/shared/types";
+
+const NOW = Date.parse("2026-12-18T20:00:00Z");
+const daysAgo = (n: number) => new Date(NOW - n * 86_400_000).toISOString();
+/** csst.at's page of an ordinary player. */
+const csst = (o: Partial<CsstSummary> = {}): CsstSummary => ({
+  name: "p", premier: null, premierPeak: null, faceitElo: null, faceitLevel: null, faceitMatches: null, faceitWinrate: null, faceitKd: null,
+  faceitHsPct: null, faceitAdr: null, faceitLastMatch: null, steamCreatedAt: null, xpLevel: null, commendations: null, country: null,
+  kd: 1, aim: 62, preaim: 9.4, reactionMs: 590, leetifyRating: null, hsKills: null, tones: {}, ...o,
+});
+/** Aim 95 and a time to damage csst.at shows in orange. */
+const strong = (o: Partial<CsstSummary> = {}) => csst({ aim: 95, reactionMs: 440, tones: { reaction: "orange" }, ...o });
+const csrep = (trustScore: number | null, o: Partial<CsrepSummary> = {}): CsrepSummary =>
+  ({ trustScore, bansCount: 0, flagsCount: 0, cs2Hours: null, inventoryUsd: null, statisticalTrust: 98, ...o });
+const judge = (c: CsstSummary | null, r: CsrepSummary | null = csrep(99), detail: PlayerDetail | null = null) => verdictOf({ csst: c, csrep: r, detail }, NOW);
+const cls = (...a: Parameters<typeof judge>) => judge(...a).classification;
+
+describe("verdictOf", () => {
+  it("has nothing against ordinary numbers, FACEIT or not", () => {
+    expect(cls(csst())).toBe("NORMAL");
+    expect(cls(csst({ faceitLastMatch: daysAgo(900) }))).toBe("NORMAL");
+  });
+
+  it("takes strong numbers to be both: aim around 93 and a time to damage csst.at shows in orange", () => {
+    expect(cls(csst({ aim: 97, reactionMs: 520 }))).toBe("NORMAL");
+    expect(cls(csst({ aim: 85, reactionMs: 430, tones: { reaction: "orange" } }))).toBe("NORMAL");
+    expect(cls(strong({ aim: 92.6 }))).toBe("HIGH"); // shown as 93
+    expect(cls(strong({ aim: 92.4 }))).toBe("NORMAL");
+  });
+
+  it("goes by csst.at's own colour, wherever it draws the line", () => {
+    expect(cls(strong({ reactionMs: 470, tones: { reaction: "orange" } }))).toBe("HIGH");
+    expect(cls(strong({ reactionMs: 430, tones: {} }))).toBe("NORMAL");
+  });
+
+  it("is fine with strong numbers of somebody who played FACEIT in the last two weeks", () => {
+    for (const d of [0, 3, 14]) expect(cls(strong({ faceitLastMatch: daysAgo(d) }))).toBe("NORMAL");
+    expect(cls(strong({ faceitLastMatch: daysAgo(15) }))).toBe("HIGH");
+    expect(cls(strong({ faceitLastMatch: null }))).toBe("HIGH");
+  });
+
+  it("is the worst class when CSRep doesn't trust them either", () => {
+    expect(cls(strong(), csrep(79))).toBe("VERY_HIGH");
+    expect(cls(strong(), csrep(95, { statisticalTrust: 60 }))).toBe("VERY_HIGH");
+    expect(cls(strong(), csrep(80, { statisticalTrust: 80 }))).toBe("HIGH");
+    expect(cls(strong(), null)).toBe("HIGH"); // CSRep hasn't answered: not yet
+  });
+
+  it("is the worst class for numbers csst.at shows in red, CSRep or not, unless FACEIT explains them", () => {
+    const red = csst({ aim: 88, reactionMs: 350, tones: { reaction: "red" } });
+    expect(cls(red, null)).toBe("VERY_HIGH");
+    expect(cls(csst({ preaim: 5.6, tones: { preaim: "red" } }), csrep(100))).toBe("VERY_HIGH");
+    expect(cls({ ...red, faceitLastMatch: daysAgo(2) })).toBe("NORMAL");
+  });
+
+  it("only raises an eyebrow at a low CSRep score with ordinary numbers, or with FACEIT behind strong ones", () => {
+    expect(cls(csst(), csrep(60))).toBe("ELEVATED");
+    expect(cls(strong({ faceitLastMatch: daysAgo(1) }), csrep(60))).toBe("ELEVATED");
+  });
+
+  it("doesn't count a ban", () => {
+    const banned = { bans: [{ platform: "faceit", nickname: null, bannedSince: "2026-01-01" }] } as PlayerDetail;
+    expect(cls(csst(), csrep(99, { bansCount: 2 }), banned)).toBe("NORMAL");
+  });
+
+  it("doesn't say somebody is off FACEIT before csst.at has said so", () => {
+    expect(cls(strong({ faceitPending: true }), csrep(50))).toBe("ELEVATED");
+    const leetify = { metrics: { aim: 96, reactionMs: 430, preaim: 8 } } as PlayerDetail;
+    expect(cls(null, csrep(99), leetify)).toBe("ELEVATED"); // csst.at is down: Leetify's numbers, nothing on FACEIT
+    expect(judge(null, csrep(99), leetify).steps.map((s) => s.text).join()).toMatch(/FACEIT/);
+  });
+
+  it("uses Leetify's numbers, by where csst.at draws its lines, when csst.at has none", () => {
+    const metrics = { aim: 96, reactionMs: 430, preaim: 8 };
+    const off = csst({ aim: null, preaim: null, reactionMs: null, faceitLastMatch: daysAgo(400), tones: {} });
+    expect(cls(off, csrep(99), { metrics } as PlayerDetail)).toBe("HIGH");
+    expect(cls(off, csrep(99), { metrics: { ...metrics, reactionMs: 355 } } as PlayerDetail)).toBe("VERY_HIGH");
+    expect(cls(off, csrep(99), { metrics: { ...metrics, reactionMs: 480 } } as PlayerDetail)).toBe("NORMAL");
+  });
+
+  it("is too little to say without any numbers, unless CSRep objects", () => {
+    expect(cls(null, null)).toBe("INSUFFICIENT_DATA");
+    expect(cls(csst({ aim: null, preaim: null, reactionMs: null }), csrep(100))).toBe("INSUFFICIENT_DATA");
+    expect(cls(null, csrep(40))).toBe("ELEVATED");
+  });
+
+  it("says what it went by, step by step, and marks the numbers that counted", () => {
+    const v = judge(strong({ faceitLastMatch: daysAgo(760) }), csrep(41));
+    expect(v.steps).toEqual([
+      { tone: "bad", text: "Aim 95, TTD 440 мс: сильные цифры" },
+      { tone: "bad", text: "На FACEIT не играет: последний матч 2 года назад" },
+      { tone: "bad", text: "CSRep не доверяет: 41 из 100" },
+    ]);
+    expect(v.marks).toEqual({ aim: true, preaim: false, ttd: true, trust: true, faceit: true });
+    expect(judge(strong({ faceitLastMatch: daysAgo(3) })).steps).toEqual([
+      { tone: "bad", text: "Aim 95, TTD 440 мс: сильные цифры" },
+      { tone: "ok", text: "Играет на FACEIT: последний матч 3 дня назад" },
+      { tone: "ok", text: "CSRep не против: 99 из 100" },
+    ]);
+  });
+});

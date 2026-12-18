@@ -70,6 +70,12 @@ describe("CsstSite", () => {
       expect(got?.leetify?.stats?.preaim).toBe(7.08);
     });
 
+    it("takes the FACEIT block from the window when the fetched page was still loading it", async () => {
+      const faceitLoading = FULL.replace(/(<div[^>]*data-slot="faceit">)[\s\S]*?(?=<div[^>]*data-slot="cstracker")/, '$1<div class="provider-loader"></div></div>');
+      const got = await page(showing(faceitLoading, async () => FULL));
+      expect(got?.summary).toMatchObject({ faceitPending: false, faceitLevel: 10, faceitLastMatch: "2026-11-11T20:42:05+00:00" });
+    });
+
     it("opens it for the Leetify numbers too, when csst.at hasn't loaded them yet", async () => {
       const noLeetify = FULL.replace(new RegExp(`id="leetify-(aim|preaim|reaction-time|kd)-${ID_A}"`, "g"), 'id="pending"');
       const render = vi.fn(async () => FULL);

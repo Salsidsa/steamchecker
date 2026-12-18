@@ -1,7 +1,7 @@
-// A FACEIT account whose last match is long ago: worth a flag (a bought or revived account plays like this). Shared by
-// the main process (enrich.ts raises the class) and the windows (the red mark on the card).
+// A FACEIT account whose last match is long ago: worth a mark on the card (a bought or revived account plays like
+// this). The class doesn't go by it: see verdict.ts.
 
-import { plural } from "./plural";
+import { agoDays } from "./ago";
 
 /** From this many days since the last FACEIT match, the account is flagged. */
 export const FACEIT_IDLE_DAYS = 365;
@@ -14,6 +14,5 @@ export function faceitIdle(lastMatchIso: string | null | undefined, now = Date.n
   if (!Number.isFinite(at)) return null;
   const days = Math.floor((now - at) / DAY_MS);
   if (days < FACEIT_IDLE_DAYS) return null;
-  const years = Math.floor(days / FACEIT_IDLE_DAYS);
-  return { days, text: `${years} ${plural(years, ["год", "года", "лет"])} назад` };
+  return { days, text: agoDays(days) };
 }

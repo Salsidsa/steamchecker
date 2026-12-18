@@ -2,7 +2,7 @@
 
 ## Overview
 
-CS2Clean is an Electron desktop companion that checks player reputations using Leetify's Public API. When a match loads, the app looks up the first 10 players (plus up to 5 you add by hand) and shows each one's reputation score (0–100, 100 = nothing unusual) and performance classification, in its window and on a page for Steam's own overlay browser.
+CS2Clean is an Electron desktop companion that checks player reputations using Leetify's Public API. When a match loads, the app looks up the first 10 players (plus up to 5 you add by hand) and shows each one's class (who is worth a look, see Verdict) and reputation score (0–100, 100 = nothing unusual), in its window and on a page for Steam's own overlay browser.
 
 The app does not look at demos and makes no accusations. Treat a flag as "worth a closer look", not as proof of cheating.
 
@@ -247,11 +247,29 @@ The profile is marked `source: "csst.at"`: csst.at shows at most the last 30 mat
 as a full sample (50 for the API). csst.at sends no positioning rating, so the reputation's `lopsided` signal compares the
 aim rating with utility alone (against a range moved up by 5 points, because one rating varies more than the mean of two).
 
+### Verdict (`src/shared/verdict.ts`)
+
+The class every page shows and the siren goes by. The rule looks at csst.at's numbers, then FACEIT, then CSRep, and nothing else: bans, match history and the reputation score have no say.
+
+- *Strong numbers*: aim of 93 or more (rounded, as shown) with a time to damage csst.at shows in orange or red. *Extreme*: time to damage or preaim in red. The colours are read from csst.at's page (`CsstSummary.tones`), because the site moves them with its list of pros; fixed limits stand in only for Leetify's own numbers, which come without a colour.
+- A FACEIT match within 14 days explains strong numbers.
+- *Doubt*: CSRep's trust or statistical trust under 80.
+
+| Class | When |
+|---|---|
+| VERY_HIGH | strong, not explained by FACEIT, and (doubt or extreme) |
+| HIGH | strong, not explained by FACEIT |
+| ELEVATED | doubt alone, or strong while csst.at hasn't said about FACEIT |
+| INSUFFICIENT_DATA | no numbers on csst.at or Leetify, and no doubt |
+| NORMAL | the rest |
+
+`verdictOf` also returns the steps it took and the numbers that counted, so the pages explain the class with the same rule that set it. `controller.ts` puts the class on each row when it publishes the state.
+
 ### Scoring System
 
-Two independent scores computed from the same Leetify profile:
+Two independent scores computed from the same Leetify profile, shown on a player's card. Neither decides the class above:
 
-#### Performance Class (`src/main/assess.ts`)
+#### Performance (`src/main/assess.ts`)
 
 **Question**: "How far above average does this player perform?"
 
@@ -262,7 +280,7 @@ Two independent scores computed from the same Leetify profile:
 
 **Two numbers from the same signals**:
 - *Performance* (the card, 0–100): 50 is the median player, 100 the best, 0 the worst. It looks both ways: the mean rating over 6, the aim rating (Leetify sets the average to 50) and the clutch rating over 0.21 are each measured from the median, with the weights above. Thin data pulls it towards 50. It says how well someone plays, not how odd that is.
-- *Outlier score* (`detail.outlier`, 0–100): how far above average the signals are, 0 for everyone at or below the average. The class is decided on this, and the flagged list is sorted by it.
+- *Outlier score* (`detail.outlier`, 0–100): how far above average the signals are, 0 for everyone at or below the average. Its own class is decided on this, and the flagged list is sorted by it.
 
 **Classes**: NORMAL, ELEVATED, HIGH, VERY_HIGH, INSUFFICIENT_DATA
 
@@ -294,6 +312,11 @@ Two independent scores computed from the same Leetify profile:
 The player list is a web page for the browser in Steam's overlay (Shift+Tab, then the browser), served on `127.0.0.1` with a
 token in its address and read-only. Steam draws its overlay in the game itself, so the page shows in every display mode,
 exclusive fullscreen included. The app has no window over the game and registers no hotkeys.
+
+- `overlay/model.ts` turns the app's state into what the page says (order, numbers, marks, reasons); pure, tested without a page.
+- `overlay/Board.tsx` and `overlay.css` lay it out: the list, and the picked player's dossier. Players Steam left out are UNKNOWN rows.
+- `overlay/art.ts` draws the streaks, dithering, thorns and backdrop. Each picture is drawn once; one 200 ms timer only swaps or moves them, and it stops after 20 seconds without the mouse, so the page costs the game next to nothing.
+- Red is kept for VERY_HIGH alone. The typefaces (Iosevka Charon Mono, Cormorant Unicase; both OFL) are narrow, since the game may be stretched from 4:3, and have Cyrillic.
 
 ### Desktop Window (`src/renderer/desktop.tsx`)
 
@@ -329,7 +352,7 @@ interface Settings {
   steamApiKey?: string | null;     // Optional, encrypted: friendship badges, and friend names for `status`
   siren?: boolean;                  // Default: true
   sirenVolume?: number;             // 0..1, Default: 0.22
-  sirenThreshold?: "high" | "very_high"; // Default: "high"
+  sirenThreshold?: "high" | "very_high"; // Default: "very_high"
   autoOpenFriendsList?: boolean;    // Open Steam's friends list window when needed. Default: true
 }
 ```

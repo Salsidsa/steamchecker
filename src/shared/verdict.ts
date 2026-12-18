@@ -1,0 +1,105 @@
+// Who is worth a look: the rule the person gave on 2026-12-18. csst.at's numbers first; when they are strong, whether FACEIT
+// explains them; then CSRep. Bans, Leetify's match history and the reputation score have no say in it.
+//
+// The main process takes the class (and the siren) from here, the pages the reasons, so they can't disagree.
+
+import { agoDays } from "./ago";
+import type { CsrepSummary, CsstSummary, CsstTone, EvidenceClass, PlayerDetail } from "./types";
+
+/** An aim rating from here, with a time to damage csst.at shows in orange, is strong. Compared as shown: 92.5 reads 93. */
+const AIM_STRONG = 93;
+/** A FACEIT match at most this long ago explains strong numbers. */
+export const FACEIT_ACTIVE_DAYS = 14;
+/** CSRep's trust or statistical trust under this is doubt. */
+export const TRUST_LOW = 80;
+/**
+ * Where csst.at's colours change, read off 24 of its pages on 2026-12-18. It moves them with its list of pros, so they stand in
+ * only for numbers that came without its colour (Leetify's own).
+ */
+const TTD_ORANGE_MS = 447, TTD_RED_MS = 365, PREAIM_RED_DEG = 6.5;
+const DAY_MS = 86_400_000;
+
+export interface VerdictStep {
+  /** "bad" speaks against the player, "ok" for them, "plain" says nothing either way. */
+  tone: "bad" | "ok" | "plain";
+  text: string;
+}
+
+export interface Verdict {
+  classification: EvidenceClass;
+  /** What it went by, in the order it looked. */
+  steps: VerdictStep[];
+  /** The numbers that counted against the player. */
+  marks: { aim: boolean; preaim: boolean; ttd: boolean; trust: boolean; faceit: boolean };
+}
+
+/** What the rule reads of a player. */
+export interface Judged {
+  csst?: CsstSummary | null;
+  csrep?: CsrepSummary | null;
+  detail?: PlayerDetail | null;
+}
+
+/** Aim, preaim and time to damage: csst.at's, else Leetify's, whose numbers csst.at shows. */
+export function aimNumbers({ csst, detail }: Judged): { aim: number | null; preaim: number | null; ttd: number | null } {
+  const m = detail?.metrics;
+  return { aim: csst?.aim ?? m?.aim ?? null, preaim: csst?.preaim ?? m?.preaim ?? null, ttd: csst?.reactionMs ?? m?.reactionMs ?? null };
+}
+
+/** Whole days since the last FACEIT match; null when there was none, undefined while csst.at hasn't said. */
+export function faceitDays(csst: CsstSummary | null | undefined, now = Date.now()): number | null | undefined {
+  if (!csst || csst.faceitPending) return undefined;
+  const at = csst.faceitLastMatch ? Date.parse(csst.faceitLastMatch) : NaN;
+  return Number.isFinite(at) ? Math.max(0, Math.floor((now - at) / DAY_MS)) : null;
+}
+
+const comma = (v: number, digits: number) => v.toFixed(digits).replace(".", ",");
+
+export function verdictOf(p: Judged, now = Date.now()): Verdict {
+  const { aim, preaim, ttd } = aimNumbers(p);
+  const ttdTone: CsstTone | undefined = p.csst?.reactionMs != null ? p.csst.tones?.reaction : lines(ttd, TTD_ORANGE_MS, TTD_RED_MS);
+  const preaimTone: CsstTone | undefined = p.csst?.preaim != null ? p.csst.tones?.preaim : lines(preaim, 0, PREAIM_RED_DEG);
+  const extreme = ttdTone === "red" || preaimTone === "red";
+  const strong = extreme || (aim !== null && Math.round(aim) >= AIM_STRONG && ttdTone !== undefined);
+
+  const days = faceitDays(p.csst, now);
+  const plays = days != null && days <= FACEIT_ACTIVE_DAYS;
+  const offFaceit = days !== undefined && !plays;
+
+  const trust = p.csrep?.trustScore ?? null, stat = p.csrep?.statisticalTrust ?? null;
+  const doubt = (trust !== null && trust < TRUST_LOW) || (stat !== null && stat < TRUST_LOW);
+
+  const steps: VerdictStep[] = [];
+  const nothing = aim === null && preaim === null && ttd === null;
+  if (nothing) steps.push({ tone: "plain", text: "На csst.at нет статистики" });
+  else if (!strong) steps.push({ tone: "ok", text: "Цифры обычные" });
+  else {
+    const shown = [aim !== null && `Aim ${comma(aim, 0)}`, ttd !== null && `TTD ${comma(ttd, 0)} мс`, preaimTone === "red" && preaim !== null && `preaim ${comma(preaim, 1)}°`];
+    steps.push({ tone: "bad", text: `${shown.filter(Boolean).join(", ")}: ${extreme ? "запредельные" : "сильные"} цифры` });
+    steps.push(days === undefined ? { tone: "plain", text: "Про FACEIT csst.at ещё не ответил" }
+      : days === null ? { tone: "bad", text: "На FACEIT не играет" }
+      : plays ? { tone: "ok", text: `Играет на FACEIT: последний матч ${agoDays(days)}` }
+      : { tone: "bad", text: `На FACEIT не играет: последний матч ${agoDays(days)}` });
+  }
+  if (trust === null) steps.push({ tone: "plain", text: "CSRep ещё не ответил" });
+  else if (doubt) steps.push({ tone: "bad", text: trust < TRUST_LOW ? `CSRep не доверяет: ${Math.round(trust)} из 100` : `CSRep не доверяет статистике: ${Math.round(stat!)} из 100` });
+  else steps.push({ tone: "ok", text: `CSRep не против: ${Math.round(trust)} из 100` });
+
+  const unexplained = strong && offFaceit;
+  const classification: EvidenceClass = unexplained && (doubt || extreme) ? "VERY_HIGH"
+    : unexplained ? "HIGH"
+    : doubt || (strong && days === undefined) ? "ELEVATED"
+    : nothing ? "INSUFFICIENT_DATA" : "NORMAL";
+  return {
+    classification, steps,
+    marks: {
+      aim: aim !== null && Math.round(aim) >= AIM_STRONG, preaim: preaimTone === "red", ttd: ttdTone !== undefined,
+      trust: trust !== null && trust < TRUST_LOW, faceit: unexplained,
+    },
+  };
+}
+
+/** The colour a number would have on csst.at; lower is better. */
+function lines(v: number | null, orange: number, red: number): CsstTone | undefined {
+  return v === null ? undefined : v <= red ? "red" : v <= orange ? "orange" : undefined;
+}

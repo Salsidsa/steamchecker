@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Check, Copy, Database, ExternalLink, ShieldAlert, X } from "lucide-react";
 import type { AxisLevel, LobbyRow } from "../../shared/types";
+import { verdictOf } from "../../shared/verdict";
 import { ClassBadge, mapName, SideEmblem, TIER_LABELS } from "../brand";
 import { bridge } from "../bridge";
 import { useCopy } from "../copy-text";
@@ -106,6 +107,15 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
         </div>
 
         <div className="modal-body">
+          {r.status === "ok" && (
+            <div className="detail-section">
+              <div className="section-label">Почему такой класс</div>
+              <ul className="detail-reasons">
+                {verdictOf(r).steps.map((s) => <li key={s.text}>{s.tone === "bad" ? <strong>{s.text}</strong> : s.text}</li>)}
+              </ul>
+            </div>
+          )}
+
           {/* Scores & Findings */}
           {(rep || d) && (
             <div className="detail-score-grid">
@@ -137,7 +147,7 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
 
           {rep && rep.reasons.length > 0 && (
             <div className="detail-section">
-              <div className="section-label">Что настораживает</div>
+              <div className="section-label">Репутация: что настораживает (на класс не влияет)</div>
               <ul className="detail-reasons">
                 {rep.reasons.map((reason, i) => (
                   <li key={i}>{reason}</li>
@@ -378,7 +388,7 @@ export function PlayerDetailsModal({ player: r, onClose }: PlayerDetailsModalPro
                 <Database size={12} style={{ verticalAlign: "-1px", marginRight: 5 }} />
                 csst.at: Premier, FACEIT, аккаунт Steam
               </div>
-              <CsstSection c={r.csst} className="detail-kv-grid" />
+              <CsstSection c={r.csst} />
             </div>
           )}
         </div>

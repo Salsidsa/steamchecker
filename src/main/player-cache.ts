@@ -33,9 +33,10 @@ const STEAM64_RE = /^\d{17}$/;
  * The cache's format. A file without this one is dropped, so a fix to what is looked up shows at once rather than after
  * up to six hours: 3 — wrong csst.at numbers read from the page as a browser shows it (1.0.2); 4 — csst.at answers
  * without the Leetify numbers it loads later, and rosters cut short (up to 1.0.6); 5 — players a site had failed to answer
- * for, kept as if it had nothing on them (up to 1.0.1).
+ * for, kept as if it had nothing on them (up to 1.0.1); 6 — csst.at's rebuilt page read before its numbers came (up to
+ * 1.0.4); 7 — csst.at answers without its colours, which the class goes by (up to 1.0.8).
  */
-const FORMAT = 6;
+const FORMAT = 7;
 const FORMAT_KEY = "__format";
 
 function isValidEntry(v: unknown): v is CachedPlayerEntry {

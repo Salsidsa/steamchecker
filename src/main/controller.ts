@@ -5,6 +5,7 @@ import { EventEmitter } from "node:events";
 import { isSameMatch } from "../shared/match-identity";
 import { MAX_MANUAL } from "../shared/lobby-size";
 import { parseSteamInput } from "../shared/steam-id";
+import { verdictOf } from "../shared/verdict";
 import type { AppState, Encounters, LobbyRow, MatchState, SirenThreshold, UpdateStatus } from "../shared/types";
 import type { GameSource } from "./game/source";
 import { CsrepSite, type CsrepProfile } from "./csrep";
@@ -28,7 +29,7 @@ export interface Settings {
   siren?: boolean;
   /** Siren volume from 0 to 1 (default 0.22). */
   sirenVolume?: number;
-  /** Minimum evidence class that triggers the siren (default "high"). */
+  /** Minimum evidence class that triggers the siren (default "very_high"). */
   sirenThreshold?: SirenThreshold;
   /** Open Steam's friends list window when it is closed, to find friends in the match (default on). */
   autoOpenFriendsList?: boolean;
@@ -121,7 +122,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       siren: {
         on: this.settings.siren ?? true,
         volume: clamp(this.settings.sirenVolume ?? DEFAULT_SIREN_VOLUME, 0, 1),
-        threshold: this.settings.sirenThreshold ?? "high",
+        threshold: this.settings.sirenThreshold ?? "very_high",
       },
       startWithWindows: deps.startup ? deps.startup.get() : null,
       autoOpenFriendsList: this.settings.autoOpenFriendsList ?? true,
@@ -412,7 +413,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   }
 
   /**
-   * Siren once per HIGH player per match (the window plays it when alert.seq changes). With the siren off nobody is
+   * Siren once per flagged player per match (the window plays it when alert.seq changes). With the siren off nobody is
    * announced, and nobody is marked as announced either: turning it on in the middle of a match sounds it for the
    * flagged players it hasn't gone off for.
    */
@@ -506,8 +507,16 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     return met ? { ...r, met } : r;
   }
 
+  /** The class shown, and gone by for the siren, is the person's rule (shared/verdict.ts), not the one of Leetify's numbers. */
+  private withVerdict(r: LobbyRow): LobbyRow {
+    if (r.status !== "ok") return r;
+    const { classification } = verdictOf(r);
+    // No class at all (an answer that failed and is being retried) says more than "not enough data".
+    return { ...r, classification: classification === "INSUFFICIENT_DATA" && r.classification === null ? null : classification };
+  }
+
   private publish(): void {
-    this.state.lobby = { rows: this.lobby.rows().map((r) => this.withEncounters(r)), updatedAt: this.lobby.updatedAt, error: this.lobby.error };
+    this.state.lobby = { rows: this.lobby.rows().map((r) => this.withEncounters(this.withVerdict(r))), updatedAt: this.lobby.updatedAt, error: this.lobby.error };
     this.checkAlerts();
     this.emit("state", this.state);
   }

@@ -143,7 +143,7 @@ function simulated(): Bridge {
       updatedAt: inGame ? new Date().toISOString() : null,
       error: null,
     },
-    siren: { on: true, volume: 0.22, threshold: "high" },
+    siren: { on: true, volume: 0.22, threshold: "very_high" },
     startWithWindows: false,
     autoOpenFriendsList: true,
     sitesNeedingCheck: new URLSearchParams(location.search).get("check") === "csrep" ? ["csrep.gg"] : [],

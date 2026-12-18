@@ -163,6 +163,8 @@ export interface CsrepSummary {
   smokeKillPct?: number | null;
 }
 
+export type CsstTone = "orange" | "red";
+
 /** What csst.at's player page says (main/csst-profile-parse.ts); null where the page has nothing. */
 export interface CsstSummary {
   /** The name csst.at shows for the player. */
@@ -189,6 +191,10 @@ export interface CsstSummary {
   aim: number | null;
   preaim: number | null;
   reactionMs: number | null;
+  /** The colour csst.at shows them in, when it is one: orange for a pro's number, red beyond that. */
+  tones?: { aim?: CsstTone; preaim?: CsstTone; reaction?: CsstTone };
+  /** The page came without its FACEIT block (it loads later): no FACEIT numbers here don't mean no FACEIT. */
+  faceitPending?: boolean;
   leetifyRating: number | null;
   hsKills: number | null;
 }

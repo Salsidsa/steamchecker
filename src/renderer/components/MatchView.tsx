@@ -1,21 +1,14 @@
 import { memo, useMemo, useState } from "react";
 import { AlertTriangle, Crosshair, ExternalLink, Info, Loader2, Search, Trash2, UserPlus } from "lucide-react";
 import type { AppState, LobbyRow } from "../../shared/types";
-import { DISCLAIMER, mapName, SideEmblem } from "../brand";
+import { DISCLAIMER, mapName, modeName, SideEmblem } from "../brand";
 import { bridge } from "../bridge";
 import { groupColor } from "../group-color";
 import { GroupStack } from "../group-stack";
 import { metText, PlayerClass } from "../parts";
 import { PlayerRanks } from "../ranks";
-import { CsrepLine, csrepMissing, CsstLine, MissingLine } from "../lobby-board";
+import { CsrepLine, csrepMissing, CsstLine, MissingLine } from "../site-lines";
 import { PlayerDetailsModal } from "./PlayerDetailsModal";
-
-const MODES: Record<string, string> = {
-  premier: "Premier", competitive: "Соревновательный", wingman: "Напарники", casual: "Обычный", deathmatch: "Бой насмерть",
-  warmup: "Разминка", live: "Идёт игра", intermission: "Перерыв", gameover: "Матч окончен",
-};
-const modeName = (m: string | null) =>
-  m ? MODES[m] ?? m.charAt(0).toUpperCase() + m.slice(1).replace(/_/g, " ") : null;
 
 export function MatchView({ s }: { s: AppState }) {
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);

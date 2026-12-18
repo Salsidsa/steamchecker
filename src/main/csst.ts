@@ -72,9 +72,9 @@ export interface CsstOptions {
   delayMs?: number;
 }
 
-/** Premier or the Leetify numbers are missing: blocks the page loads in the browser. */
+/** Premier, FACEIT or the Leetify numbers are missing: blocks the page loads in the browser. */
 function lacking(summary: CsstSummary | null): boolean {
-  return !!summary && (summary.premier === null || summary.aim === null);
+  return !!summary && (summary.premier === null || summary.aim === null || summary.faceitPending === true);
 }
 
 function read(steamId: string, html: string): CsstPage {
@@ -88,9 +88,10 @@ function read(steamId: string, html: string): CsstPage {
  * the window's stats carry extra numbers the browser adds (the comparison with pros).
  */
 function fillGaps(fetched: CsstPage, shown: CsstPage): CsstPage {
-  const known = Object.fromEntries(Object.entries(fetched.summary ?? {}).filter(([, v]) => v !== null && v !== undefined));
+  const { faceitPending: _pending, tones, ...numbers } = fetched.summary ?? {};
+  const known = Object.fromEntries(Object.entries(numbers).filter(([, v]) => v !== null && v !== undefined));
   return {
-    summary: shown.summary ? { ...shown.summary, ...known } : fetched.summary,
+    summary: shown.summary ? { ...shown.summary, ...known, tones: { ...shown.summary.tones, ...tones } } : fetched.summary,
     leetify: fetched.leetify ?? shown.leetify,
   };
 }
