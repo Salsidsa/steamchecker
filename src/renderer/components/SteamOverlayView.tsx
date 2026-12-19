@@ -1,54 +1,28 @@
-import { Check, Copy, MonitorPlay, X } from "lucide-react";
-import type { AppState } from "../../shared/types";
 import { useCopy } from "../copy-text";
+import { Section, Sheet } from "./Panel";
 
-/** The "Оверлей Steam" tab: where the player list for the Steam overlay's browser is, and how to open it in the game. */
-export function SteamOverlayView({ s }: { s: AppState }) {
-  return <SteamOverlaySection url={s.webOverlayUrl} />;
-}
-
-function SteamOverlaySection({ url }: { url: string | null }) {
+/** The "Оверлей" tab: where the player list for the Steam overlay's browser is, and how to open it in the game. */
+export function SteamOverlayView({ url }: { url: string | null }) {
   const { result, copy } = useCopy();
   return (
-    <section className="panel">
-      <div className="panel-header">
-        <div>
-          <h2 className="panel-title">
-            <MonitorPlay size={15} />
-            <span>Оверлей Steam — для полноэкранного режима</span>
-          </h2>
-          <p className="panel-desc">
-            Список всех игроков матча с данными CSRep и csst.at прямо в игре, в любом режиме экрана (и в
-            полноэкранном растянутом 4:3): его показывает браузер оверлея Steam.
-          </p>
-        </div>
-      </div>
-
-      {url ? (
-        <>
-          <div className="row" style={{ marginTop: 4 }}>
-            <div className="input-wrap">
-              <input className="input" type="text" readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Адрес для браузера Steam" />
-            </div>
-            <button type="button" className="btn btn-primary" onClick={() => void copy(url)}>
-              {result === "copied" ? <Check size={14} /> : result === "failed" ? <X size={14} /> : <Copy size={14} />}
-              <span>{result === "copied" ? "Скопировано" : result === "failed" ? "Не вышло — выделите адрес" : "Копировать"}</span>
-            </button>
+    <Sheet title="оверлей">
+      <Section title="Адрес" note="Этот же список прямо в игре, в любом режиме экрана, и в полноэкранном растянутом 4:3 тоже. Его показывает браузер оверлея Steam.">
+        {url ? (
+          <div className="entry">
+            <input type="text" readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Адрес для браузера Steam" />
+            <button type="button" className="tab" onClick={() => void copy(url)}>{result === "copied" ? "Скопировано" : result === "failed" ? "Не вышло, выделите сами" : "Копировать"}</button>
           </div>
-          <ol className="small muted" style={{ margin: "10px 0 0", paddingLeft: 18, lineHeight: 1.6 }}>
-            <li>В игре нажмите <kbd>Shift</kbd>+<kbd>Tab</kbd> и откройте <strong>веб-браузер</strong> Steam.</li>
-            <li>Вставьте этот адрес в адресную строку и откройте.</li>
-            <li>Нажмите значок <strong>булавки</strong> (закрепить), задайте размер, место и прозрачность окна.</li>
-            <li>Закройте <kbd>Shift</kbd>+<kbd>Tab</kbd> — список останется в игре и будет обновляться сам.</li>
-          </ol>
-          <p className="xs dim" style={{ margin: "8px 0 0" }}>
-            Адрес открывается только на этом компьютере и только читает данные программы. Управление мышью: нажмите на
-            игрока, чтобы открыть подробности.
-          </p>
-        </>
-      ) : (
-        <p className="small muted" style={{ margin: 0 }}>Страница запускается…</p>
-      )}
-    </section>
+        ) : <p>Страница запускается…</p>}
+        <p className="say">Открывается только на этом компьютере и только читает данные программы.</p>
+      </Section>
+      <Section title="Как открыть">
+        <ol className="why">
+          <li>В игре нажмите Shift+Tab и откройте веб-браузер Steam</li>
+          <li>Вставьте адрес и откройте его. Дальше браузер его помнит</li>
+          <li>Нажмите булавку, задайте размер и прозрачность окна</li>
+          <li>Закройте Shift+Tab: список останется в игре и будет обновляться сам</li>
+        </ol>
+      </Section>
+    </Sheet>
   );
 }

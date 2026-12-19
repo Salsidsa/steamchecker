@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardOf, type Board } from "../src/renderer/overlay/model";
+import { boardOf, type Board } from "../src/renderer/board/model";
 import type { AppState, CsrepSummary, LobbyRow } from "../src/shared/types";
 import { BLATANT, STRONG, summary } from "./sources";
 
@@ -68,6 +68,21 @@ describe("boardOf", () => {
     })]).players[0];
     expect(p.show).toBe("NORMAL");
     expect(p.facts).toEqual(["Буст медалей, влияние высокое", "Встречал 2 раза, последний 5 дней назад", "Premier 11\u202f200, FACEIT 5 (1\u202f087), 1\u202f830 ч в CS2", "Банов по CSRep: 1"]);
+  });
+
+  it("says why there is no CSRep, when it knows", () => {
+    const facts = (o: Parameters<typeof state>[1]) => board([row(1, { csrep: null, csst: null })], o).players[0].facts;
+    expect(facts({ csrep: { enabled: false } })).toEqual(["CSRep выключен в настройках"]);
+    expect(facts({ check: ["csrep.gg"] })).toEqual(["CSRep ждёт проверку Cloudflare"]);
+    expect(facts({ csrep: { busy: true } })[0]).toMatch(/^CSRep в очереди/);
+    expect(facts({})).toEqual([]);
+  });
+
+  it("tags the person, friends, and who plays together", () => {
+    const b = board([row(0), row(1, { friend: true, groupId: "b" }), row(2, { groupId: "a" }), row(3, { groupId: "b" }), row(4, { groupId: "a" }), row(5, { groupId: "alone" }), row(6, { via: "manual" })]);
+    const of = (name: string) => b.players.find((p) => p.name === name)!;
+    expect(["p0", "p1", "p2", "p3", "p4", "p5"].map((n) => of(n).tags)).toEqual([["вы"], ["друг", "пати 1"], ["пати 2"], ["пати 1"], ["пати 2"], []]);
+    expect([of("p5").manual, of("p6").manual]).toEqual([false, true]);
   });
 
   it("sums the lobby up", () => {

@@ -1,44 +1,8 @@
-import type { Encounters, LobbyRow, PlayerDetail, PlayerMetrics } from "../shared/types";
-import { ClassBadge } from "./brand";
+// How a player's numbers are worded. Pure functions.
+
+import type { Encounters, PlayerDetail, PlayerMetrics } from "../shared/types";
 import { agoDays } from "../shared/ago";
 import { plural } from "./site-facts";
-
-/** A player's class and reputation score, or why there is none. */
-export function PlayerClass({ r }: { r: LobbyRow }) {
-  if (r.status === "no-steam-id") return <span className="muted small" title="Игра не сообщила Steam ID этого игрока">Нет Steam ID</span>;
-  if (r.status === "skipped") return <span className="muted small" title={r.note ?? undefined}>Не проверен</span>;
-  if (r.status === "loading") return <span className="skeleton" aria-label="Ищем" />;
-  if (r.status === "error" || !r.classification)
-    return <span className="muted small" title={r.note ?? "Ответа пока нет, пробуем снова"}>–</span>;
-  const score = r.reputation?.score;
-  const thin = (r.reputation?.confidence ?? 1) < 0.5;
-  return (
-    <span className="class" title={r.note ?? undefined}>
-      <ClassBadge value={r.classification} />
-      {score != null && (
-        <span className={`matches${thin ? " low" : ""}`}
-          title={`Репутация ${score} / 100: насколько правдоподобна статистика игрока (100 — ничего необычного).${thin ? " Данных мало." : ""} Это статистика, а не доказательство.`}>{score}</span>
-      )}
-    </span>
-  );
-}
-
-const RANK = { VERY_HIGH: 0, HIGH: 1, ELEVATED: 2 } as Record<string, number>;
-
-/** How flagged a player is, 0-100: the higher of the performance outlier score and how low the reputation is. */
-function strength(r: LobbyRow): number {
-  return Math.max(r.detail?.outlier ?? 0, r.reputation?.score != null ? 100 - r.reputation.score : 0);
-}
-
-/**
- * Players the F7 view lists: everyone whose class is ELEVATED or above (whatever raised it, ratings or
- * reputation, a ban included), highest class first, then the most flagged. Excludes yourself.
- */
-export function flagged(rows: LobbyRow[]): LobbyRow[] {
-  return rows
-    .filter((r) => !r.isLocal && r.classification && r.classification in RANK)
-    .sort((a, b) => (RANK[a.classification!] - RANK[b.classification!]) || strength(b) - strength(a));
-}
 
 /** "3 дня назад" for a match date. */
 export function ago(iso: string | null, now = Date.now()): string {

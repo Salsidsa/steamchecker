@@ -1,154 +1,38 @@
-import { useState } from "react";
-import { Check, ExternalLink, Eye, EyeOff, KeyRound, Loader2, Trash2 } from "lucide-react";
 import type { AppState } from "../../shared/types";
 import { bridge } from "../bridge";
+import { Entry, Section, Setting, Sheet } from "./Panel";
 
-export function KeysView({ s }: { s: AppState }) {
-  return (
-    <>
-      <ApiKeySection
-        title="Ключ API Leetify"
-        description="Необязательно. Даёт рейтинги Leetify, историю матчей и оценку репутации. Без ключа Leetify сейчас не отвечает — тогда статистика берётся с csst.at. Ключ бесплатный."
-        linkLabel="leetify.com/app/developer"
-        onOpenLink={() => bridge.openDeveloperPage()}
-        hasKey={s.leetify.hasKey}
-        statusLabel={
-          !s.leetify.hasKey
-            ? s.leetify.needsKey ? "Не задан · Leetify требует ключ" : "Не задан (лимиты)"
-            : s.leetify.reachable === false
-              ? "Сохранён · недоступен"
-              : "Сохранён · работает"
-        }
-        statusTone={!s.leetify.hasKey ? (s.leetify.needsKey ? "bad" : "neutral") : s.leetify.reachable === false ? "bad" : "ok"}
-        placeholder="Вставьте ключ API Leetify"
-        savingLabel="Проверяем…"
-        onSave={(k) => bridge.setApiKey(k)}
-        onClear={() => bridge.clearApiKey()}
-      />
-
-      <ApiKeySection
-        title="Ключ Steam Web API"
-        description="Необязательно. Нужен, чтобы находить группы друзей Steam в лобби и видеть, кто играет пати."
-        linkLabel="steamcommunity.com/dev/apikey"
-        onOpenLink={() => bridge.openSteamDeveloper()}
-        hasKey={s.steam.hasKey}
-        statusLabel={s.steam.hasKey ? "Сохранён · работает" : "Необязательно · не задан"}
-        statusTone={s.steam.hasKey ? "ok" : "neutral"}
-        placeholder="Вставьте ключ Steam Web API"
-        savingLabel="Сохраняем…"
-        onSave={(k) => bridge.setSteamApiKey(k)}
-        onClear={() => bridge.clearSteamApiKey()}
-      />
-    </>
-  );
-}
-
-interface ApiKeySectionProps {
+interface KeyProps {
   title: string;
-  description: string;
-  linkLabel: string;
-  onOpenLink: () => Promise<void>;
-  hasKey: boolean;
-  statusLabel: string;
-  statusTone: "ok" | "bad" | "neutral";
-  placeholder: string;
-  savingLabel: string;
+  about: string;
+  link: string;
+  onLink: () => Promise<void>;
+  saved: boolean;
+  state: string;
   onSave: (key: string) => Promise<boolean>;
   onClear: () => Promise<void>;
 }
 
-function ApiKeySection({
-  title,
-  description,
-  linkLabel,
-  onOpenLink,
-  hasKey,
-  statusLabel,
-  statusTone,
-  placeholder,
-  savingLabel,
-  onSave,
-  onClear,
-}: ApiKeySectionProps) {
-  const [value, setValue] = useState("");
-  const [showKey, setShowKey] = useState(false);
-  const [busy, setBusy] = useState(false);
+const Key = ({ title, about, link, onLink, saved, state, onSave, onClear }: KeyProps) => (
+  <Section title={title} note={<>{about} Получить: <button type="button" className="link" onClick={() => void onLink()}>{link}</button></>}>
+    <Setting label={state} hint={saved ? "Хранится на этом компьютере, зашифрован средствами Windows." : undefined}>
+      {saved && <button type="button" className="tab" onClick={() => void onClear()}>Удалить</button>}
+    </Setting>
+    {!saved && <Entry secret placeholder="Вставьте ключ" button="Сохранить" busyText="Проверяем…" onSend={onSave} />}
+  </Section>
+);
 
-  const handleSave = async () => {
-    if (!value.trim() || busy) return;
-    setBusy(true);
-    try {
-      if (await onSave(value)) setValue("");
-    } finally {
-      setBusy(false);
-    }
-  };
-
+/** The "Ключи" tab. Both keys are optional. */
+export function KeysView({ s: { leetify, steam } }: { s: AppState }) {
   return (
-    <section className="panel">
-      <div className="panel-header">
-        <div>
-          <h2 className="panel-title">
-            <KeyRound size={15} />
-            <span>{title}</span>
-          </h2>
-          <p className="panel-desc">
-            {description}{" "}
-            <button type="button" className="link-btn" onClick={() => void onOpenLink()}>
-              <span>{linkLabel}</span>
-              <ExternalLink size={12} />
-            </button>
-          </p>
-        </div>
-
-        <span className={`key-status-badge ${statusTone === "neutral" ? "" : statusTone}`}>
-          {statusTone === "ok" && <Check size={12} />}
-          <span>{statusLabel}</span>
-        </span>
-      </div>
-
-      {hasKey ? (
-        <div className="row" style={{ justifyContent: "space-between", paddingTop: 4 }}>
-          <span className="small muted">Хранится в локальных настройках, зашифрован средствами Windows.</span>
-          <button type="button" className="btn btn-sm btn-danger-outline" onClick={() => void onClear()}>
-            <Trash2 size={13} />
-            <span>Удалить</span>
-          </button>
-        </div>
-      ) : (
-        <div className="row" style={{ marginTop: 8 }}>
-          <div className="input-wrap">
-            <input
-              className="input"
-              type={showKey ? "text" : "password"}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={placeholder}
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && void handleSave()}
-            />
-            <button
-              type="button"
-              className="icon-btn input-eye"
-              onClick={() => setShowKey((v) => !v)}
-              title={showKey ? "Скрыть" : "Показать"}
-              aria-label={showKey ? "Скрыть" : "Показать"}
-            >
-              {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
-            </button>
-          </div>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={!value.trim() || busy}
-            onClick={() => void handleSave()}
-          >
-            {busy ? <Loader2 size={14} /> : <Check size={14} />}
-            <span>{busy ? savingLabel : "Сохранить"}</span>
-          </button>
-        </div>
-      )}
-    </section>
+    <Sheet title="ключи">
+      <Key title="Leetify" saved={leetify.hasKey} link="leetify.com/app/developer" onLink={() => bridge.openDeveloperPage()}
+        about="Необязательно. Добавляет историю матчей и больше цифр. Без ключа они берутся с csst.at."
+        state={leetify.hasKey ? (leetify.reachable === false ? "Сохранён, но Leetify не отвечает" : "Сохранён") : leetify.needsKey ? "Не задан, а без него Leetify не отвечает" : "Не задан"}
+        onSave={(key) => bridge.setApiKey(key)} onClear={() => bridge.clearApiKey()} />
+      <Key title="Steam Web API" saved={steam.hasKey} link="steamcommunity.com/dev/apikey" onLink={() => bridge.openSteamDeveloper()}
+        about="Необязательно. Показывает, кто в лобби играет вместе: у них будет метка «пати»."
+        state={steam.hasKey ? "Сохранён" : "Не задан"} onSave={(key) => bridge.setSteamApiKey(key)} onClear={() => bridge.clearSteamApiKey()} />
+    </Sheet>
   );
 }

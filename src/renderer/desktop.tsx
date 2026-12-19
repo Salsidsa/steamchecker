@@ -1,93 +1,54 @@
+// The app's window: tabs on top, what is going on below, and in the middle the lobby (the same list and dossier as on the
+// Steam-overlay page), the keys, the overlay's address or the settings.
+
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { AlertTriangle, Download, Info } from "lucide-react";
+import { Page } from "./board/Board";
+import { mapName } from "./brand";
 import { bridge } from "./bridge";
-import { SiteCheckBanner } from "./components/SiteCheckBanner";
 import { KeysView } from "./components/KeysView";
 import { MatchView } from "./components/MatchView";
-import { Sidebar, type NavTab } from "./components/Sidebar";
+import { Notes } from "./components/Notes";
 import { SettingsView } from "./components/SettingsView";
 import { StatusBar } from "./components/StatusBar";
 import { SteamOverlayView } from "./components/SteamOverlayView";
-import { TopBar } from "./components/TopBar";
-import { useTheme } from "./theme";
 import { useAppState } from "./useAppState";
 import { useSiren } from "./use-siren";
-import "./style.css";
+import "./board/board.css";
+import "./window.css";
+
+const TABS = { match: "Лобби", keys: "Ключи", overlay: "Оверлей", settings: "Настройки" };
+type Tab = keyof typeof TABS;
 
 function App() {
   const s = useAppState();
-  const theme = useTheme();
   useSiren(s); // the window may be hidden in the tray: main.ts lets it play all the same
-  const [activeTab, setActiveTab] = useState<NavTab>("match");
-
+  const [tab, setTab] = useState<Tab>("match");
   if (!s) return null;
 
+  const where = mapName(s.match?.map) ?? (s.match ? "Матч" : s.game.running ? "Ждём матч" : "Ждём CS2");
   return (
-    <div className="app-shell">
-      <Sidebar
-        s={s}
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        themeMode={theme.mode}
-        onCycleTheme={theme.cycleMode}
-      />
-
-      <div className="main-col">
-        <TopBar s={s} activeTab={activeTab} />
-
-        <main className="view-scroll">
-          <div className="view-container">
-            {s.update.state === "ready" && (
-              <div className="banner info">
-                <div className="banner-body">
-                  <Download size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-                  <span>
-                    Скачана новая версия <strong>{s.update.version ?? ""}</strong>.{" "}
-                    {s.update.autoInstall
-                      ? "Она установится сама, когда CS2 будет закрыт, а это окно — свёрнуто или закрыто в трей."
-                      : "Программа установлена для всех пользователей, поэтому Windows спросит разрешение: нажмите «Обновить сейчас», когда удобно."}
-                  </span>
-                </div>
-                <button type="button" className="btn btn-xs btn-primary" onClick={() => void bridge.installUpdate()}>
-                  Обновить сейчас
-                </button>
-              </div>
-            )}
-
-            <SiteCheckBanner hosts={s.sitesNeedingCheck} />
-
-            {s.notice && (
-              <div className="banner warn">
-                <div className="banner-body">
-                  <Info size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-                  <span>{s.notice}</span>
-                </div>
-              </div>
-            )}
-
-            {s.leetify.fallback.working === false && (
-              <div className="banner warn">
-                <div className="banner-body">
-                  <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-                  <span>
-                    <strong>csst.at недоступен.</strong> Premier, FACEIT и данные аккаунта Steam сейчас не загружаются.
-                    {s.leetify.fallback.reason ? ` ${s.leetify.fallback.reason}` : ""}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {activeTab === "match" && <MatchView s={s} />}
-            {activeTab === "keys" && <KeysView s={s} />}
-            {activeTab === "steam-overlay" && <SteamOverlayView s={s} />}
-            {activeTab === "settings" && <SettingsView s={s} theme={theme} />}
-          </div>
-        </main>
-
-        <StatusBar s={s} />
+    <Page className="window"
+      bar={<>
+        <span>◆ {where}{s.game.source === "replay" && " (запись)"}</span>
+        <nav aria-label="Разделы">
+          {(Object.keys(TABS) as Tab[]).map((id) => (
+            <button key={id} type="button" className="tab" aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{TABS[id]}</button>
+          ))}
+        </nav>
+        <button type="button" className="tab" aria-pressed={s.siren.on} title="Включить или выключить сирену" onClick={() => void bridge.setSiren(!s.siren.on)}>
+          Сирена {s.siren.on ? "вкл" : "выкл"}
+        </button>
+      </>}
+      foot={<StatusBar s={s} />}>
+      <div className="view">
+        <Notes s={s} />
+        {tab === "match" && <MatchView s={s} />}
+        {tab === "keys" && <KeysView s={s} />}
+        {tab === "overlay" && <SteamOverlayView url={s.webOverlayUrl} />}
+        {tab === "settings" && <SettingsView s={s} />}
       </div>
-    </div>
+    </Page>
   );
 }
 

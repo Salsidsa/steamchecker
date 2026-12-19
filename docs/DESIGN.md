@@ -313,20 +313,25 @@ The player list is a web page for the browser in Steam's overlay (Shift+Tab, the
 token in its address and read-only. Steam draws its overlay in the game itself, so the page shows in every display mode,
 exclusive fullscreen included. The app has no window over the game and registers no hotkeys.
 
-- `overlay/model.ts` turns the app's state into what the page says (order, numbers, marks, reasons); pure, tested without a page.
-- `overlay/Board.tsx` and `overlay.css` lay it out: the list, and the picked player's dossier. Players Steam left out are UNKNOWN rows.
-- `overlay/art.ts` draws the streaks, dithering, thorns and backdrop. Each picture is drawn once; one 200 ms timer only swaps or moves them, and it stops after 20 seconds without the mouse, so the page costs the game next to nothing.
-- Red is kept for VERY_HIGH alone. The typefaces (Iosevka Charon Mono, Cormorant Unicase; both OFL) are narrow, since the game may be stretched from 4:3, and have Cyrillic.
 
 ### Desktop Window (`src/renderer/desktop.tsx`)
 
-Full-featured sidebar-navigated window (`Match`, `Keys & APIs`, `Steam overlay`, `Settings`) with a top action bar and persistent bottom status bar:
-- **Match & Lobby**: live lookup progress bar, how many players Steam left out ("Не видно N из 9"), team-grouped lobby list with player details, manual "Check a player" form (Steam source), and clear empty/community-server states
-- **Keys & APIs**: Leetify and optional Steam Web API key management with connection status badges
-- **Steam overlay**: the address of the page for Steam's overlay browser, and how to open it in the game
-- **Settings**: desktop theme mode (`Dark` / `Light` / `System`), theme presets, custom accent color, layout density, siren volume & threshold (`High & Very High` vs `Very High Only`), ignore list shortcut, Start with Windows, auto-open Steam friends list, and inline update checker
+Tabs on top (`Лобби`, `Ключи`, `Оверлей`, `Настройки`) with the siren's switch, and a bottom line saying which sites answer:
+- **Лобби** (`components/MatchView.tsx`): the same list and dossier as in the game, plus checking a player by hand, taking them off the list, and "Все цифры" (`PlayerNumbers.tsx`), every number by the site it came from
+- **Ключи**: the Leetify and Steam Web API keys, both optional
+- **Оверлей**: the address of the page for Steam's overlay browser, and how to open it in the game
+- **Настройки**: the siren (who sets it off, volume, ignore list), the sites and their Cloudflare checks, Start with Windows, opening Steam's friends list, updates
+- **Notes** (`Notes.tsx`), above every tab: a downloaded update, a site waiting for the person's check, a problem with the game's data, csst.at not answering
 - **Siren** (`use-siren.ts`): the window plays it, hidden in the tray or not: `main.ts` keeps it unthrottled and lets it play sound without a click
-- **Status Bar**: continuous indicators for CS2 running state & game source, match lookup progress, `Leetify`, `csst.at` fallback, `CSRep.GG`, and `Steam` key status
+- There is one look, black and white; no themes
+
+### The list and the dossier (`src/renderer/board/`)
+
+Shared by the window and the page in the game:
+- `model.ts` turns the app's state into what they say (order, numbers, marks, reasons); pure, tested without a page.
+- `Board.tsx` and `board.css` lay it out: the list, and the picked player's dossier. Players Steam left out are UNKNOWN rows; friends who play together share a "пати" tag. `window.css` adds what only the window has.
+- `art.ts` draws the streaks, dithering, thorns and backdrop. Each picture is drawn once; one 200 ms timer only swaps or moves them, and it stops after 20 seconds without the mouse, so it costs the game next to nothing.
+- Red is kept for VERY_HIGH alone. The typefaces (Iosevka Charon Mono, Cormorant Unicase; both OFL) are narrow, since the game may be stretched from 4:3, and have Cyrillic.
 
 ## Data Flow
 

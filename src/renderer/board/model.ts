@@ -1,5 +1,5 @@
-// What the Steam-overlay page shows, worked out from the app's state: pure, so it is tested without a page
-// (test/overlay-model.test.ts). Board.tsx only lays it out.
+// What the player list shows, in the app's window and on the Steam-overlay page alike, worked out from the app's state: pure, so
+// it is tested without a page (test/board-model.test.ts). Board.tsx only lays it out.
 
 import { plural } from "../../shared/plural";
 import { aimNumbers, faceitDays, TRUST_LOW, verdictOf, type VerdictStep } from "../../shared/verdict";
@@ -31,7 +31,8 @@ export interface Scale {
 export interface Player {
   id: string;
   name: string;
-  tag: "вы" | "друг" | null;
+  /** "вы", "друг", and which party of friends they are in ("пати 1"), when there are any. */
+  tags: string[];
   show: Show;
   /** The class in a word. */
   word: string;
@@ -46,6 +47,8 @@ export interface Player {
   /** What else is known; none of it changes the class. */
   facts: string[];
   links: [string, string][];
+  /** Added by hand, so the person can take them off the list. */
+  manual: boolean;
 }
 
 export interface Board {
@@ -101,7 +104,16 @@ function ranksAndHours(r: LobbyRow): string {
   ].filter(Boolean).join(", ");
 }
 
-function playerOf(r: LobbyRow, s: AppState, now: number): Player {
+/** Why a checked player has no CSRep data, when it is known. */
+function noCsrep(s: AppState): string {
+  if (!s.csrep.enabled) return "CSRep выключен в настройках";
+  if (s.sitesNeedingCheck.includes("csrep.gg")) return "CSRep ждёт проверку Cloudflare";
+  return s.csrep.busy ? "CSRep в очереди: сайт отдаёт не всех сразу" : "";
+}
+
+export const idOf = (r: LobbyRow): string => r.steamId ?? `slot-${r.slot}`;
+
+function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null): Player {
   const show = showOf(r), waiting = show === "LOADING";
   const v = verdictOf(r, now), n = aimNumbers(r), days = faceitDays(r.csst, now), kd = r.csst?.kd ?? r.csst?.faceitKd;
   const anomalies = notableAnomalies(r.csrep?.anomalies);
@@ -114,7 +126,8 @@ function playerOf(r: LobbyRow, s: AppState, now: number): Player {
   const part = (label: string, value: number | null | undefined) => ({ label, value: value ?? null, low: value != null && value < TRUST_LOW });
   const ours = v.steps.some((x) => x.tone === "ok" && x.text.startsWith("Играет на FACEIT"));
   return {
-    id: r.steamId ?? `slot-${r.slot}`, name: r.name, tag: r.isLocal ? "вы" : r.friend ? "друг" : null, show, word: wordOf(r, show),
+    id: idOf(r), name: r.name, show, word: wordOf(r, show), manual: r.via === "manual",
+    tags: [r.isLocal ? "вы" : r.friend ? "друг" : "", party === null ? "" : `пати ${party}`].filter(Boolean),
     note: waiting ? "" : ours ? "играет на FACEIT" : anomalies.length ? anomalies.map((a) => anomalyName(a).toLowerCase()).join(", ")
       : v.marks.faceit ? "не играет на FACEIT" : r.met ? metText(r.met, now).split(",")[0] : "",
     stats: [
@@ -126,6 +139,8 @@ function playerOf(r: LobbyRow, s: AppState, now: number): Player {
     kd: num(kd, 2),
     steps: r.status === "ok" ? v.steps : [],
     facts: [
+      !r.csrep && r.status === "ok" ? noCsrep(s) : "",
+      r.via === "profile" ? "Найден по странице Steam, а она отстаёт: может быть не в вашем матче" : "",
       ...anomalies.map((a) => `${anomalyName(a)}, влияние ${anomalyImpact(a)}`),
       r.met ? capital(metText(r.met, now)) : "", ranksAndHours(r),
       ...(r.detail?.bans ?? []).map((b) => `Бан: ${[b.platform, b.bannedSince && `с ${new Date(b.bannedSince).toLocaleDateString("ru-RU")}`].filter(Boolean).join(", ") || "есть"}`),
@@ -137,7 +152,7 @@ function playerOf(r: LobbyRow, s: AppState, now: number): Player {
 }
 
 const unknown = (i: number): Player =>
-  ({ id: `unknown-${i}`, name: "UNKNOWN", tag: null, show: "UNKNOWN", word: "Не виден", note: "", stats: [], parts: [], scales: [], kd: "–", steps: [], facts: [], links: [] });
+  ({ id: `unknown-${i}`, name: "UNKNOWN", tags: [], show: "UNKNOWN", word: "Не виден", note: "", stats: [], parts: [], scales: [], kd: "–", steps: [], facts: [], links: [], manual: false });
 
 /** What needs the person first, then what explains the gaps, then how the page works. */
 function hintOf(s: AppState): string {
@@ -150,7 +165,8 @@ function hintOf(s: AppState): string {
 
 export function boardOf(s: AppState, now = Date.now()): Board {
   const rows = s.lobby.rows, missing = s.match?.missing ?? null;
-  const shown = rows.map((r) => ({ r, p: playerOf(r, s, now) }));
+  const together = [...new Set(rows.map((r) => r.groupId))].filter((g) => g !== null && rows.filter((r) => r.groupId === g).length > 1);
+  const shown = rows.map((r) => ({ r, p: playerOf(r, s, now, together.includes(r.groupId) ? together.indexOf(r.groupId) + 1 : null) }));
   shown.sort((a, b) => ORDER[a.p.show] - ORDER[b.p.show] || Number(a.r.isLocal) - Number(b.r.isLocal) || (aimNumbers(b.r).aim ?? -1) - (aimNumbers(a.r).aim ?? -1));
   const worth = shown.filter(({ r, p }) => !r.isLocal && (p.show === "VERY_HIGH" || p.show === "HIGH")).length;
   const loading = shown.filter(({ p }) => p.show === "LOADING").length, raised = shown.filter(({ r, p }) => !r.isLocal && p.show === "ELEVATED").length;

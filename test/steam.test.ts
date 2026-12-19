@@ -7,7 +7,7 @@ import { gsiConfig, libraryPaths, parseGsi, parseLoginUsers, startGsiServer, typ
 import { isCs2Running } from "../src/main/steam/process";
 import { expectedOthers, othersToFind, pickFriends, pickMatchPlayers } from "../src/main/steam/pick";
 import type { MatchState } from "../src/shared/types";
-import { ago, flagged } from "../src/renderer/parts";
+import { ago } from "../src/renderer/parts";
 
 const ME = "76561198000000000";
 const id = (n: number) => String(76561198000000000n + BigInt(n));
@@ -761,28 +761,7 @@ describe("SteamSource: a map Steam lists no players for, and players added by ha
   });
 });
 
-describe("overlay helpers", () => {
-  it("lists flagged players by class (VERY_HIGH first), then by how flagged they are, whatever raised the class", () => {
-    // The card's Performance number (score) plays no part in the order; the outlier score does.
-    const d = (outlier: number) => ({ score: 50, outlier, avgRating: 0, strongShare: 0, aim: 0, clutch: 0, levels: { rating: "LOW", aim: "LOW", clutch: "LOW" } as const, recent: [] });
-    const rep = (score: number | null, tier = "WATCH" as const) => ({ score, tier, confidence: 1, reasons: [] });
-    const row = (name: string, classification: "VERY_HIGH" | "HIGH" | "ELEVATED" | "NORMAL" | "INSUFFICIENT_DATA",
-                 detail: ReturnType<typeof d> | null, reputation: ReturnType<typeof rep> | null = null, isLocal = false) =>
-      ({ slot: 0, name, steamId: name, side: null, isLocal, classification, totalMatches: 3, status: "ok" as const, detail, reputation, note: null });
-    const list = flagged([
-      row("a", "ELEVATED", d(50)),
-      row("b", "HIGH", d(70)),
-      row("c", "HIGH", d(75)),
-      row("d", "NORMAL", d(10)),
-      row("e", "VERY_HIGH", d(85)),
-      row("f", "INSUFFICIENT_DATA", null),
-      row("banned", "VERY_HIGH", null, rep(0, "BANNED" as never)),   // no performance numbers, still flagged
-      row("odd-stats", "HIGH", d(20), rep(15, "SUSPICIOUS" as never)), // raised by reputation: 100 - 15 beats the outlier score of 20
-      row("me", "VERY_HIGH", d(99), null, true),                      // never yourself
-    ]).map((r) => r.name);
-    expect(list).toEqual(["banned", "e", "odd-stats", "c", "b", "a"]);
-  });
-
+describe("ago", () => {
   it("writes dates like the mock-up", () => {
     const now = Date.parse("2026-09-29T12:00:00Z");
     expect(ago("2026-09-26T10:00:00Z", now)).toBe("3 дня назад");

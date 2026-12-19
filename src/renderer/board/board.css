@@ -1,4 +1,4 @@
-/* The Steam-overlay page (Board.tsx): black and white, frames within frames, dithering and thorns. Red means one thing only, the
+/* The player list and the dossier (Board.tsx), in the app's window and on the Steam-overlay page: black and white, frames within frames, dithering and thorns. Red means one thing only, the
    worst class. The typefaces are narrow because the game may be stretched from 4:3, and both have Cyrillic. */
 
 @import "@fontsource/iosevka-charon-mono/500.css";
@@ -12,7 +12,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html { background: var(--k); }
+html { background: var(--k); scrollbar-width: thin; scrollbar-color: var(--b) var(--k); }
 body { margin: 0; color: var(--w); font: 500 15px/1.35 var(--mono); text-transform: uppercase; }
 button { font: inherit; color: inherit; text-transform: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 a { color: inherit; text-decoration: none; }

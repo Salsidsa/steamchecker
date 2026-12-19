@@ -14,7 +14,7 @@
 // Hard rule: nothing here reads or changes CS2's memory, injects into it or hooks its drawing. In the game the player list
 // is a page in Steam's own overlay browser (main/web-overlay-server.ts).
 
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, Notification, safeStorage, session, shell, Tray, utilityProcess, type UtilityProcess } from "electron";
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, screen, session, shell, Tray, utilityProcess, type UtilityProcess } from "electron";
 import { randomBytes } from "node:crypto";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -269,9 +269,11 @@ let quitting = false;
 let tray: Tray | null = null;
 
 function createDesktopWindow(showNow: boolean) {
+  const { width, height } = screen.getPrimaryDisplay().workAreaSize;
+  nativeTheme.themeSource = "dark"; // the page is black, so the title bar is dark too
   desktop = new BrowserWindow({
-    width: 880, height: 680, minWidth: 640, minHeight: 520,
-    title: "SteamChecker", backgroundColor: "#0d1014", show: false,
+    width: Math.min(1180, width), height: Math.min(980, height), minWidth: 640, minHeight: 520,
+    title: "SteamChecker", backgroundColor: "#000000", show: false,
     icon: join(root, "assets", "icon.png"),
     autoHideMenuBar: true,
     webPreferences: {
