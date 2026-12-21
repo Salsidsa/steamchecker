@@ -33,6 +33,37 @@ describe("LobbyService, asked again", () => {
   });
 });
 
+describe("LobbyService, halfway through asking again", () => {
+  it("keeps what a site said before while that site is still out, and after it had no time", async () => {
+    vi.useFakeTimers();
+    try {
+      let round = 0, release!: () => void;
+      const lookup = async (ids: string[], onEarly?: (a: LobbyAnswer[]) => void): Promise<LobbyAnswer[]> => {
+        const answer = (csrep: LobbyAnswer["csrep"]) => ids.map((steamId) => ({ steamId, classification: "NORMAL", totalMatches: 5, csrep, recheckAfterMs: 60_000 }) as LobbyAnswer);
+        if (++round === 1) return answer({ trustScore: 26 } as LobbyAnswer["csrep"]);
+        onEarly?.(answer(null)); // Leetify's numbers are here, csrep.gg is still being asked
+        await new Promise<void>((r) => (release = r));
+        return answer(null); // and had no time
+      };
+      const lobby = new LobbyService(lookup, () => {}, { debounceMs: 0 });
+      const scan = async () => {
+        lobby.setMatch({ map: "de_nuke", mode: "competitive", phase: "live", localSteamId: null, players: [{ slot: 0, name: "A", steamId: A, side: "CT", isLocal: false }] });
+        await vi.advanceTimersByTimeAsync(10);
+        return lobby.rows()[0].csrep?.trustScore;
+      };
+      expect(await scan()).toBe(26);
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect(await scan()).toBe(26); // halfway
+      release();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(lobby.rows()[0].csrep?.trustScore).toBe(26);
+      lobby.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("LobbyService.forgetWhere", () => {
   it("asks again for the matching players but keeps showing what it knew until the new answer arrives", async () => {
     vi.useFakeTimers();

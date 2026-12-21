@@ -67,6 +67,7 @@ describe("boardOf", () => {
     expect(note({ csst: { ...STRONG, faceitLastMatch: daysAgo(3) } })).toBe("играл на FACEIT");
     expect(note({ csst: { ...STRONG, faceitLastMatch: daysAgo(3) }, csrep: csrep(41), classification: "HIGH" })).toBe("CSRep не доверяет"); // why they are high
     expect(note({ csst: { ...STRONG, faceitLastMatch: daysAgo(300) }, classification: "HIGH" })).toBe("давно без FACEIT");
+    expect(note({ csst: { ...STRONG, faceitLastMatch: daysAgo(3) }, csrep: csrep(95, { statisticalTrust: 60 }), classification: "ELEVATED" })).toBe("низкая статистика CSRep");
     expect(note({ csst: STRONG, classification: "HIGH" })).toBe("не играет на FACEIT");
     expect(note({ csst: STRONG, csrep: csrep(41, { anomalies: [{ name: "Medal Boosting", impact: "High" }, { name: "Lobby Quality", impact: "No" }] }) })).toBe("буст медалей");
     expect(note({ met: { times: 2, last: NOW - 5 * 86_400_000 } })).toBe("встречал 2 раза");

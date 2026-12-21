@@ -385,7 +385,7 @@ export class LobbyService {
     this.cache.set(a.steamId, { ...this.toCached(a, at - 1), recheckAfterMs: 0, partial: true });
   }
 
-  /** A site that had no time for the player on a later round doesn't take away what it said before. */
+  /** A site that is still out on a later round, or had no time for the player, doesn't take away what it said before. */
   private keepKnown(next: Cached, steamId: string): Cached {
     const known = this.cache.get(steamId);
     if (!known || next.recheckAfterMs === null) return next; // everybody has answered in full
@@ -409,7 +409,7 @@ export class LobbyService {
     let any = false;
     for (const a of answers) {
       if (!a.steamId || a.transient) continue;
-      this.cache.set(a.steamId, this.toCached(a, at));
+      this.cache.set(a.steamId, this.keepKnown(this.toCached(a, at), a.steamId));
       this.failed.delete(a.steamId);
       if (a.steamId === this.opts.localSteamId) this.localPlayerDoneFor = epoch;
       any = true;

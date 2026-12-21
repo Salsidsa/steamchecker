@@ -129,8 +129,8 @@ function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null): 
   return {
     id: idOf(r), name: r.name, show, word: wordOf(r, show),
     tags: [r.isLocal ? "вы" : r.friend ? "друг" : "", party === null ? "" : `пати ${party}`].filter(Boolean),
-    note: waiting ? "" : v.explained && !v.marks.trust ? "играл на FACEIT" : anomalies.length ? anomalies.map((a) => anomalyName(a).toLowerCase()).join(", ")
-      : v.marks.trust ? "CSRep не доверяет" : v.marks.faceit ? (days === null ? "не играет на FACEIT" : "давно без FACEIT") : r.met ? metText(r.met, now).split(",")[0] : "",
+    note: waiting ? "" : v.explained && !v.doubt ? "играл на FACEIT" : anomalies.length ? anomalies.map((a) => anomalyName(a).toLowerCase()).join(", ")
+      : v.doubt ? (v.doubt === "trust" ? "CSRep не доверяет" : "низкая статистика CSRep") : v.marks.faceit ? (days === null ? "не играет на FACEIT" : "давно без FACEIT") : r.met ? metText(r.met, now).split(",")[0] : "",
     stats: [
       stat("Доверие", num(r.csrep?.trustScore), v.marks.trust, csrepWaiting), stat("Aim", num(n.aim), v.marks.aim), stat("Preaim", num(n.preaim, 1, "°"), v.marks.preaim),
       stat("TTD", num(n.ttd, 0, " мс"), v.marks.ttd), stat("K/D", num(kd, 2)), { ...stat("FACEIT", faceit.text, v.marks.faceit), short: waiting ? undefined : faceit.short },
@@ -144,7 +144,7 @@ function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null): 
       r.via === "profile" ? "Найден по странице Steam, а она отстаёт: может быть не в вашем матче" : "",
       ...anomalies.map((a) => `${anomalyName(a)}, влияние ${anomalyImpact(a)}`),
       r.met ? capital(metText(r.met, now)) : "", ranksAndHours(r),
-      ...(r.detail?.bans ?? []).map((b) => `Бан: ${[b.platform, b.bannedSince && `с ${new Date(b.bannedSince).toLocaleDateString("ru-RU")}`].filter(Boolean).join(", ") || "есть"}`),
+      ...(r.detail?.bans ?? []).map((b) => `Бан: ${[b.platform, !Number.isNaN(Date.parse(b.bannedSince ?? "")) && `с ${new Date(b.bannedSince!).toLocaleDateString("ru-RU")}`].filter(Boolean).join(", ") || "есть"}`),
       r.csrep?.bansCount ? `Банов по CSRep: ${r.csrep.bansCount}` : "", show === "NONE" ? r.note ?? "" : "",
     ].filter(Boolean),
     links: r.steamId ? [["CSRep", `https://csrep.gg/player/${r.steamId}`], ["csst", `https://csst.at/profile/${r.steamId}`],

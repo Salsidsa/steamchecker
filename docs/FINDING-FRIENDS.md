@@ -18,11 +18,11 @@ You can use more than one. A friend found by several methods appears once. The o
 ## Opening a profile in Steam's overlay
 
 While the window says "Не видно N из 9", open the missing player's Steam profile from the scoreboard. They join the list at
-once, marked "вручную", and are looked up like anyone else.
+once and are looked up like anyone else; their dossier says they were found by Steam's page.
 
 - Steam's browser writes the address of every tab it opens to `logs/webhelper.txt` in Steam's folder. The app only reads the new lines of that file.
 - Only in Premier, Competitive and Wingman, and only while a player is missing. Opening another profile, or your own, changes nothing.
-- A player added by mistake is taken off with the bin on their row in the app's window.
+- A player added by mistake stays until the match is over.
 
 ## The `status` command (recommended)
 

@@ -148,7 +148,7 @@ export class LeetifyClient {
       throw new LeetifyError("network", "Leetify недоступен");
     }
     if (res.ok) return res;
-    if (res.status === 401) throw new LeetifyError("invalid-key", this.apiKey ? "Leetify не принял ключ API. Проверьте его в разделе «Ключи API»." : "Leetify требует ключ API. Добавьте его в разделе «Ключи API».", 401);
+    if (res.status === 401) throw new LeetifyError("invalid-key", this.apiKey ? "Leetify не принял ключ API. Проверьте его в окне программы, «Сайты и ключи»." : "Leetify требует ключ API. Добавьте его в окне программы, «Сайты и ключи».", 401);
     if (res.status === 403 || res.status === 404) throw new LeetifyError("not-found", "Нет публичного профиля Leetify", res.status);
     if (res.status === 429) throw new LeetifyError("rate-limited", "Достигнут лимит запросов к Leetify", 429, retryAfterMs(res));
     throw new LeetifyError("server", `Leetify ответил HTTP ${res.status}`, res.status);
@@ -320,7 +320,7 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
   }
   if (fatal) throw fatal;
   if (steamIds.length >= FORBIDDEN_MIN_PLAYERS && forbidden === steamIds.length)
-    throw new LeetifyError("invalid-key", "Leetify отклонил все запросы (HTTP 403). Проверьте ключ API и его доступ в разделе «Ключи API».", 403);
+    throw new LeetifyError("invalid-key", "Leetify отклонил все запросы (HTTP 403). Проверьте ключ API и его доступ в окне программы, «Сайты и ключи».", 403);
 
   // csst.at answers for the players Leetify doesn't know.
   if (notFound.length > 0) {

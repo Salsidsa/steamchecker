@@ -34,6 +34,8 @@ export interface Verdict {
   marks: { aim: boolean; preaim: boolean; ttd: boolean; trust: boolean; faceit: boolean };
   /** FACEIT is why numbers like these are fine. */
   explained: boolean;
+  /** CSRep doubts the player: their trust, or only their statistics. */
+  doubt: "trust" | "stats" | null;
 }
 
 /** What the rule reads of a player. */
@@ -107,6 +109,7 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
       trust: distrusted, faceit: lapsed || (raised && offFaceit),
     },
     explained: raised && plays,
+    doubt: distrusted ? "trust" : doubt ? "stats" : null,
   };
 }
 
