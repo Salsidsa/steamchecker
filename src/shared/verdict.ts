@@ -30,7 +30,7 @@ export interface Verdict {
   classification: EvidenceClass;
   /** What it went by, in the order it looked. */
   steps: VerdictStep[];
-  /** The numbers that counted against the player. */
+  /** The numbers worth a look: those that counted against the player, and a FACEIT match long ago. */
   marks: { aim: boolean; preaim: boolean; ttd: boolean; trust: boolean; faceit: boolean };
   /** FACEIT is why numbers like these are fine. */
   explained: boolean;
@@ -69,6 +69,8 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
   const days = faceitDays(p.csst, now);
   const plays = days != null && days <= FACEIT_ACTIVE_DAYS;
   const offFaceit = days !== undefined && !plays;
+  /** Played once, not for a long time: marked whatever the numbers, though it changes the class only of strong ones. */
+  const lapsed = days != null && !plays;
   /** Something FACEIT has to explain: strong numbers, or a high aim alone, with an ordinary time to damage. */
   const raised = strong || highAim;
 
@@ -88,6 +90,7 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
       : plays ? { tone: "ok", text: `Играл на FACEIT: последний матч ${agoDays(days)}` }
       : { tone: "bad", text: `Давно не играл на FACEIT: последний матч ${agoDays(days)}` });
   }
+  if (!raised && lapsed) steps.push({ tone: "bad", text: `Давно не играл на FACEIT: последний матч ${agoDays(days)}` });
   if (trust === null) steps.push({ tone: "plain", text: p.csrep ? "CSRep ещё не поставил оценку" : "CSRep ещё не ответил" });
   else if (doubt) steps.push({ tone: "bad", text: distrusted ? `CSRep не доверяет: ${Math.round(trust)} из 100` : `CSRep не доверяет статистике: ${Math.round(stat!)} из 100` });
   else steps.push({ tone: "ok", text: `CSRep не против: ${Math.round(trust)} из 100` });
@@ -101,7 +104,7 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
     classification, steps,
     marks: {
       aim: highAim, preaim: preaimTone === "red", ttd: ttdTone !== undefined,
-      trust: distrusted, faceit: raised && offFaceit,
+      trust: distrusted, faceit: lapsed || (raised && offFaceit),
     },
     explained: raised && plays,
   };

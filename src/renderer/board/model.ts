@@ -1,6 +1,7 @@
 // What the player list shows, in the app's window and on the Steam-overlay page alike, worked out from the app's state: pure, so
 // it is tested without a page (test/board-model.test.ts). Board.tsx only lays it out.
 
+import { agoDays } from "../../shared/ago";
 import { plural } from "../../shared/plural";
 import { aimNumbers, faceitDays, TRUST_LOW, verdictOf, type VerdictStep } from "../../shared/verdict";
 import type { AppState, LobbyRow } from "../../shared/types";
@@ -15,6 +16,8 @@ export interface Stat {
   label: string;
   /** null while it is on its way; "–" when there is none. */
   text: string | null;
+  /** The same in fewer letters, for a list without the room. */
+  short?: string;
   /** It counted against the player. */
   marked: boolean;
 }
@@ -70,15 +73,14 @@ const ENDS = { aim: [20, 102], preaim: [12.5, 5], ttd: [720, 340] } as const;
 const num = (v: number | null | undefined, digits = 0, unit = ""): string => (v == null ? "–" : `${v.toFixed(digits).replace(".", ",")}${unit}`);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** "3 дн", "4 мес", "2 года" since the last FACEIT match. */
-function faceitText(days: number | null | undefined): string {
-  if (days === undefined) return "–";
-  if (days === null) return "нет";
-  if (days === 0) return "сегодня";
-  if (days < 60) return `${days} дн`;
-  if (days < 365) return `${Math.round(days / 30)} мес`;
-  const years = Math.floor(days / 365);
-  return `${years} ${plural(years, ["год", "года", "лет"])}`;
+const faceitElo = (r: LobbyRow): number | null => r.detail?.metrics?.faceitElo ?? r.csst?.faceitElo ?? null;
+
+/** The rating and the last FACEIT match: "2000/3 дня назад", in short "2000/3 дн". */
+function faceitText(days: number | null | undefined, elo: number | null): { text: string; short?: string } {
+  if (days == null) return { text: elo ? String(elo) : days === null ? "нет" : "–" };
+  const years = Math.floor(days / 365), rating = elo ? `${elo}/` : "";
+  const ago = days === 0 ? "сегодня" : days < 60 ? `${days} дн` : days < 365 ? `${Math.round(days / 30)} мес` : `${years} ${plural(years, ["год", "года", "лет"])}`;
+  return { text: rating + agoDays(days), short: rating + ago };
 }
 
 function showOf(r: LobbyRow): Show {
@@ -94,7 +96,7 @@ function wordOf(r: LobbyRow, show: Show): string {
 }
 
 function ranksAndHours(r: LobbyRow): string {
-  const m = r.detail?.metrics, premier = m?.premier ?? r.csst?.premier, level = m?.faceit ?? r.csst?.faceitLevel, elo = m?.faceitElo ?? r.csst?.faceitElo;
+  const m = r.detail?.metrics, premier = m?.premier ?? r.csst?.premier, level = m?.faceit ?? r.csst?.faceitLevel, elo = faceitElo(r);
   return [
     premier ? `Premier ${grouped(premier)}` : "",
     level ? `FACEIT ${Math.floor(level)}${elo ? ` (${grouped(elo)})` : ""}` : "",
@@ -117,6 +119,7 @@ function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null): 
   const anomalies = notableAnomalies(r.csrep?.anomalies);
   const csrepWaiting = waiting || (!r.csrep && s.csrep.enabled && s.csrep.busy === true);
   const stat = (label: string, text: string, marked = false, wait = waiting): Stat => ({ label, text: wait ? null : text, marked: marked && !wait });
+  const faceit = faceitText(days, faceitElo(r));
   const scale = (label: string, key: keyof typeof ENDS, value: number | null, text: string, marked: boolean): Scale => {
     const at = (x: number) => Math.max(0, Math.min(100, ((x - ENDS[key][0]) / (ENDS[key][1] - ENDS[key][0])) * 100));
     return { label, text, at: value === null ? null : at(value), zone: [at(PRO[key][0]), at(PRO[key][1])], marked };
@@ -126,10 +129,10 @@ function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null): 
     id: idOf(r), name: r.name, show, word: wordOf(r, show),
     tags: [r.isLocal ? "вы" : r.friend ? "друг" : "", party === null ? "" : `пати ${party}`].filter(Boolean),
     note: waiting ? "" : v.explained && !v.marks.trust ? "играл на FACEIT" : anomalies.length ? anomalies.map((a) => anomalyName(a).toLowerCase()).join(", ")
-      : v.marks.faceit ? (days === null ? "не играет на FACEIT" : "давно без FACEIT") : r.met ? metText(r.met, now).split(",")[0] : "",
+      : v.marks.trust ? "CSRep не доверяет" : v.marks.faceit ? (days === null ? "не играет на FACEIT" : "давно без FACEIT") : r.met ? metText(r.met, now).split(",")[0] : "",
     stats: [
       stat("Доверие", num(r.csrep?.trustScore), v.marks.trust, csrepWaiting), stat("Aim", num(n.aim), v.marks.aim), stat("Preaim", num(n.preaim, 1, "°"), v.marks.preaim),
-      stat("TTD", num(n.ttd, 0, " мс"), v.marks.ttd), stat("K/D", num(kd, 2)), stat("FACEIT", faceitText(days), v.marks.faceit),
+      stat("TTD", num(n.ttd, 0, " мс"), v.marks.ttd), stat("K/D", num(kd, 2)), { ...stat("FACEIT", faceit.text, v.marks.faceit), short: waiting ? undefined : faceit.short },
     ],
     parts: [part("Доверие", r.csrep?.trustScore), part("Статистика", r.csrep?.statisticalTrust), part("Флаги", r.csrep?.accountFlagsScore), part("Аномалии", r.csrep?.anomaliesScore)],
     scales: [scale("Aim", "aim", n.aim, num(n.aim), v.marks.aim), scale("Preaim", "preaim", n.preaim, num(n.preaim, 1, "°"), v.marks.preaim), scale("TTD", "ttd", n.ttd, num(n.ttd, 0, " мс"), v.marks.ttd)],

@@ -56,7 +56,7 @@ h1 { font: 600 34px/1 var(--serif); margin: 0; text-align: center; padding: 4px 
 .title { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; padding: 0 0 9px; }
 .title p { margin: 0; }
 .title p:last-child { text-align: right; }
-.rows { margin-top: 12px; display: grid; gap: 5px; flex: 1; align-content: start; }
+.rows { container-type: inline-size; margin-top: 12px; display: grid; gap: 5px; flex: 1; align-content: start; }
 .legend { color: var(--b); font-size: 13px; text-align: center; margin: 0; padding-top: 9px; }
 
 /* A row is two lines: who it is, then every number with its name in front. The pairs sit in fixed places, so they still read down the list. */
@@ -74,11 +74,29 @@ h1 { font: 600 34px/1 var(--serif); margin: 0; text-align: center; padding: 4px 
 .st { display: block; min-width: 0; font-size: 13.5px; color: var(--b); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .top .st { margin-left: auto; }
 .st b { font-weight: 500; color: var(--w); }
-.stats { display: grid; grid-template-columns: 94px 64px 106px 96px 72px 126px; justify-content: space-between; margin-top: 1px; }
+.stats { display: grid; grid-template-columns: 86px 64px 98px 84px 68px 157px; justify-content: space-between; margin-top: 1px; }
 .n { font-size: 18px; white-space: nowrap; color: var(--a); }
 .n .k { color: var(--b); font-size: 13.5px; margin-right: 11px; }
 .n .v { font-weight: 700; }
 .n small { font-size: 13px; font-weight: 500; }
+.n .long { display: none; }
+/* By the width of the list itself. Room for "2000/3 дня назад" in full; */
+@container (min-width: 770px) {
+  .stats { grid-template-columns: 86px 64px 98px 84px 68px 247px; }
+  .n .long { display: inline; }
+  .n .short { display: none; }
+}
+/* the six numbers on one line in smaller type; */
+@container (max-width: 664px) {
+  .cols { grid-template-columns: 14px minmax(0, 1fr); column-gap: 8px; }
+  .stats { grid-template-columns: 80px 58px 90px 78px 60px 145px; }
+  .n { font-size: 16px; }
+  .n .k { margin-right: 8px; }
+}
+/* on two lines. */
+@container (max-width: 589px) {
+  .stats { grid-template-columns: 1.1fr .8fr 1.1fr; }
+}
 .n.hit .v { background: var(--w); color: var(--k); padding: 0 5px; margin-left: -5px; }
 .wait { display: inline-block; width: 34px; height: 12px; background: repeating-conic-gradient(var(--c) 0 25%, transparent 0 50%) 0 0 / 4px 4px; }
 
@@ -155,10 +173,6 @@ main.empty { grid-template-columns: minmax(0, 460px); place-content: center; }
 
 @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) {
-  .cols { grid-template-columns: 14px minmax(0, 1fr); column-gap: 8px; }
-  .stats { grid-template-columns: 1.1fr .8fr 1.1fr; }
-  .n { font-size: 16px; }
-  .n .k { margin-right: 8px; }
   .title { grid-template-columns: 1fr; }
   .title p, .when { display: none; }
   .bar .in { grid-template-columns: 1fr auto; }

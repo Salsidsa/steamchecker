@@ -24,6 +24,19 @@ describe("verdictOf", () => {
     expect(cls(csst({ faceitLastMatch: daysAgo(900) }))).toBe("NORMAL");
   });
 
+  it("marks a FACEIT match long ago with ordinary numbers too, without raising the class", () => {
+    const v = judge(csst({ faceitLastMatch: daysAgo(311) }));
+    expect([v.classification, v.marks.faceit]).toEqual(["NORMAL", true]);
+    expect(v.steps).toEqual([
+      { tone: "ok", text: "Цифры обычные" },
+      { tone: "bad", text: "Давно не играл на FACEIT: последний матч 10 месяцев назад" },
+      { tone: "ok", text: "CSRep не против: 99 из 100" },
+    ]);
+    for (const quiet of [{ faceitLastMatch: daysAgo(254) }, { faceitLastMatch: null }, { faceitPending: true }]) expect(judge(csst(quiet)).marks.faceit).toBe(false);
+    const none = judge(csst({ aim: null, preaim: null, reactionMs: null, faceitLastMatch: daysAgo(400) }));
+    expect([none.classification, none.marks.faceit]).toEqual(["INSUFFICIENT_DATA", true]);
+  });
+
   it("takes strong numbers to be both: aim around 93 and a time to damage csst.at shows in orange", () => {
     expect(cls(csst({ aim: 85, reactionMs: 430, tones: { reaction: "orange" } }))).toBe("NORMAL");
     expect(cls(strong({ aim: 92.6 }))).toBe("HIGH"); // shown as 93

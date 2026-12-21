@@ -120,6 +120,7 @@ function Value({ s }: { s: Stat }) {
     <span className={s.marked ? "n hit" : "n"}>
       <span className="k">{s.label}</span>
       {s.text === null ? <i className="wait" title="Загружается" />
+        : s.short ? <span className="v"><span className="long">{s.text}</span><span className="short">{s.short}</span></span>
         : <span className="v">{unit ? s.text.slice(0, -unit.length) : s.text}{unit && <small>{unit}</small>}</span>}
     </span>
   );

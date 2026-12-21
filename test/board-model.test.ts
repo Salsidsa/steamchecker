@@ -32,8 +32,15 @@ describe("boardOf", () => {
 
   it("writes each number with its name, and marks the ones that counted", () => {
     const b = board([row(1), row(3, { classification: "HIGH", csst: { ...STRONG, preaim: 8, kd: 1.51, faceitLastMatch: daysAgo(760) } })]);
-    expect(read(b, "p1")).toEqual(["Доверие 99", "Aim 62", "Preaim 9,4°", "TTD 590 мс", "K/D 0,97", "FACEIT 12 дн"]);
-    expect(read(b, "p3")).toEqual(["Доверие 99", "!Aim 95", "Preaim 8,0°", "!TTD 440 мс", "K/D 1,51", "!FACEIT 2 года"]);
+    const faceit = (o: Parameters<typeof summary>[0]) => { const s = board([row(1, { csst: summary({ aim: 62, preaim: 9.4, reactionMs: 590, ...o }) })]).players[0].stats[5]; return [s.text, s.short, s.marked]; };
+    expect(faceit({ faceitElo: 2000, faceitLastMatch: daysAgo(3) })).toEqual(["2000/3 дня назад", "2000/3 дн", false]);
+    expect(faceit({ faceitElo: 2000, faceitLastMatch: daysAgo(311) })).toEqual(["2000/10 месяцев назад", "2000/10 мес", true]);
+    expect(faceit({ faceitElo: 2000, faceitLastMatch: daysAgo(0) })).toEqual(["2000/сегодня", "2000/сегодня", false]);
+    expect(faceit({ faceitElo: null, faceitLastMatch: daysAgo(3) })).toEqual(["3 дня назад", "3 дн", false]);
+    expect(faceit({ faceitElo: 2000, faceitLastMatch: null })).toEqual(["2000", undefined, false]);
+    expect(faceit({ faceitElo: null, faceitLastMatch: null })).toEqual(["нет", undefined, false]);
+    expect(read(b, "p1")).toEqual(["Доверие 99", "Aim 62", "Preaim 9,4°", "TTD 590 мс", "K/D 0,97", "FACEIT 12 дней назад"]);
+    expect(read(b, "p3")).toEqual(["Доверие 99", "!Aim 95", "Preaim 8,0°", "!TTD 440 мс", "K/D 1,51", "!FACEIT 2 года назад"]);
   });
 
   it("tells a number on its way from one there isn't", () => {
@@ -55,7 +62,7 @@ describe("boardOf", () => {
   it("says in a word what matters about a player next to the class", () => {
     const note = (o: Partial<LobbyRow>) => board([row(1, o)]).players[0].note;
     expect(note({ csst: { ...STRONG, faceitLastMatch: daysAgo(3) } })).toBe("играл на FACEIT");
-    expect(note({ csst: { ...STRONG, faceitLastMatch: daysAgo(3) }, csrep: csrep(41), classification: "HIGH" })).not.toMatch(/FACEIT/); // not why they are high
+    expect(note({ csst: { ...STRONG, faceitLastMatch: daysAgo(3) }, csrep: csrep(41), classification: "HIGH" })).toBe("CSRep не доверяет"); // why they are high
     expect(note({ csst: { ...STRONG, faceitLastMatch: daysAgo(300) }, classification: "HIGH" })).toBe("давно без FACEIT");
     expect(note({ csst: STRONG, classification: "HIGH" })).toBe("не играет на FACEIT");
     expect(note({ csst: STRONG, csrep: csrep(41, { anomalies: [{ name: "Medal Boosting", impact: "High" }, { name: "Lobby Quality", impact: "No" }] }) })).toBe("буст медалей");
