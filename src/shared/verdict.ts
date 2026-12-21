@@ -1,5 +1,6 @@
-// Who is worth a look: the rule the person gave on 2026-12-18. csst.at's numbers first; when they are strong, whether FACEIT
-// explains them; then CSRep. Bans, Leetify's match history and the reputation score have no say in it.
+// Who is worth a look: the rule the person gave on 2026-12-18 and changed on 2026-12-21. csst.at's numbers first; when they are
+// strong, whether FACEIT explains them; then CSRep, whose low trust is enough by itself. Bans, Leetify's match history and the
+// reputation score have no say in it.
 //
 // The main process takes the class (and the siren) from here, the pages the reasons, so they can't disagree.
 
@@ -8,9 +9,9 @@ import type { CsrepSummary, CsstSummary, CsstTone, EvidenceClass, PlayerDetail }
 
 /** An aim rating from here, with a time to damage csst.at shows in orange, is strong. Compared as shown: 92.5 reads 93. */
 const AIM_STRONG = 93;
-/** A FACEIT match at most this long ago explains strong numbers. */
-export const FACEIT_ACTIVE_DAYS = 14;
-/** CSRep's trust or statistical trust under this is doubt. */
+/** A FACEIT match at most this long ago explains strong numbers: eight months, the last day shown as "8 мес". */
+export const FACEIT_ACTIVE_DAYS = 254;
+/** CSRep's trust or statistical trust under this is doubt; a trust under it makes the player HIGH whatever the rest says. */
 export const TRUST_LOW = 80;
 /**
  * Where csst.at's colours change, read off 24 of its pages on 2026-12-18. It moves them with its list of pros, so they stand in
@@ -31,6 +32,8 @@ export interface Verdict {
   steps: VerdictStep[];
   /** The numbers that counted against the player. */
   marks: { aim: boolean; preaim: boolean; ttd: boolean; trust: boolean; faceit: boolean };
+  /** FACEIT is why numbers like these are fine. */
+  explained: boolean;
 }
 
 /** What the rule reads of a player. */
@@ -70,7 +73,8 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
   const raised = strong || highAim;
 
   const trust = p.csrep?.trustScore ?? null, stat = p.csrep?.statisticalTrust ?? null;
-  const doubt = (trust !== null && trust < TRUST_LOW) || (stat !== null && stat < TRUST_LOW);
+  const distrusted = trust !== null && trust < TRUST_LOW;
+  const doubt = distrusted || (stat !== null && stat < TRUST_LOW);
 
   const steps: VerdictStep[] = [];
   const nothing = aim === null && preaim === null && ttd === null;
@@ -81,24 +85,25 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
     steps.push({ tone: "bad", text: `${shown.filter(Boolean).join(", ")}: ${extreme ? "запредельные цифры" : strong ? "сильные цифры" : "высокий aim при обычном TTD"}` });
     steps.push(days === undefined ? { tone: "plain", text: "Про FACEIT csst.at ещё не ответил" }
       : days === null ? { tone: "bad", text: "На FACEIT не играет" }
-      : plays ? { tone: "ok", text: `Играет на FACEIT: последний матч ${agoDays(days)}` }
-      : { tone: "bad", text: `На FACEIT не играет: последний матч ${agoDays(days)}` });
+      : plays ? { tone: "ok", text: `Играл на FACEIT: последний матч ${agoDays(days)}` }
+      : { tone: "bad", text: `Давно не играл на FACEIT: последний матч ${agoDays(days)}` });
   }
   if (trust === null) steps.push({ tone: "plain", text: p.csrep ? "CSRep ещё не поставил оценку" : "CSRep ещё не ответил" });
-  else if (doubt) steps.push({ tone: "bad", text: trust < TRUST_LOW ? `CSRep не доверяет: ${Math.round(trust)} из 100` : `CSRep не доверяет статистике: ${Math.round(stat!)} из 100` });
+  else if (doubt) steps.push({ tone: "bad", text: distrusted ? `CSRep не доверяет: ${Math.round(trust)} из 100` : `CSRep не доверяет статистике: ${Math.round(stat!)} из 100` });
   else steps.push({ tone: "ok", text: `CSRep не против: ${Math.round(trust)} из 100` });
 
   const unexplained = strong && offFaceit;
   const classification: EvidenceClass = unexplained && (doubt || extreme) ? "VERY_HIGH"
-    : unexplained ? "HIGH"
+    : unexplained || distrusted ? "HIGH"
     : doubt || (raised && !plays) ? "ELEVATED"
     : nothing ? "INSUFFICIENT_DATA" : "NORMAL";
   return {
     classification, steps,
     marks: {
       aim: highAim, preaim: preaimTone === "red", ttd: ttdTone !== undefined,
-      trust: trust !== null && trust < TRUST_LOW, faceit: raised && offFaceit,
+      trust: distrusted, faceit: raised && offFaceit,
     },
+    explained: raised && plays,
   };
 }
 

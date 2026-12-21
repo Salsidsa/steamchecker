@@ -254,14 +254,14 @@ The class every page shows and the siren goes by. The rule looks at csst.at's nu
 
 - *Strong numbers*: aim of 93 or more (rounded, as shown) with a time to damage csst.at shows in orange or red. *Extreme*: time to damage or preaim in red. The colours are read from csst.at's page (`CsstSummary.tones`), because the site moves them with its list of pros; fixed limits stand in only for Leetify's own numbers, which come without a colour.
 - *High aim*: aim of 93 or more alone, with a time to damage csst.at gives no colour.
-- A FACEIT match within 14 days explains strong numbers and a high aim.
-- *Doubt*: CSRep's trust or statistical trust under 80.
+- A FACEIT match within 8 months (254 days, the last one shown as "8 мес") explains strong numbers and a high aim. No match ever explains nothing.
+- *Doubt*: CSRep's trust or statistical trust under 80. *Low trust*: the trust score itself under 80.
 
 | Class | When |
 |---|---|
 | VERY_HIGH | strong, not explained by FACEIT, and (doubt or extreme) |
-| HIGH | strong, not explained by FACEIT |
-| ELEVATED | doubt alone, or a high aim not explained by FACEIT, or strong while csst.at hasn't said about FACEIT |
+| HIGH | low trust, whatever the numbers and FACEIT say; or strong, not explained by FACEIT |
+| ELEVATED | doubt about the statistics alone, or a high aim not explained by FACEIT, or strong while csst.at hasn't said about FACEIT |
 | INSUFFICIENT_DATA | no numbers on csst.at or Leetify, and no doubt |
 | NORMAL | the rest |
 

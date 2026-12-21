@@ -122,12 +122,11 @@ function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null): 
     return { label, text, at: value === null ? null : at(value), zone: [at(PRO[key][0]), at(PRO[key][1])], marked };
   };
   const part = (label: string, value: number | null | undefined) => ({ label, value: value ?? null, low: value != null && value < TRUST_LOW });
-  const ours = v.steps.some((x) => x.tone === "ok" && x.text.startsWith("Играет на FACEIT"));
   return {
     id: idOf(r), name: r.name, show, word: wordOf(r, show),
     tags: [r.isLocal ? "вы" : r.friend ? "друг" : "", party === null ? "" : `пати ${party}`].filter(Boolean),
-    note: waiting ? "" : ours ? "играет на FACEIT" : anomalies.length ? anomalies.map((a) => anomalyName(a).toLowerCase()).join(", ")
-      : v.marks.faceit ? "не играет на FACEIT" : r.met ? metText(r.met, now).split(",")[0] : "",
+    note: waiting ? "" : v.explained && !v.marks.trust ? "играл на FACEIT" : anomalies.length ? anomalies.map((a) => anomalyName(a).toLowerCase()).join(", ")
+      : v.marks.faceit ? (days === null ? "не играет на FACEIT" : "давно без FACEIT") : r.met ? metText(r.met, now).split(",")[0] : "",
     stats: [
       stat("Доверие", num(r.csrep?.trustScore), v.marks.trust, csrepWaiting), stat("Aim", num(n.aim), v.marks.aim), stat("Preaim", num(n.preaim, 1, "°"), v.marks.preaim),
       stat("TTD", num(n.ttd, 0, " мс"), v.marks.ttd), stat("K/D", num(kd, 2)), stat("FACEIT", faceitText(days), v.marks.faceit),

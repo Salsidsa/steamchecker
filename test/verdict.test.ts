@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { agoDays } from "../src/shared/ago";
 import { verdictOf } from "../src/shared/verdict";
 import type { CsrepSummary, CsstSummary, PlayerDetail } from "../src/shared/types";
 
@@ -40,9 +41,10 @@ describe("verdictOf", () => {
     ]);
     expect(judge(seen, csrep(96)).marks).toEqual({ aim: true, preaim: false, ttd: false, trust: false, faceit: true });
     expect(cls({ ...seen, faceitLastMatch: daysAgo(5) })).toBe("NORMAL");
-    expect(cls({ ...seen, faceitLastMatch: daysAgo(30) })).toBe("ELEVATED");
+    expect(cls({ ...seen, faceitLastMatch: daysAgo(134) })).toBe("NORMAL");
+    expect(cls({ ...seen, faceitLastMatch: daysAgo(300) })).toBe("ELEVATED");
     expect(cls({ ...seen, aim: 92.4 })).toBe("NORMAL");
-    expect(cls(seen, csrep(60))).toBe("ELEVATED"); // red stays for strong numbers
+    expect(cls(seen, csrep(60))).toBe("HIGH"); // red stays for strong numbers
   });
 
   it("tells a CSRep page without a score from no answer at all", () => {
@@ -55,9 +57,14 @@ describe("verdictOf", () => {
     expect(cls(strong({ reactionMs: 430, tones: {} }))).toBe("ELEVATED");
   });
 
-  it("is fine with strong numbers of somebody who played FACEIT in the last two weeks", () => {
-    for (const d of [0, 3, 14]) expect(cls(strong({ faceitLastMatch: daysAgo(d) }))).toBe("NORMAL");
-    expect(cls(strong({ faceitLastMatch: daysAgo(15) }))).toBe("HIGH");
+  it("is fine with strong numbers of somebody who played FACEIT in the last eight months, as shown", () => {
+    expect([agoDays(254), agoDays(255)]).toEqual(["8 месяцев назад", "9 месяцев назад"]);
+    for (const d of [0, 15, 134, 254]) {
+      const v = judge(strong({ faceitLastMatch: daysAgo(d) }));
+      expect([v.classification, v.marks.faceit, v.explained]).toEqual(["NORMAL", false, true]);
+    }
+    const late = judge(strong({ faceitLastMatch: daysAgo(255) }));
+    expect([late.classification, late.marks.faceit, late.explained]).toEqual(["HIGH", true, false]);
     expect(cls(strong({ faceitLastMatch: null }))).toBe("HIGH");
   });
 
@@ -75,9 +82,17 @@ describe("verdictOf", () => {
     expect(cls({ ...red, faceitLastMatch: daysAgo(2) })).toBe("NORMAL");
   });
 
-  it("only raises an eyebrow at a low CSRep score with ordinary numbers, or with FACEIT behind strong ones", () => {
-    expect(cls(csst(), csrep(60))).toBe("ELEVATED");
-    expect(cls(strong({ faceitLastMatch: daysAgo(1) }), csrep(60))).toBe("ELEVATED");
+  it("is high for a low CSRep trust alone, whatever the numbers and FACEIT say", () => {
+    // A player of 2026-12-21: ordinary numbers, trust 68.
+    expect(cls(csst({ aim: 91.8, reactionMs: 520, faceitLastMatch: daysAgo(510) }), csrep(68, { statisticalTrust: 71 }))).toBe("HIGH");
+    expect(cls(csst(), csrep(79))).toBe("HIGH");
+    expect(cls(csst(), csrep(80))).toBe("NORMAL");
+    expect(cls(strong({ faceitLastMatch: daysAgo(1) }), csrep(60))).toBe("HIGH");
+  });
+
+  it("only raises an eyebrow when CSRep trusts the player but not the statistics", () => {
+    expect(cls(csst(), csrep(90, { statisticalTrust: 60 }))).toBe("ELEVATED");
+    expect(cls(strong({ faceitLastMatch: daysAgo(1) }), csrep(90, { statisticalTrust: 60 }))).toBe("ELEVATED");
   });
 
   it("doesn't count a ban", () => {
@@ -86,7 +101,8 @@ describe("verdictOf", () => {
   });
 
   it("doesn't say somebody is off FACEIT before csst.at has said so", () => {
-    expect(cls(strong({ faceitPending: true }), csrep(50))).toBe("ELEVATED");
+    expect(cls(strong({ faceitPending: true }))).toBe("ELEVATED");
+    expect(cls(strong({ faceitPending: true }), csrep(50))).toBe("HIGH"); // red waits for FACEIT, the low trust doesn't
     const leetify = { metrics: { aim: 96, reactionMs: 430, preaim: 8 } } as PlayerDetail;
     expect(cls(null, csrep(99), leetify)).toBe("ELEVATED"); // csst.at is down: Leetify's numbers, nothing on FACEIT
     expect(judge(null, csrep(99), leetify).steps.map((s) => s.text).join()).toMatch(/FACEIT/);
@@ -103,20 +119,20 @@ describe("verdictOf", () => {
   it("is too little to say without any numbers, unless CSRep objects", () => {
     expect(cls(null, null)).toBe("INSUFFICIENT_DATA");
     expect(cls(csst({ aim: null, preaim: null, reactionMs: null }), csrep(100))).toBe("INSUFFICIENT_DATA");
-    expect(cls(null, csrep(40))).toBe("ELEVATED");
+    expect(cls(null, csrep(40))).toBe("HIGH");
   });
 
   it("says what it went by, step by step, and marks the numbers that counted", () => {
     const v = judge(strong({ faceitLastMatch: daysAgo(760) }), csrep(41));
     expect(v.steps).toEqual([
       { tone: "bad", text: "Aim 95, TTD 440 мс: сильные цифры" },
-      { tone: "bad", text: "На FACEIT не играет: последний матч 2 года назад" },
+      { tone: "bad", text: "Давно не играл на FACEIT: последний матч 2 года назад" },
       { tone: "bad", text: "CSRep не доверяет: 41 из 100" },
     ]);
     expect(v.marks).toEqual({ aim: true, preaim: false, ttd: true, trust: true, faceit: true });
     expect(judge(strong({ faceitLastMatch: daysAgo(3) })).steps).toEqual([
       { tone: "bad", text: "Aim 95, TTD 440 мс: сильные цифры" },
-      { tone: "ok", text: "Играет на FACEIT: последний матч 3 дня назад" },
+      { tone: "ok", text: "Играл на FACEIT: последний матч 3 дня назад" },
       { tone: "ok", text: "CSRep не против: 99 из 100" },
     ]);
   });
