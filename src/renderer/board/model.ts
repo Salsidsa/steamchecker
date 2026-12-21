@@ -73,7 +73,8 @@ const ENDS = { aim: [20, 102], preaim: [12.5, 5], ttd: [720, 340] } as const;
 const num = (v: number | null | undefined, digits = 0, unit = ""): string => (v == null ? "–" : `${v.toFixed(digits).replace(".", ",")}${unit}`);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-const faceitElo = (r: LobbyRow): number | null => r.detail?.metrics?.faceitElo ?? r.csst?.faceitElo ?? null;
+/** csst.at's, like the date of the last match; Leetify's own can be of an older one. */
+const faceitElo = (r: LobbyRow): number | null => r.csst?.faceitElo ?? r.detail?.metrics?.faceitElo ?? null;
 
 /** The rating and the last FACEIT match: "2000/3 дня назад", in short "2000/3 дн". */
 function faceitText(days: number | null | undefined, elo: number | null): { text: string; short?: string } {
@@ -96,7 +97,7 @@ function wordOf(r: LobbyRow, show: Show): string {
 }
 
 function ranksAndHours(r: LobbyRow): string {
-  const m = r.detail?.metrics, premier = m?.premier ?? r.csst?.premier, level = m?.faceit ?? r.csst?.faceitLevel, elo = faceitElo(r);
+  const m = r.detail?.metrics, premier = m?.premier ?? r.csst?.premier, level = r.csst?.faceitLevel ?? m?.faceit, elo = faceitElo(r);
   return [
     premier ? `Premier ${grouped(premier)}` : "",
     level ? `FACEIT ${Math.floor(level)}${elo ? ` (${grouped(elo)})` : ""}` : "",

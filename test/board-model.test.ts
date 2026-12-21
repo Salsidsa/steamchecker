@@ -36,6 +36,9 @@ describe("boardOf", () => {
     expect(faceit({ faceitElo: 2000, faceitLastMatch: daysAgo(3) })).toEqual(["2000/3 дня назад", "2000/3 дн", false]);
     expect(faceit({ faceitElo: 2000, faceitLastMatch: daysAgo(311) })).toEqual(["2000/10 месяцев назад", "2000/10 мес", true]);
     expect(faceit({ faceitElo: 2000, faceitLastMatch: daysAgo(0) })).toEqual(["2000/сегодня", "2000/сегодня", false]);
+    const both = row(1, { detail: { metrics: { faceit: 9, faceitElo: 1870 } } as LobbyRow["detail"], csst: summary({ aim: 62, faceitLevel: 10, faceitElo: 2313, faceitLastMatch: daysAgo(3) }) });
+    expect(board([both]).players[0].stats[5].text).toBe("2313/3 дня назад"); // Leetify's is from the last match it has seen
+    expect(board([both]).players[0].facts.join()).toMatch(/FACEIT 10 \(2\D?313\)/);
     expect(faceit({ faceitElo: null, faceitLastMatch: daysAgo(3) })).toEqual(["3 дня назад", "3 дн", false]);
     expect(faceit({ faceitElo: 2000, faceitLastMatch: null })).toEqual(["2000", undefined, false]);
     expect(faceit({ faceitElo: null, faceitLastMatch: null })).toEqual(["нет", undefined, false]);

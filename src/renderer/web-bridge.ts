@@ -6,10 +6,17 @@ import type { AppState, Bridge } from "../shared/types";
 
 const POLL_MS = 1000;
 
+/** The version of the app this page came from. */
+let version: string | null = null;
+
 async function readState(): Promise<AppState> {
   const res = await fetch("state", { cache: "no-store" });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json()) as AppState;
+  const s = (await res.json()) as AppState;
+  // The page stays open in the overlay while the app updates itself: without this it would show the new state the old way.
+  if (version !== null && s.version !== version) location.reload();
+  version = s.version;
+  return s;
 }
 
 function httpBridge(): Bridge {
