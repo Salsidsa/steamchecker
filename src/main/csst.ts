@@ -101,7 +101,7 @@ export class CsstSite implements PlayerSource<CsstPage> {
   private readonly origin: string;
   /** Players whose page had no Premier or Leetify numbers in a window either (unranked, say), and until when that holds. */
   private readonly nothingMoreUntil = new Map<string, number>();
-  /** How many windows in a row didn't finish showing a player's page. */
+  /** How many times in a row a player's page wasn't there yet, or a window didn't finish showing it. */
   private readonly unfinished = new Map<string, number>();
 
   constructor(private readonly o: CsstOptions) {
@@ -115,6 +115,8 @@ export class CsstSite implements PlayerSource<CsstPage> {
   private async ask(steamId: string): Promise<PlayerAnswer<CsstPage>> {
     const url = `${this.origin}/profile/${steamId}`;
     const html = await readSitePage(this.o.fetchImpl, url, PAGE_TIMEOUT_MS);
+    // 404 is also what the site says of a player it is only starting to load ("Loading profile…", seen 2026-12-21).
+    if (html.kind === "nothing" && this.mayLookAgain(steamId)) return { kind: "data", data: { summary: null, leetify: null }, unfinished: true };
     if (html.kind !== "data") return html;
     let page = read(steamId, html.data);
     let unfinished = false;
@@ -131,7 +133,7 @@ export class CsstSite implements PlayerSource<CsstPage> {
     return unfinished ? { kind: "data", data: page, unfinished } : { kind: "data", data: page };
   }
 
-  /** Counts a window that didn't finish; false once there have been enough of them. */
+  /** Counts a page that wasn't there yet or didn't finish; false once there have been enough of them. */
   private mayLookAgain(steamId: string): boolean {
     const windows = (this.unfinished.get(steamId) ?? 0) + 1;
     this.unfinished.set(steamId, windows);

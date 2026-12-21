@@ -13,7 +13,7 @@ export const LABELS: Record<EvidenceClass, string> = {
 
 export const HINTS: Record<EvidenceClass, string> = {
   NORMAL: "Цифры обычные, или сильные, но человек играет на FACEIT.",
-  ELEVATED: "CSRep не доверяет игроку, хотя цифры обычные. Или цифры сильные, а про FACEIT пока ничего не известно.",
+  ELEVATED: "Aim от 93 при обычном TTD, а на FACEIT за две недели ни одного матча. Или не доверяет только CSRep. Или про FACEIT пока ничего не известно.",
   HIGH: "Aim от 93 и быстрый TTD, а на FACEIT за две недели ни одного матча.",
   VERY_HIGH: "Сильные цифры без FACEIT, и CSRep тоже не доверяет, или цифры запредельные. Это статистика, а не доказательство читов.",
   INSUFFICIENT_DATA: "На csst.at и в Leetify нет цифр этого игрока.",

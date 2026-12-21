@@ -94,8 +94,25 @@ describe("a site's hiccup isn't remembered as 'no data'", () => {
 
   it("a player a site doesn't know is an answer, not a hiccup", async () => {
     const gone = () => new Response("", { status: 404 });
-    const out = await lookupLobbyPlayers(deps({ csrep: csrepSite(gone), csst: csstSite(gone) }), IDS);
-    expect(rechecks(out)).toEqual([undefined, undefined, undefined, undefined]);
+    const settled = [undefined, undefined, undefined, undefined];
+    expect(rechecks(await lookupLobbyPlayers(deps({ csrep: csrepSite(gone) }), IDS))).toEqual(settled);
+    // csst.at also says 404 of a player it is only starting to load, so it is believed the third time.
+    const csst = csstSite(gone), rounds = [];
+    for (let i = 0; i < 3; i++) rounds.push(rechecks(await lookupLobbyPlayers(deps({ csst }), IDS)));
+    expect(rounds).toEqual([[SOON, SOON, SOON, SOON], [SOON, SOON, SOON, SOON], settled]);
+  });
+
+  it("asks again soon about a player csrep.gg hasn't scored yet, and has the score as soon as there is one", async () => {
+    let scored = false;
+    const unrated = CSREP_PAGE.replace("<span>88%</span>", "<span>—</span> Unrated Account Flags 100");
+    const site = new WatchedSource("site", csrepSite((id) => new Response(id === IDS[1] && !scored ? unrated : CSREP_PAGE)), { onStatus: () => {} });
+    const first = await lookupLobbyPlayers(deps({ csrep: site }), IDS);
+    expect(first.map((a) => a.csrep?.trustScore)).toEqual([88, null, 88, 88]);
+    expect(rechecks(first)).toEqual([undefined, SOON, undefined, undefined]);
+    scored = true;
+    const second = await lookupLobbyPlayers(deps({ csrep: site }), [IDS[1]]);
+    expect(second.map((a) => a.csrep?.trustScore)).toEqual([88]);
+    expect(rechecks(second)).toEqual([undefined]);
   });
 
   it("the second look costs a request only at the site that missed the players", async () => {

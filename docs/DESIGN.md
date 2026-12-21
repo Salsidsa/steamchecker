@@ -222,7 +222,8 @@ It fetches `https://csst.at/profile/<steamId>` with 2 workers and a 1200-1600 ms
 opened in a hidden window as well. Leetify's numbers come last, in a request of their own after their block is there, and
 take a second or five for a player nobody looked at lately. `CSST_READY` waits for all of it, for 14 seconds at most. A
 page that still hadn't finished is shown as far as it got, marked `unfinished`, and asked for again in three minutes
-(three windows at most), instead of being kept as "no data" for six hours.
+(three windows at most), instead of being kept as "no data" for six hours. A 404 counts the same: the site answers it with
+"Loading profile…" for a player it is only starting to load.
 
 **Failures are never silent.** They are logged (`warn("csst.at", ...)`) and the window shows "csst.at недоступен" with the
 reason. A player csst.at couldn't answer for gets a note saying so, not "profile isn't public".
@@ -252,14 +253,15 @@ aim rating with utility alone (against a range moved up by 5 points, because one
 The class every page shows and the siren goes by. The rule looks at csst.at's numbers, then FACEIT, then CSRep, and nothing else: bans, match history and the reputation score have no say.
 
 - *Strong numbers*: aim of 93 or more (rounded, as shown) with a time to damage csst.at shows in orange or red. *Extreme*: time to damage or preaim in red. The colours are read from csst.at's page (`CsstSummary.tones`), because the site moves them with its list of pros; fixed limits stand in only for Leetify's own numbers, which come without a colour.
-- A FACEIT match within 14 days explains strong numbers.
+- *High aim*: aim of 93 or more alone, with a time to damage csst.at gives no colour.
+- A FACEIT match within 14 days explains strong numbers and a high aim.
 - *Doubt*: CSRep's trust or statistical trust under 80.
 
 | Class | When |
 |---|---|
 | VERY_HIGH | strong, not explained by FACEIT, and (doubt or extreme) |
 | HIGH | strong, not explained by FACEIT |
-| ELEVATED | doubt alone, or strong while csst.at hasn't said about FACEIT |
+| ELEVATED | doubt alone, or a high aim not explained by FACEIT, or strong while csst.at hasn't said about FACEIT |
 | INSUFFICIENT_DATA | no numbers on csst.at or Leetify, and no doubt |
 | NORMAL | the rest |
 

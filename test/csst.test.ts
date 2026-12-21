@@ -29,8 +29,16 @@ describe("CsstSite", () => {
     const out = await site(fetchSpy).lookup([ID_A, ID_B]);
     expect(dataOf(out.get(ID_A))?.leetify?.rating?.aim).toBe(98.3);
     expect(dataOf(out.get(ID_A))?.summary).toMatchObject({ premier: 26235, faceitElo: 3669, faceitLevel: 10 });
-    expect(out.get(ID_B)).toEqual({ kind: "nothing" });
+    expect(out.get(ID_B)?.kind).toBe("data");
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("looks twice more for a player csst.at is only starting to load (404) before it takes that for an answer", async () => {
+    const gone = site(async () => new Response("Loading profile…", { status: 404 }));
+    const answers = [];
+    for (let i = 0; i < 3; i++) answers.push((await gone.lookup([ID_A])).get(ID_A));
+    const later = { kind: "data", data: { summary: null, leetify: null }, unfinished: true };
+    expect(answers).toEqual([later, later, { kind: "nothing" }]);
   });
 
   it("a page with nothing to read on it knows nothing about the player", async () => {

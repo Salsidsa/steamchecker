@@ -32,10 +32,17 @@ export const CSREP_READY = `(() => {
   return performance.now() > 5000 || /\\bImpact\\b/i.test(text);
 })()`;
 const CONCURRENCY = 2;
+/**
+ * csrep.gg shows a player it has hardly met as "Unrated" and puts the score there later (seen 2026-12-21: 100 within half an
+ * hour, another still none). The page is asked for this many times in all before no score is taken for its answer.
+ */
+const MAX_UNRATED = 5;
 
 export class CsrepSite implements PlayerSource<CsrepProfile> {
   /** Switched off in Settings: csrep.gg isn't asked at all. */
   off = false;
+  /** How many times in a row a player's page had no score yet. */
+  private readonly unrated = new Map<string, number>();
 
   /** `fetchImpl` is the Cloudflare-aware fetch; null (tests that leave CSRep out) means CSRep can't be asked. */
   constructor(private readonly fetchImpl: FetchImpl | null, private readonly o: { delayMs?: number } = {}) {}
@@ -53,8 +60,19 @@ export class CsrepSite implements PlayerSource<CsrepProfile> {
     const page = await readSitePage(this.fetchImpl, `${PLAYER_PAGE}/${steamId}`, PAGE_TIMEOUT_MS);
     if (page.kind !== "data") return page;
     const profile = parseCsrepHtml(page.data, steamId);
-    if (profile) return { kind: "data", data: profile };
+    if (profile) return this.awaitsScore(steamId, profile) ? { kind: "data", data: profile, unfinished: true } : { kind: "data", data: profile };
     return /player not found/i.test(page.data) ? NOTHING : missed("broken", "страница игрока не прочиталась");
+  }
+
+  /** Counts a page without a score; false once there is one, or there have been enough of them. */
+  private awaitsScore(steamId: string, profile: CsrepProfile): boolean {
+    if (profile.trustScore !== null) {
+      this.unrated.delete(steamId);
+      return false;
+    }
+    const pages = (this.unrated.get(steamId) ?? 0) + 1;
+    this.unrated.set(steamId, pages);
+    return pages < MAX_UNRATED;
   }
 }
 

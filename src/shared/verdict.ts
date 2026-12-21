@@ -60,11 +60,14 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
   const ttdTone: CsstTone | undefined = p.csst?.reactionMs != null ? p.csst.tones?.reaction : lines(ttd, TTD_ORANGE_MS, TTD_RED_MS);
   const preaimTone: CsstTone | undefined = p.csst?.preaim != null ? p.csst.tones?.preaim : lines(preaim, 0, PREAIM_RED_DEG);
   const extreme = ttdTone === "red" || preaimTone === "red";
-  const strong = extreme || (aim !== null && Math.round(aim) >= AIM_STRONG && ttdTone !== undefined);
+  const highAim = aim !== null && Math.round(aim) >= AIM_STRONG;
+  const strong = extreme || (highAim && ttdTone !== undefined);
 
   const days = faceitDays(p.csst, now);
   const plays = days != null && days <= FACEIT_ACTIVE_DAYS;
   const offFaceit = days !== undefined && !plays;
+  /** Something FACEIT has to explain: strong numbers, or a high aim alone, with an ordinary time to damage. */
+  const raised = strong || highAim;
 
   const trust = p.csrep?.trustScore ?? null, stat = p.csrep?.statisticalTrust ?? null;
   const doubt = (trust !== null && trust < TRUST_LOW) || (stat !== null && stat < TRUST_LOW);
@@ -72,29 +75,29 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
   const steps: VerdictStep[] = [];
   const nothing = aim === null && preaim === null && ttd === null;
   if (nothing) steps.push({ tone: "plain", text: "На csst.at нет статистики" });
-  else if (!strong) steps.push({ tone: "ok", text: "Цифры обычные" });
+  else if (!raised) steps.push({ tone: "ok", text: "Цифры обычные" });
   else {
     const shown = [aim !== null && `Aim ${comma(aim, 0)}`, ttd !== null && `TTD ${comma(ttd, 0)} мс`, preaimTone === "red" && preaim !== null && `preaim ${comma(preaim, 1)}°`];
-    steps.push({ tone: "bad", text: `${shown.filter(Boolean).join(", ")}: ${extreme ? "запредельные" : "сильные"} цифры` });
+    steps.push({ tone: "bad", text: `${shown.filter(Boolean).join(", ")}: ${extreme ? "запредельные цифры" : strong ? "сильные цифры" : "высокий aim при обычном TTD"}` });
     steps.push(days === undefined ? { tone: "plain", text: "Про FACEIT csst.at ещё не ответил" }
       : days === null ? { tone: "bad", text: "На FACEIT не играет" }
       : plays ? { tone: "ok", text: `Играет на FACEIT: последний матч ${agoDays(days)}` }
       : { tone: "bad", text: `На FACEIT не играет: последний матч ${agoDays(days)}` });
   }
-  if (trust === null) steps.push({ tone: "plain", text: "CSRep ещё не ответил" });
+  if (trust === null) steps.push({ tone: "plain", text: p.csrep ? "CSRep ещё не поставил оценку" : "CSRep ещё не ответил" });
   else if (doubt) steps.push({ tone: "bad", text: trust < TRUST_LOW ? `CSRep не доверяет: ${Math.round(trust)} из 100` : `CSRep не доверяет статистике: ${Math.round(stat!)} из 100` });
   else steps.push({ tone: "ok", text: `CSRep не против: ${Math.round(trust)} из 100` });
 
   const unexplained = strong && offFaceit;
   const classification: EvidenceClass = unexplained && (doubt || extreme) ? "VERY_HIGH"
     : unexplained ? "HIGH"
-    : doubt || (strong && days === undefined) ? "ELEVATED"
+    : doubt || (raised && !plays) ? "ELEVATED"
     : nothing ? "INSUFFICIENT_DATA" : "NORMAL";
   return {
     classification, steps,
     marks: {
-      aim: aim !== null && Math.round(aim) >= AIM_STRONG, preaim: preaimTone === "red", ttd: ttdTone !== undefined,
-      trust: trust !== null && trust < TRUST_LOW, faceit: unexplained,
+      aim: highAim, preaim: preaimTone === "red", ttd: ttdTone !== undefined,
+      trust: trust !== null && trust < TRUST_LOW, faceit: raised && offFaceit,
     },
   };
 }

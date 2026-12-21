@@ -120,6 +120,22 @@ describe("CsrepSite", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
+  it("asks again for a player csrep.gg hasn't scored yet, five pages at most, and is done once there is a score", async () => {
+    const unrated = "<p>Trust Score — Unrated Breakdown Statistical Trust — Account Flags 92 Anomalies 100 Stats Overview K/D Ratio 2.94 ADR 150.3</p>";
+    const asked = async (csrep: CsrepSite) => (await csrep.lookup([STEAM_A])).get(STEAM_A);
+    const never = site(async () => new Response(unrated));
+    const seen = [];
+    for (let i = 0; i < 5; i++) seen.push(await asked(never));
+    expect(seen.map((a) => a?.kind === "data" && a.data.trustScore === null && !!a.unfinished)).toEqual([true, true, true, true, false]);
+
+    let pages = 0;
+    const later = site(async () => new Response(++pages === 1 ? unrated : SAMPLE_CSREP_HTML));
+    expect(await asked(later)).toMatchObject({ unfinished: true, data: { trustScore: null, accountFlagsScore: 92 } });
+    const scored = await asked(later);
+    expect(scored).toMatchObject({ kind: "data", data: { trustScore: 99 } });
+    expect(scored).not.toHaveProperty("unfinished");
+  });
+
   it("takes a page it can't read for a hiccup, not for csrep.gg knowing nothing about the player", async () => {
     const answer = async (html: string) => (await site(async () => new Response(html)).lookup([STEAM_A])).get(STEAM_A);
     expect(await answer("<html><head><title>CSRep.gg</title></head><body>Loading</body></html>")).toMatchObject({ kind: "missed", reason: "broken" });

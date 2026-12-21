@@ -24,15 +24,35 @@ describe("verdictOf", () => {
   });
 
   it("takes strong numbers to be both: aim around 93 and a time to damage csst.at shows in orange", () => {
-    expect(cls(csst({ aim: 97, reactionMs: 520 }))).toBe("NORMAL");
     expect(cls(csst({ aim: 85, reactionMs: 430, tones: { reaction: "orange" } }))).toBe("NORMAL");
     expect(cls(strong({ aim: 92.6 }))).toBe("HIGH"); // shown as 93
     expect(cls(strong({ aim: 92.4 }))).toBe("NORMAL");
   });
 
+  it("raises an eyebrow at a high aim alone, unless FACEIT explains it", () => {
+    // A player of 2026-12-21: never on FACEIT, trusted by CSRep, preaim in orange, an ordinary time to damage.
+    const seen = csst({ aim: 95.1, preaim: 6.55, reactionMs: 453, tones: { preaim: "orange" } });
+    expect(cls(seen, csrep(96))).toBe("ELEVATED");
+    expect(judge(seen, csrep(96)).steps).toEqual([
+      { tone: "bad", text: "Aim 95, TTD 453 мс: высокий aim при обычном TTD" },
+      { tone: "bad", text: "На FACEIT не играет" },
+      { tone: "ok", text: "CSRep не против: 96 из 100" },
+    ]);
+    expect(judge(seen, csrep(96)).marks).toEqual({ aim: true, preaim: false, ttd: false, trust: false, faceit: true });
+    expect(cls({ ...seen, faceitLastMatch: daysAgo(5) })).toBe("NORMAL");
+    expect(cls({ ...seen, faceitLastMatch: daysAgo(30) })).toBe("ELEVATED");
+    expect(cls({ ...seen, aim: 92.4 })).toBe("NORMAL");
+    expect(cls(seen, csrep(60))).toBe("ELEVATED"); // red stays for strong numbers
+  });
+
+  it("tells a CSRep page without a score from no answer at all", () => {
+    expect(judge(csst(), csrep(null, { statisticalTrust: null })).steps.at(-1)?.text).toBe("CSRep ещё не поставил оценку");
+    expect(judge(csst(), null).steps.at(-1)?.text).toBe("CSRep ещё не ответил");
+  });
+
   it("goes by csst.at's own colour, wherever it draws the line", () => {
     expect(cls(strong({ reactionMs: 470, tones: { reaction: "orange" } }))).toBe("HIGH");
-    expect(cls(strong({ reactionMs: 430, tones: {} }))).toBe("NORMAL");
+    expect(cls(strong({ reactionMs: 430, tones: {} }))).toBe("ELEVATED");
   });
 
   it("is fine with strong numbers of somebody who played FACEIT in the last two weeks", () => {
@@ -77,7 +97,7 @@ describe("verdictOf", () => {
     const off = csst({ aim: null, preaim: null, reactionMs: null, faceitLastMatch: daysAgo(400), tones: {} });
     expect(cls(off, csrep(99), { metrics } as PlayerDetail)).toBe("HIGH");
     expect(cls(off, csrep(99), { metrics: { ...metrics, reactionMs: 355 } } as PlayerDetail)).toBe("VERY_HIGH");
-    expect(cls(off, csrep(99), { metrics: { ...metrics, reactionMs: 480 } } as PlayerDetail)).toBe("NORMAL");
+    expect(cls(off, csrep(99), { metrics: { ...metrics, reactionMs: 480 } } as PlayerDetail)).toBe("ELEVATED");
   });
 
   it("is too little to say without any numbers, unless CSRep objects", () => {

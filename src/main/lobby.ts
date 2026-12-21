@@ -338,7 +338,7 @@ export class LobbyService {
           this.showMeanwhile(a, at);
           continue;
         }
-        this.cache.set(a.steamId, this.toCached(a, at));
+        this.cache.set(a.steamId, this.keepKnown(this.toCached(a, at), a.steamId));
         this.failed.delete(a.steamId);
         if (a.steamId === this.opts.localSteamId) localAnswered = true;
       }
@@ -383,6 +383,13 @@ export class LobbyService {
     const known = this.cache.get(a.steamId);
     if (known && !known.partial) return;
     this.cache.set(a.steamId, { ...this.toCached(a, at - 1), recheckAfterMs: 0, partial: true });
+  }
+
+  /** A site that had no time for the player on a later round doesn't take away what it said before. */
+  private keepKnown(next: Cached, steamId: string): Cached {
+    const known = this.cache.get(steamId);
+    if (!known || next.recheckAfterMs === null) return next; // everybody has answered in full
+    return { ...next, csrep: next.csrep ?? known.csrep, csst: next.csst ?? known.csst };
   }
 
   private toCached(a: LobbyAnswer, at: number): Cached {
