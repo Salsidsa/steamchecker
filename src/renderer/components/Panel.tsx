@@ -1,16 +1,9 @@
-// The pieces the window's tabs are made of.
+// The pieces the window's panels are made of.
 
 import { useState, type ReactNode } from "react";
 
-/** A tab that isn't the lobby: its name over its sections. */
-export const Sheet = ({ title, children }: { title: string; children: ReactNode }) => (
-  <main className="sheet">
-    <section className="frame"><div className="in"><h1 className="corners">{title}</h1><div className="rule" /><div className="sections">{children}</div></div></section>
-  </main>
-);
-
-export const Section = ({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) => (
-  <section><h2>{title}</h2>{note && <p className="say">{note}</p>}{children}</section>
+export const Panel = ({ title, className = "", children }: { title: string; className?: string; children: ReactNode }) => (
+  <section className={`frame panel ${className}`}><div className="in"><h2>{title}</h2>{children}</div></section>
 );
 
 /** One setting: what it is on the left, what to do with it on the right. */

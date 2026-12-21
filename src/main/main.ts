@@ -268,11 +268,32 @@ function loadPage(win: BrowserWindow) {
 let quitting = false;
 let tray: Tray | null = null;
 
+/** The window's width inside its frame. Its height is the page's (fitDesktop). */
+const DESKTOP_WIDTH = 900;
+let fitted = false;
+
+/** Makes the window as tall as its page, so there is no empty space in it. A page taller than the screen scrolls. */
+function fitDesktop(pageHeight: number): void {
+  if (!desktop || desktop.isDestroyed() || !Number.isFinite(pageHeight) || pageHeight < 100) return;
+  const { workArea } = screen.getDisplayMatching(desktop.getNormalBounds());
+  const [width, now] = desktop.getContentSize();
+  const frame = desktop.getSize()[1] - now;
+  const height = Math.min(Math.ceil(pageHeight * desktop.webContents.getZoomFactor()), workArea.height - frame);
+  if (height !== now) desktop.setContentSize(width, height);
+  if (!fitted) {
+    fitted = true;
+    desktop.center();
+  } else if (!desktop.isMinimized()) { // grown past the bottom of the screen: up a little
+    const { x, y } = desktop.getBounds(), over = y + height + frame - (workArea.y + workArea.height);
+    if (over > 0) desktop.setPosition(x, Math.max(workArea.y, y - over));
+  }
+}
+
 function createDesktopWindow(showNow: boolean) {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   nativeTheme.themeSource = "dark"; // the page is black, so the title bar is dark too
   desktop = new BrowserWindow({
-    width: Math.min(1180, width), height: Math.min(980, height), minWidth: 640, minHeight: 520,
+    width: Math.min(DESKTOP_WIDTH, width), height: Math.min(620, height), useContentSize: true, resizable: false, maximizable: false,
     title: "SteamChecker", backgroundColor: "#000000", show: false,
     icon: join(root, "assets", "icon.png"),
     autoHideMenuBar: true,
@@ -569,6 +590,9 @@ if (!app.requestSingleInstanceLock()) {
     });
     ipcMain.handle("update:open-releases", () => {
       openSafeExternal(RELEASES_URL);
+    });
+    ipcMain.handle("window:fit", (e, pageHeight: unknown) => {
+      if (e.sender === desktop?.webContents && typeof pageHeight === "number") fitDesktop(pageHeight);
     });
     ipcMain.handle("clipboard:write", (e, text: unknown) => {
       if (e.sender !== desktop?.webContents || typeof text !== "string" || text.length === 0 || text.length > MAX_CLIPBOARD_CHARS) return false;

@@ -47,8 +47,6 @@ export interface Player {
   /** What else is known; none of it changes the class. */
   facts: string[];
   links: [string, string][];
-  /** Added by hand, so the person can take them off the list. */
-  manual: boolean;
 }
 
 export interface Board {
@@ -126,7 +124,7 @@ function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null): 
   const part = (label: string, value: number | null | undefined) => ({ label, value: value ?? null, low: value != null && value < TRUST_LOW });
   const ours = v.steps.some((x) => x.tone === "ok" && x.text.startsWith("Играет на FACEIT"));
   return {
-    id: idOf(r), name: r.name, show, word: wordOf(r, show), manual: r.via === "manual",
+    id: idOf(r), name: r.name, show, word: wordOf(r, show),
     tags: [r.isLocal ? "вы" : r.friend ? "друг" : "", party === null ? "" : `пати ${party}`].filter(Boolean),
     note: waiting ? "" : ours ? "играет на FACEIT" : anomalies.length ? anomalies.map((a) => anomalyName(a).toLowerCase()).join(", ")
       : v.marks.faceit ? "не играет на FACEIT" : r.met ? metText(r.met, now).split(",")[0] : "",
@@ -152,7 +150,7 @@ function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null): 
 }
 
 const unknown = (i: number): Player =>
-  ({ id: `unknown-${i}`, name: "UNKNOWN", tags: [], show: "UNKNOWN", word: "Не виден", note: "", stats: [], parts: [], scales: [], kd: "–", steps: [], facts: [], links: [], manual: false });
+  ({ id: `unknown-${i}`, name: "UNKNOWN", tags: [], show: "UNKNOWN", word: "Не виден", note: "", stats: [], parts: [], scales: [], kd: "–", steps: [], facts: [], links: [] });
 
 /** What needs the person first, then what explains the gaps, then how the page works. */
 function hintOf(s: AppState): string {

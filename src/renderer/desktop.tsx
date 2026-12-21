@@ -1,58 +1,44 @@
-// The app's window: tabs on top, what is going on below, and in the middle the lobby (the same list and dossier as on the
-// Steam-overlay page), the keys, the overlay's address or the settings.
+// The app's window: one page with what the app is doing, the address of the list for Steam's overlay, the siren, the sites with
+// their keys, and the app itself. The players are shown only in the game (web.tsx). The window is as tall as this page.
 
-import { StrictMode, useState } from "react";
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Page } from "./board/Board";
-import { mapName } from "./brand";
 import { bridge } from "./bridge";
-import { KeysView } from "./components/KeysView";
-import { MatchView } from "./components/MatchView";
+import { Gate } from "./components/Gate";
 import { Notes } from "./components/Notes";
-import { SettingsView } from "./components/SettingsView";
-import { StatusBar } from "./components/StatusBar";
-import { SteamOverlayView } from "./components/SteamOverlayView";
+import { ProgramPanel, SirenPanel, Update } from "./components/Settings";
+import { Sources } from "./components/Sources";
 import { useAppState } from "./useAppState";
 import { useSiren } from "./use-siren";
+import leetifyBadge from "../../assets/Leetify-Badge-White-Small.png";
 import "./board/board.css";
 import "./window.css";
-
-const TABS = { match: "Лобби", keys: "Ключи", overlay: "Оверлей", settings: "Настройки" };
-type Tab = keyof typeof TABS;
 
 function App() {
   const s = useAppState();
   useSiren(s); // the window may be hidden in the tray: main.ts lets it play all the same
-  const [tab, setTab] = useState<Tab>("match");
   if (!s) return null;
-
-  const where = mapName(s.match?.map) ?? (s.match ? "Матч" : s.game.running ? "Ждём матч" : "Ждём CS2");
   return (
-    <Page className="window"
-      bar={<>
-        <span>◆ {where}{s.game.source === "replay" && " (запись)"}</span>
-        <nav aria-label="Разделы">
-          {(Object.keys(TABS) as Tab[]).map((id) => (
-            <button key={id} type="button" className="tab" aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{TABS[id]}</button>
-          ))}
-        </nav>
-        <button type="button" className="tab" aria-pressed={s.siren.on} title="Включить или выключить сирену" onClick={() => void bridge.setSiren(!s.siren.on)}>
-          Сирена {s.siren.on ? "вкл" : "выкл"}
-        </button>
-      </>}
-      foot={<StatusBar s={s} />}>
-      <div className="view">
-        <Notes s={s} />
-        {tab === "match" && <MatchView s={s} />}
-        {tab === "keys" && <KeysView s={s} />}
-        {tab === "overlay" && <SteamOverlayView url={s.webOverlayUrl} />}
-        {tab === "settings" && <SettingsView s={s} />}
-      </div>
+    <Page className="window" foot={<>
+      <Update version={s.version} u={s.update} />
+      <span className="dim">Форк CS2Clean (AGPL-3.0)</span>
+      <button type="button" className="badge" onClick={() => void bridge.openLeetify()} title="Data Provided by Leetify"><img src={leetifyBadge} alt="Data Provided by Leetify" /></button>
+    </>}>
+      <Notes s={s} />
+      <main className="deck">
+        <Gate s={s} />
+        <SirenPanel siren={s.siren} />
+        <Sources s={s} />
+        <ProgramPanel s={s} />
+      </main>
     </Page>
   );
 }
 
-createRoot(document.getElementById("root")!).render(
+const root = document.getElementById("root")!;
+new ResizeObserver(() => void bridge.fitWindow(Math.ceil(root.getBoundingClientRect().height))).observe(root);
+createRoot(root).render(
   <StrictMode>
     <App />
   </StrictMode>,

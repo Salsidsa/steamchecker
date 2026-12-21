@@ -123,7 +123,7 @@ function simulated(): Bridge {
         ? { working: false, reason: "Причина: HTTP 500." }
         : { working: true, reason: null },
     },
-    steam: { hasKey: false },
+    steam: { hasKey: screen !== "nokey" },
     csrep: { reachable: null, enabled: true },
     notice: null,
     game: {
@@ -187,6 +187,7 @@ function simulated(): Bridge {
     installUpdate: async () => {},
     openReleases: async () => {},
     copyText: async () => false,
+    fitWindow: async () => {},
   };
 }
 

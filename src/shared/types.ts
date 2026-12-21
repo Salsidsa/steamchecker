@@ -362,4 +362,6 @@ export interface Bridge {
   openReleases(): Promise<void>;
   /** Puts text on the clipboard; false when it couldn't. */
   copyText(text: string): Promise<boolean>;
+  /** Makes the app's window as tall as its page. */
+  fitWindow(pageHeight: number): Promise<void>;
 }

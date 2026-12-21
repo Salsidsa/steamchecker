@@ -10,10 +10,6 @@ export function grouped(n: number): string {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 }
 
-export function hoursText(hours: number): string {
-  return `${grouped(hours)} ч`;
-}
-
 /** CSRep's anomaly checks in Russian; a check the app doesn't know keeps its own name. */
 const ANOMALY_NAMES: Record<string, string> = {
   "Skill-group Expectations": "Не по рангу",

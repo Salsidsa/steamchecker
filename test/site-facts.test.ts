@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anomalyImpact, anomalyName, hoursText, notableAnomalies, plural } from "../src/renderer/site-facts";
+import { anomalyImpact, anomalyName, notableAnomalies, plural } from "../src/renderer/site-facts";
 
 describe("plural (Russian)", () => {
   it("picks the right form of the noun", () => {
@@ -11,13 +11,6 @@ describe("plural (Russian)", () => {
     expect(plural(21, forms)).toBe("бан");
     expect(plural(24, forms)).toBe("бана");
     expect(plural(112, forms)).toBe("банов");
-  });
-});
-
-describe("hoursText", () => {
-  it("rounds and groups thousands with a narrow space", () => {
-    expect(hoursText(1383.4)).toBe("1 383 ч");
-    expect(hoursText(42)).toBe("42 ч");
   });
 });
 

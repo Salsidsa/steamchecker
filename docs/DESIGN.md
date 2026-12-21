@@ -318,18 +318,18 @@ exclusive fullscreen included. The app has no window over the game and registers
 
 ### Desktop Window (`src/renderer/desktop.tsx`)
 
-Tabs on top (`Лобби`, `Ключи`, `Оверлей`, `Настройки`) with the siren's switch, and a bottom line saying which sites answer:
-- **Лобби** (`components/MatchView.tsx`): the same list and dossier as in the game, plus checking a player by hand, taking them off the list, and "Все цифры" (`PlayerNumbers.tsx`), every number by the site it came from
-- **Ключи**: the Leetify and Steam Web API keys, both optional
-- **Оверлей**: the address of the page for Steam's overlay browser, and how to open it in the game
-- **Настройки**: the siren (who sets it off, volume, ignore list), the sites and their Cloudflare checks, Start with Windows, opening Steam's friends list, updates
-- **Notes** (`Notes.tsx`), above every tab: a downloaded update, a site waiting for the person's check, a problem with the game's data, csst.at not answering
-- **Siren** (`use-siren.ts`): the window plays it, hidden in the tray or not: `main.ts` keeps it unthrottled and lets it play sound without a click
-- There is one look, black and white; no themes
+One page, no tabs. The players are shown only in the game. From the top:
+- **Notes** (`components/Notes.tsx`), only when there is something to say: a downloaded update, a site waiting for the person's check, a problem with the game's data, csst.at not answering
+- **Head** (`Gate.tsx`): what the app is doing (waiting for CS2, for a match, or the map), the address of the page for Steam's overlay browser, and how to open it in the game
+- **Сирена** (`Settings.tsx`): on or off, who sets it off, volume, the ignore list
+- **Сайты и ключи** (`Sources.tsx`): each site with a lamp for whether it answers, and what it needs: the Cloudflare check, CSRep's switch, the optional Leetify and Steam Web API keys
+- **Программа** (`Settings.tsx`): Start with Windows, opening Steam's friends list. The bottom line has the version and updates
+
+The window can't be resized: the page tells `main.ts` its height (`window:fit`) and the window takes it, so there is no empty space whatever is shown. A page taller than the screen scrolls. The window plays the siren (`use-siren.ts`), hidden in the tray or not: `main.ts` keeps it unthrottled and lets it play sound without a click. There is one look, black and white; no themes.
 
 ### The list and the dossier (`src/renderer/board/`)
 
-Shared by the window and the page in the game:
+What the page in the game is made of; the window borrows its frame, backdrop and thorns:
 - `model.ts` turns the app's state into what they say (order, numbers, marks, reasons); pure, tested without a page.
 - `Board.tsx` and `board.css` lay it out: the list, and the picked player's dossier. Players Steam left out are UNKNOWN rows; friends who play together share a "пати" tag. `window.css` adds what only the window has.
 - `art.ts` draws the streaks, dithering, thorns and backdrop. Each picture is drawn once; one 200 ms timer only swaps or moves them, and it stops after 20 seconds without the mouse, so it costs the game next to nothing.

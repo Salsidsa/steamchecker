@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { metricsOf } from "../src/main/assess";
 import { parseCsstAtHtml } from "../src/main/csst-parse";
 import { assessReputation } from "../src/main/reputation";
-import { headshotFact } from "../src/renderer/parts";
 
 const ID = "76561198000000001";
 
@@ -57,10 +56,6 @@ describe("a csst.at profile in the app", () => {
 
   it("has head and spotted accuracy for the card, and still its headshot kills", () => {
     expect(metricsOf(profile())).toMatchObject({ headAccuracy: 15.6, spottedAccuracy: 29.9, headshotKills: 41.4 });
-  });
-
-  it("shows headshot accuracy on the card, and keeps headshot kills for the scoring", () => {
-    expect(headshotFact(metricsOf(profile()))).toEqual({ label: "Точность в голову", value: "15.6%", level: "LOW" });
   });
 
   it("gives the reputation the checks that need them: head accuracy, spotted accuracy and moving", () => {

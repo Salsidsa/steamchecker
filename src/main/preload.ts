@@ -36,6 +36,7 @@ const bridge: Bridge = {
   installUpdate: () => ipcRenderer.invoke("update:install"),
   openReleases: () => ipcRenderer.invoke("update:open-releases"),
   copyText: (text) => ipcRenderer.invoke("clipboard:write", text),
+  fitWindow: (pageHeight) => ipcRenderer.invoke("window:fit", pageHeight),
 };
 
 contextBridge.exposeInMainWorld("cs2clean", bridge);

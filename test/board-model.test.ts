@@ -82,7 +82,6 @@ describe("boardOf", () => {
     const b = board([row(0), row(1, { friend: true, groupId: "b" }), row(2, { groupId: "a" }), row(3, { groupId: "b" }), row(4, { groupId: "a" }), row(5, { groupId: "alone" }), row(6, { via: "manual" })]);
     const of = (name: string) => b.players.find((p) => p.name === name)!;
     expect(["p0", "p1", "p2", "p3", "p4", "p5"].map((n) => of(n).tags)).toEqual([["вы"], ["друг", "пати 1"], ["пати 2"], ["пати 1"], ["пати 2"], []]);
-    expect([of("p5").manual, of("p6").manual]).toEqual([false, true]);
   });
 
   it("sums the lobby up", () => {

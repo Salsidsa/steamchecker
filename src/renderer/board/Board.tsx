@@ -1,5 +1,5 @@
-// The player list and the picked player's dossier, driven by the mouse or the arrow keys: the app's window and the Steam-overlay
-// page are both built from these pieces. What they say is worked out in model.ts, their drawings in art.ts.
+// The player list and the picked player's dossier, driven by the mouse or the arrow keys: what the Steam-overlay page
+// is made of. The app's window borrows the frame around it (Page) and the thorns (Vine). What they say is worked out in model.ts, their drawings in art.ts.
 //
 // It runs over a game, so motion is kept cheap: every picture is drawn once, and one slow timer only swaps or moves them. The timer
 // stops when nobody looks (20 seconds without the mouse, or the page hidden).
@@ -78,7 +78,7 @@ export function Clock() {
   );
 }
 
-function Vine({ seed }: { seed: number }) {
+export function Vine({ seed }: { seed: number }) {
   const v = useMemo(() => vine(seed), [seed]);
   const half = (
     <>
@@ -99,15 +99,15 @@ function Vine({ seed }: { seed: number }) {
   );
 }
 
-/** The backdrop, and the two bars around whatever is in the middle. */
-export function Page({ className, bar, foot, children }: { className?: string; bar: ReactNode; foot: ReactNode; children: ReactNode }) {
+/** The backdrop, and the bars around whatever is in the middle. */
+export function Page({ className, bar, foot, children }: { className?: string; bar?: ReactNode; foot: ReactNode; children: ReactNode }) {
   const page = useRef<HTMLDivElement>(null);
   useBeat(page);
   return (
     <div className={className ? `page ${className}` : "page"} ref={page} data-f="0">
       <Drawing className="grid" of="grid" draw={drawGrid} />
       <Drawing className="fall" of="fall" draw={drawFall} />
-      <header className="frame bar"><div className="in">{bar}</div></header>
+      {bar && <header className="frame bar"><div className="in">{bar}</div></header>}
       {children}
       <footer className="frame bar low"><div className="in">{foot}</div></footer>
     </div>
@@ -178,7 +178,7 @@ function NameStreaks({ name, loud }: { name: string; loud: boolean }) {
   return <Drawing of={`${name} ${shake}`} draw={(c) => drawName(c, name, shake % 5)} />;
 }
 
-function Known({ p, actions }: { p: Player; actions?: ReactNode }) {
+function Known({ p }: { p: Player }) {
   return (
     <>
       <div className="parts">
@@ -202,7 +202,6 @@ function Known({ p, actions }: { p: Player; actions?: ReactNode }) {
       <ul className="why">{p.steps.map((s) => <li key={s.text} className={s.tone}>{s.text}</li>)}</ul>
       <ul className="why more">{p.facts.map((f) => <li key={f}>{f}</li>)}</ul>
       <div className="go">
-        {actions}
         {p.links.map(([label, url]) => <a key={label} className="tab" href={url} target="_blank" rel="noopener noreferrer">{label}</a>)}
       </div>
     </>
@@ -222,7 +221,7 @@ const Nameless = () => (
   </>
 );
 
-function Dossier({ p, place, loud, actions }: { p: Player; place: string; loud: boolean; actions?: ReactNode }) {
+function Dossier({ p, place, loud }: { p: Player; place: string; loud: boolean }) {
   const red = p.show === "VERY_HIGH";
   return (
     <div className={`in${red ? " bad" : ""}${loud ? " drawn" : ""}`}>
@@ -235,7 +234,7 @@ function Dossier({ p, place, loud, actions }: { p: Player; place: string; loud: 
       </div>
       <p className="lab"><span className={p.show} title={HINTS[p.show as keyof typeof HINTS]}>{p.word}</span></p>
       <div className="rule" />
-      {p.show === "UNKNOWN" ? <Nameless /> : <Known p={p} actions={actions} />}
+      {p.show === "UNKNOWN" ? <Nameless /> : <Known p={p} />}
     </div>
   );
 }
@@ -259,7 +258,7 @@ export function usePicked(players: Player[]): Picked {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
-      if (!by || e.target instanceof HTMLInputElement || document.querySelector("dialog[open]")) return;
+      if (!by) return;
       e.preventDefault();
       latest.current(by);
     };
@@ -269,8 +268,8 @@ export function usePicked(players: Player[]): Picked {
   return { p: players[at], at, loud: found >= 0, pick, step };
 }
 
-/** The list, with `below` under it, and the dossier with the page's own `actions` for the player. */
-export function Lobby({ b, picked, below, actions }: { b: Board; picked: Picked; below?: ReactNode; actions?: ReactNode }) {
+/** The list and the dossier. */
+export function Lobby({ b, picked }: { b: Board; picked: Picked }) {
   const card = useRef<HTMLElement>(null), { p, at, loud, pick } = picked;
   const open = (id: string) => {
     pick(id);
@@ -285,19 +284,18 @@ export function Lobby({ b, picked, below, actions }: { b: Board; picked: Picked;
           <div className="rule" />
           <div className="rows">{b.players.map((x) => <Row key={x.id} p={x} picked={x.id === p.id} onPick={open} />)}</div>
           <p className="legend"><mark className="red">Красный</mark>: очень высокий, только по csst.at и CSRep. <mark>Белым</mark> отмечено, что насторожило.</p>
-          {below}
         </div>
       </section>
-      <aside className="frame card" ref={card}><Dossier key={p.id} p={p} place={`[${at + 1}/${b.players.length}]`} loud={loud} actions={actions} /></aside>
+      <aside className="frame card" ref={card}><Dossier key={p.id} p={p} place={`[${at + 1}/${b.players.length}]`} loud={loud} /></aside>
     </main>
   );
 }
 
 /** In place of the list when there is nobody to show. */
-export function EmptyLobby({ text, children }: { text: string; children?: ReactNode }) {
+export function EmptyLobby({ text }: { text: string }) {
   return (
     <main className="empty">
-      <section className="frame card"><div className="in"><Vine seed={404} /><h1 className="corners">лобби</h1><p>{text}</p>{children}</div></section>
+      <section className="frame card"><div className="in"><Vine seed={404} /><h1 className="corners">лобби</h1><p>{text}</p></div></section>
     </main>
   );
 }

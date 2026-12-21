@@ -1,4 +1,4 @@
-// What the person should know or do, above every tab.
+// What the person should know or do, above everything else in the window.
 
 import { useState, type ReactNode } from "react";
 import type { AppState } from "../../shared/types";
@@ -8,19 +8,17 @@ import { bridge } from "../bridge";
  * Opens a site's Cloudflare check in a window of the app. The app never clicks "Verify you are human" by itself: the person does,
  * once, and the cookie is kept.
  */
-export function VerifyButtons({ hosts }: { hosts: string[] }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const verify = async (host: string) => {
-    setBusy(host);
+export function VerifyButton({ host, children = "Проверка" }: { host: string; children?: ReactNode }) {
+  const [busy, setBusy] = useState(false);
+  const verify = async () => {
+    setBusy(true);
     try {
       await bridge.verifySite(host);
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
-  return hosts.map((h) => (
-    <button key={h} type="button" className="tab" disabled={busy !== null} onClick={() => void verify(h)}>{busy === h ? "Ждём проверку…" : `Проверка ${h}`}</button>
-  ));
+  return <button type="button" className="tab" title={`Открыть проверку Cloudflare на ${host}`} disabled={busy} onClick={() => void verify()}>{busy ? "Ждём…" : children}</button>;
 }
 
 const Note = ({ children, action }: { children: ReactNode; action?: ReactNode }) => (
@@ -39,12 +37,13 @@ export function Notes({ s }: { s: AppState }) {
         </Note>
       )}
       {s.sitesNeedingCheck.length > 0 && (
-        <Note action={<VerifyButtons hosts={s.sitesNeedingCheck} />}>
+        <Note action={s.sitesNeedingCheck.map((h) => <VerifyButton key={h} host={h}>Проверка {h}</VerifyButton>)}>
           <b>{s.sitesNeedingCheck.join(", ")} просит подтвердить, что вы человек.</b> Нажмите кнопку и отметьте галочку в
           открывшемся окне, дальше данные загрузятся сами. Лучше сделать это до матча.
         </Note>
       )}
       {s.game.problem && <Note><b>{s.game.problem}</b></Note>}
+      {s.game.hint && <Note>{s.game.hint}</Note>}
       {s.notice && <Note>{s.notice}</Note>}
       {s.lobby.error && <Note>{s.lobby.error}</Note>}
       {fallback.working === false && <Note><b>csst.at не отвечает.</b> Aim, TTD, Premier и FACEIT сейчас не загружаются. {fallback.reason}</Note>}
