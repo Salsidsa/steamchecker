@@ -111,10 +111,10 @@ export function parseCsrepHtml(html: string, steamId: string): CsrepProfile | nu
   const inventoryUsd = parseNum(invMatch?.[1]);
 
   const ttdMatch = text.match(after("Time to Damage", "ms"));
-  const reactionMs = parseNum(ttdMatch?.[1]) ?? parseNum(text.match(after("Reaction Time", "ms"))?.[1]);
+  const reactionMs = parseNum(ttdMatch?.[1]); // not its "Reaction Time": another number, a third lower
 
   const preaimMatch = text.match(after("Preaim", "°"));
-  const preaim = parseNum(preaimMatch?.[1]) ?? parseNum(text.match(after("Crosshair Placement", "°"))?.[1]);
+  const preaim = parseNum(preaimMatch?.[1]);
 
   const aimMatch = text.match(after("Aim Accuracy", "%"));
   const aimAccuracy = parseNum(aimMatch?.[1]);

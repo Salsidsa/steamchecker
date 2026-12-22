@@ -253,12 +253,14 @@ aim rating with utility alone (against a range moved up by 5 points, because one
 
 The class every page shows and the siren goes by. The rule looks at csst.at's numbers, then FACEIT, then CSRep, and nothing else: bans, match history and the reputation score have no say.
 
-- *Strong numbers*: aim of 93 or more (rounded, as shown) with a time to damage csst.at shows in orange or red. *Extreme*: time to damage or preaim in red. The colours are read from csst.at's page (`CsstSummary.tones`), because the site moves them with its list of pros; fixed limits stand in for a number without a colour: Leetify's own, or csst.at's when the site fails to colour it.
-- *High aim*: aim of 93 or more alone, with an ordinary time to damage.
-- A FACEIT match within 4 months (134 days, the last one shown as "4 мес") explains strong numbers and a high aim. No match ever explains nothing. A last match longer ago is marked for everybody, but with ordinary numbers it leaves the class alone.
-- *Doubt*: CSRep's trust or statistical trust under 80. *Low trust*: the trust score itself under 80.
+The score, 0 to 100, is what aim, time to damage and preaim are worth plus what CSRep's doubt is worth.
 
-The score, 0 to 100 (`POINTS`, `CLASS_FROM`): high aim 20, a coloured time to damage on top of it 25, extreme 70 instead of both; nothing for the numbers when FACEIT explains them, at most 20 while csst.at hasn't said about FACEIT; low trust 45, or doubt about the statistics alone 25. The weights are the person's rule in numbers, not measured on known cheaters.
+- Numbers go by `CURVES`: nothing up to where good professionals are, then points in straight lines, so no small difference moves a player far. One number beyond professionals makes HIGH at most; VERY_HIGH takes several, or CSRep's doubt with them. Numbers are compared as shown, and 0 is no measurement.
+- csst.at's own colour (`CsstSummary.tones`) sets a least number of points (`COLOURED`). It gives none to numbers of a few matches; those count, but for less (`FEW_MATCHES`).
+- A FACEIT match within 4 months (134 days, the last one shown as "4 мес") takes the points for numbers away. A last match longer ago is marked for everybody. While csst.at hasn't said about FACEIT, or gives a rating without a date, numbers are worth at most 20, nobody is VERY_HIGH, and nobody HIGH but for a low trust.
+- CSRep's trust under 80 is 45 to 65, so HIGH by itself and never VERY_HIGH; a doubt about the statistics alone 25 to 40.
+
+The weights are the person's rule in numbers, tried on the players of their last matches, not measured on known cheaters.
 
 | Class | Points |
 |---|---|

@@ -4,13 +4,18 @@
 //   [2026-12-18 00:23:21] CreatingView 20 browser:65536 popup:2097168 url:https://steamcommunity.com/profiles/7656…/
 //
 // Clicking a player on CS2's scoreboard opens their profile that way, which names players Steam's own list leaves out
-// (friends, and people who appear offline). Only that file is read, from its end on; nothing touches CS2 or Steam.
+// (friends, and people who appear offline). Started with a game, the overlay opens its old tabs again in a new window (a new
+// popup number), all within a second: a profile among them is of some earlier match, and nobody has just opened it. Only that file is read, from its end on; nothing touches CS2 or Steam.
 
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { LogTailer, type StatusWatcher } from "./console-log";
 
 const OPENED = /\bCreatingView \d+ .*?\burl:(https:\/\/steamcommunity\.com\/(?:profiles|id)\/[^\s/]+\/?)/;
+const VIEW = /^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] CreatingView \d+ .*?\bpopup:(\d+)/;
 const POLL_MS = 1000;
+/** Tabs opened this soon after their window (ms) may be its old ones. */
+const RESTORE_MS = 2000;
 
 /** The address of the Steam profile this line says was opened; null for any other line. */
 export function profileOpened(line: string): string | null {
@@ -19,10 +24,42 @@ export function profileOpened(line: string): string | null {
 
 export const webhelperLog = (steamDir: string): string => join(steamDir, "logs", "webhelper.txt");
 
-/** Calls `onProfile` with the address of every profile opened from now on. */
+/** Tells the tabs the person opens from the ones Steam opens again in a new window. Takes the log's lines in order. */
+class OpenedTabs {
+  private readonly windows = new Map<string, number>();
+  private readonly profiles = new Set<string>();
+
+  /** The profile the person opened with this line; null for any other line. */
+  read(line: string): string | null {
+    const view = VIEW.exec(line);
+    if (!view) return null;
+    const at = Date.parse(view[1].replace(" ", "T")), url = profileOpened(line);
+    const since = this.windows.get(view[2]) ?? at;
+    this.windows.set(view[2], since);
+    if (!url) return null;
+    const known = this.profiles.has(url);
+    this.profiles.add(url);
+    return known && at - since <= RESTORE_MS ? null : url;
+  }
+}
+
+/** The log so far and the one before it, for what was opened earlier; what can't be read is left out. */
+function history(file: string): string[] {
+  return [join(dirname(file), "webhelper.previous.txt"), file].flatMap((f) => {
+    try {
+      return readFileSync(f, "latin1").match(/^\[.*CreatingView .*$/gm) ?? [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** Calls `onProfile` with the address of every profile the person opens from now on. */
 export function watchOverlayProfiles(file: string, onProfile: (url: string) => void): StatusWatcher {
+  const tabs = new OpenedTabs();
+  for (const line of history(file)) tabs.read(line);
   const tailer = new LogTailer(file, (line) => {
-    const url = profileOpened(line);
+    const url = tabs.read(line);
     if (url) onProfile(url);
   }, { pollMs: POLL_MS });
   tailer.start();

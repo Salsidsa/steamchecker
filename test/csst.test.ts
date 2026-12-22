@@ -64,6 +64,23 @@ describe("CsstSite", () => {
     for (const shown of [null, fresh]) expect((await showing(fresh, async () => shown).lookup([ID_A])).get(ID_A)).toMatchObject({ kind: "data", unfinished: true });
   });
 
+  it("counts the 404s apart from the windows that didn't finish", async () => {
+    const loading = ["leetify", "faceit"].map((s) => `<div data-slot="${s}"><div class="provider-loader"></div></div>`).join("");
+    let asked = 0;
+    const render = vi.fn(async () => null);
+    const csst = site(async () => (++asked <= 2 ? new Response("Loading profile…", { status: 404 }) : new Response(loading)), render);
+    for (let i = 0; i < 4; i++) expect((await csst.lookup([ID_A])).get(ID_A)).toMatchObject({ unfinished: true });
+    expect(render).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the numbers a window showed when the next one fails, and a number's colour with its number", async () => {
+    const noPremier = FULL.replace(/Premier rating over the last/g, "Premier pending"), shown: (string | null)[] = [noPremier.replace('data-slot="cstracker"', 'data-slot="cstracker"><i class="provider-loader"></i'), null];
+    const csst = showing(HALF_LOADED.replace(/Premier rating over the last/g, "Premier pending"), async () => shown.shift() ?? null);
+    const first = (await page(csst))?.summary, second = (await page(csst))?.summary;
+    expect([first?.aim, second?.aim, second?.reactionMs]).toEqual([98.3, 98.3, first?.reactionMs]);
+    expect(second?.tones).toEqual(first?.tones);
+  });
+
   it("stops at Cloudflare's challenge", async () => {
     const out = await site(async () => new Response("<title>Just a moment...</title>", { status: 403, headers: { "cf-mitigated": "challenge" } })).lookup([ID_A, ID_B]);
     expect(out.get(ID_A)).toMatchObject({ kind: "missed", reason: "check" });

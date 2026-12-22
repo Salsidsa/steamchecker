@@ -42,4 +42,26 @@ describe("watchOverlayProfiles", () => {
     expect(opened.mock.calls).toEqual([["https://steamcommunity.com/id/some_name/"]]);
     w.stop();
   });
+
+  it("leaves out the tabs Steam opens again by itself in a new overlay window, seen before the app started or since", async () => {
+    // 2026-12-22: CS2 was started again, and a player of the match before took an empty place in the new one's list.
+    dir = mkdtempSync(join(tmpdir(), "webhelper-"));
+    const file = join(dir, "webhelper.txt"), profile = (n: number) => `https://steamcommunity.com/profiles/7656119800000000${n}/`;
+    const view = (time: string, popup: number, url: string) => `[2026-12-22 ${time}] CreatingView 9 browser:65536 popup:${popup} url:${url}\r\n`;
+    writeFileSync(join(dir, "webhelper.previous.txt"), view("00:10:00", 1, profile(1)));
+    writeFileSync(file, view("04:14:11", 2, profile(2)));
+    const opened = vi.fn(), w = watchOverlayProfiles(file, opened);
+    await w.poll();
+    appendFileSync(file, view("04:40:11", 3, "http://127.0.0.1:37216/token/") + view("04:40:11", 3, profile(1)) + view("04:40:11", 3, profile(2))
+      + view("04:40:12", 3, profile(3))); // never opened before: it is what the window was opened for
+    await w.poll();
+    expect(opened.mock.calls).toEqual([[profile(3)]]);
+    appendFileSync(file, view("04:51:09", 3, profile(2))); // the person's click, later on
+    await w.poll();
+    expect(opened.mock.calls).toEqual([[profile(3)], [profile(2)]]);
+    appendFileSync(file, view("05:30:00", 4, profile(3)));
+    await w.poll();
+    expect(opened).toHaveBeenCalledTimes(2);
+    w.stop();
+  });
 });

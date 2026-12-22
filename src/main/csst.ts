@@ -96,10 +96,18 @@ function read(steamId: string, html: string): CsstPage {
  * the window's stats carry extra numbers the browser adds (the comparison with pros).
  */
 function fillGaps(fetched: CsstPage, shown: CsstPage): CsstPage {
-  const { faceitPending: _pending, tones, ...numbers } = fetched.summary ?? {};
+  const { faceitPending, tones, ...numbers } = fetched.summary ?? {};
   const known = Object.fromEntries(Object.entries(numbers).filter(([, v]) => v !== null && v !== undefined));
   return {
-    summary: shown.summary ? { ...shown.summary, ...known, tones: { ...shown.summary.tones, ...tones } } : fetched.summary,
+    summary: shown.summary ? {
+      ...shown.summary, ...known, faceitPending: faceitPending === false ? false : shown.summary.faceitPending,
+      // A number goes with the colour, or the lack of one, of its own page.
+      tones: {
+        aim: known.aim === undefined ? shown.summary.tones?.aim : tones?.aim,
+        preaim: known.preaim === undefined ? shown.summary.tones?.preaim : tones?.preaim,
+        reaction: known.reactionMs === undefined ? shown.summary.tones?.reaction : tones?.reaction,
+      },
+    } : fetched.summary,
     leetify: fetched.leetify ?? shown.leetify,
   };
 }
@@ -129,8 +137,9 @@ export class CsstSite implements PlayerSource<CsstPage> {
     const url = `${this.origin}/profile/${steamId}`;
     const html = await readSitePage(this.o.fetchImpl, url, PAGE_TIMEOUT_MS);
     // 404 is also what the site says of a player it is only starting to load ("Loading profile…", seen 2026-12-21).
-    if (html.kind === "nothing" && this.mayLookAgain(steamId)) return { kind: "data", data: { summary: null, leetify: null }, unfinished: true };
+    if (html.kind === "nothing" && this.mayLookAgain(`${steamId} 404`)) return { kind: "data", data: { summary: null, leetify: null }, unfinished: true };
     if (html.kind !== "data") return html;
+    this.unfinished.delete(`${steamId} 404`); // counted apart from the windows below: those are only starting
     let page = read(steamId, html.data);
     let unfinished = false;
     const before = this.shownBefore.get(steamId);
@@ -138,8 +147,10 @@ export class CsstSite implements PlayerSource<CsstPage> {
     const hopeful = page.summary !== null || stillLoading(html.data);
     if (this.o.render && hopeful && lacking(page.summary) && (this.nothingMoreUntil.get(steamId) ?? 0) < this.now()) {
       const shown = await this.o.render(url).catch(() => null);
-      if (shown) this.remember(steamId, read(steamId, shown));
-      if (shown) page = fillGaps(page, this.shownBefore.get(steamId)!);
+      // A window that failed or showed less than the one before doesn't take the numbers away.
+      const seen = shown ? read(steamId, shown) : null, kept = seen && before ? fillGaps(seen, before) : seen ?? before;
+      if (seen && kept) this.remember(steamId, kept);
+      if (kept) page = fillGaps(page, kept);
       unfinished = lacking(page.summary) && (!shown || stillLoading(shown)) && this.mayLookAgain(steamId);
       if (!unfinished) {
         this.unfinished.delete(steamId);

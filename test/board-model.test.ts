@@ -35,7 +35,7 @@ describe("boardOf", () => {
       row(1, { classification: "HIGH", csst: STRONG }), row(2, { classification: "HIGH", csrep: csrep(60), csst: summary({ aim: 95, reactionMs: 520 }) }),
       row(3), row(4, { classification: "INSUFFICIENT_DATA", csst: null }), row(5, { status: "loading", classification: null, csst: null, csrep: null }),
     ]);
-    expect(b.players.map((p) => [p.name, p.score])).toEqual([["p2", 65], ["p1", 45], ["p3", 0], ["p4", null], ["p5", null]]);
+    expect(b.players.map((p) => [p.name, p.score])).toEqual([["p2", 73], ["p1", 50], ["p3", 0], ["p4", null], ["p5", null]]);
   });
 
   it("writes each number with its name, and marks the ones that counted", () => {
