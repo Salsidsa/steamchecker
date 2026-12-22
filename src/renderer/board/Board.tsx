@@ -71,10 +71,12 @@ function Value({ s }: { s: Stat }) {
   );
 }
 
+const withMates = (p: Player) => p.mates.length ? `В пати с ${p.mates.map((m) => m.name).join(", ")}` : "";
+
 /** A player in one line. What the numbers are is said once, above the list. */
-function Row({ p, picked, onPick }: { p: Player; picked: boolean; onPick: (id: string) => void }) {
+function Row({ p, picked, mate, onPick }: { p: Player; picked: boolean; mate: boolean; onPick: (id: string) => void }) {
   return (
-    <button type="button" className={`row ${p.show}`} aria-pressed={picked} title={p.note || undefined} onClick={() => onPick(p.id)}>
+    <button type="button" className={`row ${p.show}${mate ? " mate" : ""}`} aria-pressed={picked} title={[p.note, withMates(p)].filter(Boolean).join(". ") || undefined} onClick={() => onPick(p.id)}>
       <span className="fill" />
       <span className="nm">{p.name}{p.tags.map((x) => <i key={x}>{x}</i>)}</span>
       {p.show === "UNKNOWN" ? <span className="ask">Откройте его профиль из таблицы счёта</span> : p.stats.map((s) => <Value key={s.label} s={s} />)}
@@ -141,12 +143,13 @@ const Nameless = () => (
   </div>
 );
 
-const Dossier = ({ p, loud }: { p: Player; loud: boolean }) => (
+const Dossier = ({ p, loud, pick }: { p: Player; loud: boolean; pick: (id: string) => void }) => (
   <div className={loud ? "in drawn" : "in"}>
     <header className="who">
       <h3>{p.name}</h3>
       <span className={`plate ${p.show}`} title={HINTS[p.show as keyof typeof HINTS]}><b className="tag">{p.word}</b></span>
       {p.tags.map((x) => <i key={x}>{x}</i>)}
+      {p.mates.length > 0 && <p className="party" title="Друзья в Steam: скорее всего, играют вместе">с {p.mates.map((m) => <button key={m.id} type="button" onClick={() => pick(m.id)}>{m.name}</button>)}</p>}
       <nav>{p.links.map(([label, url]) => <a key={label} className="tab" href={url} target="_blank" rel="noopener noreferrer">{label}</a>)}</nav>
     </header>
     {p.show === "UNKNOWN" ? <Nameless /> : <Known p={p} />}
@@ -201,12 +204,12 @@ export function Lobby({ b, picked }: { b: Board; picked: Picked }) {
         <h2>лобби{b.mode && <em>{b.mode}</em>}<span>{b.sum}</span></h2>
         <div className="in">
           <div className="rows"><div className="cols" aria-hidden="true"><span className="first">Игрок</span>{COLUMNS.map((x) => <span key={x}>{x}</span>)}<span className="last">Подозрение</span><span className="last">Баллы</span></div>
-            {b.players.map((x) => <Row key={x.id} p={x} picked={x.id === p.id} onPick={open} />)}</div>
+            {b.players.map((x) => <Row key={x.id} p={x} picked={x.id === p.id} mate={p.mates.some((m) => m.id === x.id)} onPick={open} />)}</div>
         </div>
       </section>
       <aside className={p.show === "VERY_HIGH" ? "win card bad" : "win card"} ref={card}>
         <h2>досье<span>[{at + 1}/{b.players.length}]</span></h2>
-        <Dossier key={p.id} p={p} loud={loud} />
+        <Dossier key={p.id} p={p} loud={loud} pick={pick} />
       </aside>
     </main>
   );

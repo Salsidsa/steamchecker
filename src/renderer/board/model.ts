@@ -36,6 +36,8 @@ export interface Player {
   name: string;
   /** "вы", "друг", and which party of friends they are in ("пати 1"), when there are any. */
   tags: string[];
+  /** Who else is in their party. */
+  mates: { id: string; name: string }[];
   show: Show;
   /** The class in a word. */
   word: string;
@@ -116,7 +118,7 @@ function noCsrep(s: AppState): string {
 
 export const idOf = (r: LobbyRow): string => r.steamId ?? `slot-${r.slot}`;
 
-function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null): Player {
+function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null, mates: LobbyRow[]): Player {
   const show = showOf(r), waiting = show === "LOADING";
   const v = verdictOf(r, now), n = aimNumbers(r), days = faceitDays(r.csst, now), kd = r.csst?.kd ?? r.csst?.faceitKd;
   const anomalies = notableAnomalies(r.csrep?.anomalies);
@@ -131,6 +133,7 @@ function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null): 
   return {
     id: idOf(r), name: r.name, show, word: wordOf(r, show), score: waiting || show === "NONE" ? null : v.score,
     tags: [r.isLocal ? "вы" : r.friend ? "друг" : "", party === null ? "" : `пати ${party}`].filter(Boolean),
+    mates: mates.map((m) => ({ id: idOf(m), name: m.name })),
     note: waiting ? "" : v.explained && !v.doubt ? "играл на FACEIT" : anomalies.length ? anomalies.map((a) => anomalyName(a).toLowerCase()).join(", ")
       : v.doubt ? (v.doubt === "trust" ? "CSRep не доверяет" : "низкая статистика CSRep") : v.marks.faceit ? (days === null ? "не играет на FACEIT" : "давно без FACEIT") : r.met ? metText(r.met, now).split(",")[0] : "",
     stats: [
@@ -155,7 +158,7 @@ function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null): 
 }
 
 const unknown = (i: number): Player =>
-  ({ id: `unknown-${i}`, name: "UNKNOWN", tags: [], show: "UNKNOWN", word: "Не виден", score: null, note: "", stats: [], parts: [], scales: [], kd: "–", steps: [], facts: [], links: [] });
+  ({ id: `unknown-${i}`, name: "UNKNOWN", tags: [], mates: [], show: "UNKNOWN", word: "Не виден", score: null, note: "", stats: [], parts: [], scales: [], kd: "–", steps: [], facts: [], links: [] });
 
 /** What needs the person first, then what explains the gaps, then how the page works. */
 function hintOf(s: AppState): string {
@@ -169,7 +172,10 @@ function hintOf(s: AppState): string {
 export function boardOf(s: AppState, now = Date.now()): Board {
   const rows = s.lobby.rows, missing = s.match?.missing ?? null;
   const together = [...new Set(rows.map((r) => r.groupId))].filter((g) => g !== null && rows.filter((r) => r.groupId === g).length > 1);
-  const shown = rows.map((r) => ({ r, p: playerOf(r, s, now, together.includes(r.groupId) ? together.indexOf(r.groupId) + 1 : null) }));
+  const shown = rows.map((r) => {
+    const party = together.indexOf(r.groupId);
+    return { r, p: playerOf(r, s, now, party < 0 ? null : party + 1, party < 0 ? [] : rows.filter((m) => m !== r && m.groupId === r.groupId)) };
+  });
   shown.sort((a, b) => ORDER[a.p.show] - ORDER[b.p.show] || (b.p.score ?? 0) - (a.p.score ?? 0) || Number(a.r.isLocal) - Number(b.r.isLocal) || (aimNumbers(b.r).aim ?? -1) - (aimNumbers(a.r).aim ?? -1));
   const worth = shown.filter(({ r, p }) => !r.isLocal && (p.show === "VERY_HIGH" || p.show === "HIGH")).length;
   const judged = shown.some(({ p }) => p.show !== "NONE" && p.show !== "LOADING" && p.show !== "UNKNOWN");

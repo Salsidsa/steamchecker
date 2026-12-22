@@ -80,9 +80,9 @@ export interface CsstOptions {
   now?: () => number;
 }
 
-/** Premier, FACEIT or the Leetify numbers are missing: blocks the page loads in the browser. */
+/** Premier, FACEIT or the Leetify numbers are missing: blocks the page loads in the browser. All of them, for a player new to the site. */
 function lacking(summary: CsstSummary | null): boolean {
-  return !!summary && (summary.premier === null || summary.aim === null || summary.faceitPending === true);
+  return !summary || (summary.premier === null || summary.aim === null || summary.faceitPending === true);
 }
 
 function read(steamId: string, html: string): CsstPage {
@@ -134,7 +134,9 @@ export class CsstSite implements PlayerSource<CsstPage> {
     let page = read(steamId, html.data);
     let unfinished = false;
     const before = this.shownBefore.get(steamId);
-    if (this.o.render && lacking(page.summary) && (this.nothingMoreUntil.get(steamId) ?? 0) < this.now()) {
+    // Nothing to read and nothing on its way: not a player's page, and a window would show no more.
+    const hopeful = page.summary !== null || stillLoading(html.data);
+    if (this.o.render && hopeful && lacking(page.summary) && (this.nothingMoreUntil.get(steamId) ?? 0) < this.now()) {
       const shown = await this.o.render(url).catch(() => null);
       if (shown) this.remember(steamId, read(steamId, shown));
       if (shown) page = fillGaps(page, this.shownBefore.get(steamId)!);
@@ -144,7 +146,7 @@ export class CsstSite implements PlayerSource<CsstPage> {
         if (lacking(page.summary)) this.nothingMoreUntil.set(steamId, this.now() + NOTHING_MORE_MS);
       }
     } else if (before && lacking(page.summary)) page = fillGaps(page, before);
-    if (!page.summary && !page.leetify) return NOTHING;
+    if (!page.summary && !page.leetify && !unfinished) return NOTHING;
     return unfinished ? { kind: "data", data: page, unfinished } : { kind: "data", data: page };
   }
 

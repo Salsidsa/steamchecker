@@ -53,6 +53,17 @@ describe("CsstSite", () => {
     expect((await showing("<html><body>hello</body></html>").lookup([ID_A])).get(ID_A)).toEqual({ kind: "nothing" });
   });
 
+  it("opens the window for a page that has nothing but loading blocks yet, rather than taking it for no statistics", async () => {
+    // Two players of 2026-12-22: csst.at had never shown them, so every block said "Still loading…".
+    const block = (slot: string) => `<div class="profile-slot" data-slot="${slot}"><div class="provider-loader">Still loading…</div></div>`;
+    const fresh = `<html><body>${["leetify", "faceit", "cstracker"].map(block).join("")}</body></html>`;
+    const render = vi.fn(async () => FULL);
+    expect((await page(showing(fresh, render)))?.summary).toMatchObject({ aim: 98.3, premier: 26235 });
+    expect(render).toHaveBeenCalledTimes(1);
+    // The window didn't get there: asked again later, not settled.
+    for (const shown of [null, fresh]) expect((await showing(fresh, async () => shown).lookup([ID_A])).get(ID_A)).toMatchObject({ kind: "data", unfinished: true });
+  });
+
   it("stops at Cloudflare's challenge", async () => {
     const out = await site(async () => new Response("<title>Just a moment...</title>", { status: 403, headers: { "cf-mitigated": "challenge" } })).lookup([ID_A, ID_B]);
     expect(out.get(ID_A)).toMatchObject({ kind: "missed", reason: "check" });

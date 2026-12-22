@@ -35,9 +35,10 @@ const STEAM64_RE = /^\d{17}$/;
  * without the Leetify numbers it loads later, and rosters cut short (up to 1.0.6); 5 — players a site had failed to answer
  * for, kept as if it had nothing on them (up to 1.0.1); 6 — csst.at's rebuilt page read before its numbers came (up to
  * 1.0.4); 7 — csst.at answers without its colours, which the class goes by (up to 1.0.8); 8 — csrep.gg pages read before
- * they had a score, and players csst.at was only starting to load, kept as if that was all (up to 1.0.10).
+ * they had a score, and players csst.at was only starting to load, kept as if that was all (up to 1.0.10); 9 — players new to csst.at, whose page had only loading
+ * blocks, kept as if they had no statistics (up to 1.1.4).
  */
-const FORMAT = 8;
+const FORMAT = 9;
 const FORMAT_KEY = "__format";
 
 function isValidEntry(v: unknown): v is CachedPlayerEntry {
