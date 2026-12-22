@@ -6,7 +6,7 @@
 // pointer, a light passes over the map's name, the rings turn and the red row's dots crawl, for 10 seconds after the mouse or a
 // key. In the game the overlay has the mouse only while it is open, so a page left pinned over the game stands still.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useClicks } from "../art/clicks";
 import { useAwakeWhileUsed, usePainter } from "../art/loop";
 import { asciiWord, ditherField, textRings, type Painter } from "../art/text-art";
@@ -74,15 +74,16 @@ function Value({ s }: { s: Stat }) {
 
 const withMates = (p: Player) => p.mates.length ? `В пати с ${p.mates.map((m) => m.name).join(", ")}` : "";
 
-/** The marks after a name. Pointing at "пати" joins its players with a line. */
+/** The marks after a name. A click on "пати" joins its players with a line until the mouse leaves it; it doesn't pick the row. */
 export const Tags = ({ p, onParty }: { p: Player; onParty: (id: string | null) => void }) => p.tags.map((x) => (
-  <i key={x} {...(x === PARTY ? { className: "pt", onPointerEnter: () => onParty(p.id), onPointerLeave: () => onParty(null) } : {})}>{x}</i>
+  <i key={x} {...(x === PARTY ? { className: "pt", title: "Нажмите, чтобы увидеть всю пати", onClick: (e: MouseEvent) => { e.stopPropagation(); onParty(p.id); }, onPointerLeave: () => onParty(null) } : {})}>{x}</i>
 ));
 
-/** The party pointed at: for each row, the piece of the joining line it draws, as a class. */
+/** The party shown: for each row, the piece of the joining line it draws, as a class; whoever isn't in it fades. */
 export function useParty(players: Player[]): { join: (id: string) => string; onParty: (id: string | null) => void } {
   const [id, onParty] = useState<string | null>(null), links = linksOf(players, id);
-  return { join: (x) => (links[x] ? ` link ${links[x]}` : ""), onParty };
+  const shown = Object.keys(links).length > 0;
+  return { join: (x) => (links[x] ? ` link ${links[x]}` : "") + (shown && (!links[x] || links[x] === "pass") ? " off" : ""), onParty };
 }
 
 /** A player in one line. What the numbers are is said once, above the list. */

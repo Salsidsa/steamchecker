@@ -93,8 +93,8 @@ mark.red { background: var(--sus); }
 /* Who plays with the picked one. */
 .mate.row { box-shadow: inset 2px 0 var(--mute); }
 .mate .nm i { color: var(--ink); }
-/* Pointing at "пати" joins its players: a line down the left edge through the rows between them, with a stroke to each one's name. */
-.pt { padding: 6px 4px; }
+/* A click on "пати" joins its players: a line down the left edge through the rows between them, with a stroke to each one's name. */
+.pt { padding: 6px 4px; cursor: pointer; }
 .nm .pt { margin-left: 4px; }
 .pt:hover { color: var(--ink) !important; }
 .link { --stroke: 17px; position: relative; }
@@ -104,6 +104,9 @@ mark.red { background: var(--sus); }
 .link.top::before { top: calc(50% - 1px); }
 .link.end::before { bottom: calc(50% - 1px); }
 .link:not(.pass)::after { content: ""; position: absolute; left: 5px; top: calc(50% - 1px); width: var(--stroke); height: 2px; background: var(--ink); }
+/* Everybody else fades: what is in the row, not the row, which carries the line past them. */
+.rows .off.row { background: var(--win); border-color: var(--line); box-shadow: none; }
+.off.row > * { opacity: .28; }
 .fill { align-self: stretch; border-right: 1px solid var(--line); }
 .nm { min-width: 0; font: 600 15px/1.3 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nm i { margin-left: 8px; font: 500 10.5px/1 var(--mono); font-style: normal; letter-spacing: .05em; text-transform: uppercase; color: var(--mute); }
