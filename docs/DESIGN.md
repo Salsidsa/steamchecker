@@ -253,18 +253,19 @@ aim rating with utility alone (against a range moved up by 5 points, because one
 
 The class every page shows and the siren goes by. The rule looks at csst.at's numbers, then FACEIT, then CSRep, and nothing else: bans, match history and the reputation score have no say.
 
-- *Strong numbers*: aim of 93 or more (rounded, as shown) with a time to damage csst.at shows in orange or red. *Extreme*: time to damage or preaim in red. The colours are read from csst.at's page (`CsstSummary.tones`), because the site moves them with its list of pros; fixed limits stand in only for Leetify's own numbers, which come without a colour.
-- *High aim*: aim of 93 or more alone, with a time to damage csst.at gives no colour.
+- *Strong numbers*: aim of 93 or more (rounded, as shown) with a time to damage csst.at shows in orange or red. *Extreme*: time to damage or preaim in red. The colours are read from csst.at's page (`CsstSummary.tones`), because the site moves them with its list of pros; fixed limits stand in for a number without a colour: Leetify's own, or csst.at's when the site fails to colour it.
+- *High aim*: aim of 93 or more alone, with an ordinary time to damage.
 - A FACEIT match within 4 months (134 days, the last one shown as "4 мес") explains strong numbers and a high aim. No match ever explains nothing. A last match longer ago is marked for everybody, but with ordinary numbers it leaves the class alone.
 - *Doubt*: CSRep's trust or statistical trust under 80. *Low trust*: the trust score itself under 80.
 
-| Class | When |
+The score, 0 to 100 (`POINTS`, `CLASS_FROM`): high aim 20, a coloured time to damage on top of it 25, extreme 70 instead of both; nothing for the numbers when FACEIT explains them, at most 20 while csst.at hasn't said about FACEIT; low trust 45, or doubt about the statistics alone 25. The weights are the person's rule in numbers, not measured on known cheaters.
+
+| Class | Points |
 |---|---|
-| VERY_HIGH | strong, not explained by FACEIT, and (doubt or extreme) |
-| HIGH | low trust, whatever the numbers and FACEIT say; or strong, not explained by FACEIT |
-| ELEVATED | doubt about the statistics alone, or a high aim not explained by FACEIT, or strong while csst.at hasn't said about FACEIT |
-| INSUFFICIENT_DATA | no numbers on csst.at or Leetify, and no doubt |
-| NORMAL | the rest |
+| VERY_HIGH | 70 and more |
+| HIGH | 45 and more |
+| ELEVATED | 20 and more |
+| INSUFFICIENT_DATA | none, and no numbers on csst.at or Leetify |
 
 `verdictOf` also returns the steps it took and the numbers that counted, so the pages explain the class with the same rule that set it. `controller.ts` puts the class on each row when it publishes the state.
 

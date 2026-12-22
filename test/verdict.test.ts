@@ -48,7 +48,7 @@ describe("verdictOf", () => {
     const seen = csst({ aim: 95.1, preaim: 6.55, reactionMs: 453, tones: { preaim: "orange" } });
     expect(cls(seen, csrep(96))).toBe("ELEVATED");
     expect(judge(seen, csrep(96)).steps).toEqual([
-      { tone: "bad", text: "Aim 95, TTD 453 мс: высокий aim при обычном TTD" },
+      { tone: "bad", text: "Aim 95, TTD 453 мс: высокий aim при обычном TTD", points: 20 },
       { tone: "bad", text: "На FACEIT не играет" },
       { tone: "ok", text: "CSRep не против: 96 из 100" },
     ]);
@@ -65,9 +65,14 @@ describe("verdictOf", () => {
     expect(judge(csst(), null).steps.at(-1)?.text).toBe("CSRep ещё не ответил");
   });
 
-  it("goes by csst.at's own colour, wherever it draws the line", () => {
+  it("goes by csst.at's own colour, wherever it draws the line, and by fixed lines when it gives none", () => {
     expect(cls(strong({ reactionMs: 470, tones: { reaction: "orange" } }))).toBe("HIGH");
-    expect(cls(strong({ reactionMs: 430, tones: {} }))).toBe("ELEVATED");
+    expect(cls(strong({ reactionMs: 430, tones: {} }))).toBe("HIGH");
+    expect(cls(strong({ reactionMs: 430, tones: undefined }))).toBe("HIGH");
+    expect(cls(strong({ reactionMs: 448, tones: {} }))).toBe("ELEVATED");
+    expect(cls(csst({ reactionMs: 350 }))).toBe("VERY_HIGH");
+    expect(cls(csst({ preaim: 6.1 }))).toBe("VERY_HIGH");
+    expect(cls(csst({ preaim: 6.1, tones: { preaim: "orange" } }))).toBe("NORMAL"); // the site did colour it
   });
 
   it("is fine with strong numbers of somebody who played FACEIT in the last four months, as shown", () => {
@@ -108,6 +113,17 @@ describe("verdictOf", () => {
     expect(cls(strong({ faceitLastMatch: daysAgo(1) }), csrep(90, { statisticalTrust: 60 }))).toBe("ELEVATED");
   });
 
+  it("adds up points, 100 at most, and takes the class from them", () => {
+    const score = (...a: Parameters<typeof judge>) => judge(...a).score, stats = csrep(90, { statisticalTrust: 60 });
+    const aim = csst({ aim: 95 }), red = strong({ reactionMs: 350, tones: { reaction: "red" } }), recent = { faceitLastMatch: daysAgo(3) };
+    expect([csst(), aim, strong(), red].map((c) => score(c))).toEqual([0, 20, 45, 70]);
+    expect([csst(), aim, strong(), red].map((c) => score(c, stats))).toEqual([25, 45, 70, 95]);
+    expect([csst(), aim, strong(), red].map((c) => score(c, csrep(41, { statisticalTrust: 41 })))).toEqual([45, 65, 90, 100]);
+    expect([aim, strong(), red].map((c) => score({ ...c, ...recent }))).toEqual([0, 0, 0]);
+    expect([aim, strong(), red].map((c) => score({ ...c, faceitPending: true }))).toEqual([20, 20, 20]);
+    expect([cls(aim, stats), cls(aim, csrep(41))]).toEqual(["HIGH", "HIGH"]);
+  });
+
   it("doesn't count a ban", () => {
     const banned = { bans: [{ platform: "faceit", nickname: null, bannedSince: "2026-01-01" }] } as PlayerDetail;
     expect(cls(csst(), csrep(99, { bansCount: 2 }), banned)).toBe("NORMAL");
@@ -138,9 +154,9 @@ describe("verdictOf", () => {
   it("says what it went by, step by step, and marks the numbers that counted", () => {
     const v = judge(strong({ faceitLastMatch: daysAgo(760) }), csrep(41));
     expect(v.steps).toEqual([
-      { tone: "bad", text: "Aim 95, TTD 440 мс: сильные цифры" },
+      { tone: "bad", text: "Aim 95, TTD 440 мс: сильные цифры", points: 45 },
       { tone: "bad", text: "Давно не играл на FACEIT: последний матч 2 года назад" },
-      { tone: "bad", text: "CSRep не доверяет: 41 из 100" },
+      { tone: "bad", text: "CSRep не доверяет: 41 из 100", points: 45 },
     ]);
     expect(v.marks).toEqual({ aim: true, preaim: false, ttd: true, trust: true, faceit: true });
     expect(judge(strong({ faceitLastMatch: daysAgo(3) })).steps).toEqual([

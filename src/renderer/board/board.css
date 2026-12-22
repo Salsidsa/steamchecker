@@ -82,7 +82,7 @@ mark.red { background: var(--sus); }
 .list { background: color-mix(in srgb, var(--win) 55%, transparent); }
 .list > .in { flex: 1; display: flex; flex-direction: column; padding: 6px 6px 7px; min-height: 0; }
 /* A table: what each number is once on top, then a player a line. */
-.rows { --cols: 12px minmax(0, 1fr) 52px 36px 50px 64px 40px 112px 112px; container-type: inline-size; display: flex; flex-direction: column; gap: 3px; }
+.rows { --cols: 12px minmax(0, 1fr) 52px 36px 50px 64px 40px 112px 112px 38px; container-type: inline-size; display: flex; flex-direction: column; gap: 3px; }
 .cols, .row { display: grid; grid-template-columns: var(--cols); column-gap: 12px; align-items: center; width: 100%; padding-right: 6px; border: 1px solid transparent; }
 .cols { height: 16px; font: 500 10.5px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
 .cols .first { grid-column: 2; }
@@ -101,6 +101,8 @@ mark.red { background: var(--sus); }
 .VERY_HIGH .tag { background: var(--sus); border-color: var(--sus); color: #111; font-weight: 600; }
 .LOADING .tag, .NONE .tag { background: transparent; border-style: dashed; border-color: var(--dim); color: var(--mute); }
 .UNKNOWN .tag { background: transparent; border-style: dashed; border-color: var(--mute); color: var(--ink); }
+.score { justify-self: end; font: 600 15px/1.3 var(--mono); color: var(--ink); }
+.NORMAL .score { font-weight: 500; color: var(--mute); }
 .n { font: 500 15px/1.3 var(--mono); white-space: nowrap; color: var(--ink); }
 .n .k { display: none; }
 .n small { font-size: 11px; color: var(--mute); }
@@ -109,24 +111,25 @@ mark.red { background: var(--sus); }
 .n.hit .v { background: var(--ink); color: #111; padding: 0 4px; margin-left: -4px; }
 /* Room for "2000/3 дня назад" in full. */
 @container (min-width: 980px) {
-  .cols, .row { --cols: 12px minmax(0, 1fr) 58px 48px 60px 74px 52px 192px 112px; }
+  .cols, .row { --cols: 12px minmax(0, 1fr) 58px 48px 60px 74px 52px 192px 112px 38px; }
   .cols, .row { column-gap: 20px; }
   .n .long { display: inline; }
   .n .short { display: none; }
 }
 /* A narrow window: smaller type, then without preaim and K/D, which the dossier has. */
 @container (max-width: 680px) {
-  .cols, .row { --cols: 8px minmax(0, 1fr) 46px 28px 42px 52px 34px 98px 98px; column-gap: 8px; }
-  .n { font-size: 13px; }
+  .cols, .row { --cols: 8px minmax(0, 1fr) 46px 28px 42px 52px 34px 98px 98px 34px; column-gap: 8px; }
+  .n, .score { font-size: 13px; }
   .nm { font-size: 14px; }
   .tag { padding: 3px 4px 2px; font-size: 10px; letter-spacing: 0; }
   .cols { font-size: 9.5px; }
 }
 @container (max-width: 560px) {
-  .cols, .row { --cols: 6px minmax(0, 1fr) 24px 24px 46px 82px 84px; column-gap: 7px; }
+  .cols, .row { --cols: 6px minmax(0, 1fr) 24px 24px 46px 82px 84px 22px; column-gap: 7px; }
   .cols > :nth-child(4), .cols > :nth-child(6), .n:nth-child(5), .n:nth-child(7) { display: none; }
   .cols > :nth-child(2) { font-size: 0; }
-  .n { font-size: 11.5px; }
+  .n, .score { font-size: 11.5px; }
+  .cols > :last-child { font-size: 0; }
   .n small { display: none; }
   .nm { font-size: 13px; }
   .tag { font-size: 9px; }
@@ -198,6 +201,7 @@ mark.red { background: var(--sus); }
 .why .bad { font-weight: 600; }
 .why .bad::before { content: "!"; color: var(--ink); }
 .card.bad .why .bad::before { color: var(--sus); }
+.why .pts { margin-left: 8px; font: 600 12px/1 var(--mono); white-space: nowrap; }
 .why .ok::before { content: "✓"; }
 ol.why li { counter-increment: step; }
 ol.why li::before { content: counter(step); }

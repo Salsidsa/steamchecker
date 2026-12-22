@@ -30,6 +30,14 @@ describe("boardOf", () => {
     expect(b.players.map((p) => p.word)).toEqual(["Очень высокий", "Высокий", "Повышенный", "Повышенный", "Норма", "Мало данных", "Загружается"]);
   });
 
+  it("puts more points first within a class, and gives none to a player without one", () => {
+    const b = board([
+      row(1, { classification: "HIGH", csst: STRONG }), row(2, { classification: "HIGH", csrep: csrep(60), csst: summary({ aim: 95, reactionMs: 520 }) }),
+      row(3), row(4, { classification: "INSUFFICIENT_DATA", csst: null }), row(5, { status: "loading", classification: null, csst: null, csrep: null }),
+    ]);
+    expect(b.players.map((p) => [p.name, p.score])).toEqual([["p2", 65], ["p1", 45], ["p3", 0], ["p4", null], ["p5", null]]);
+  });
+
   it("writes each number with its name, and marks the ones that counted", () => {
     const b = board([row(1), row(3, { classification: "HIGH", csst: { ...STRONG, preaim: 8, kd: 1.51, faceitLastMatch: daysAgo(760) } })]);
     const faceit = (o: Parameters<typeof summary>[0]) => { const s = board([row(1, { csst: summary({ aim: 62, preaim: 9.4, reactionMs: 590, ...o }) })]).players[0].stats[5]; return [s.text, s.short, s.marked]; };

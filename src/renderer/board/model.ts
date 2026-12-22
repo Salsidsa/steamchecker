@@ -39,6 +39,8 @@ export interface Player {
   show: Show;
   /** The class in a word. */
   word: string;
+  /** The points behind the class; null when there is no class. */
+  score: number | null;
   /** One thing worth knowing next to it. */
   note: string;
   stats: Stat[];
@@ -127,7 +129,7 @@ function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null): 
   };
   const part = (label: string, value: number | null | undefined) => ({ label, value: value ?? null, low: value != null && value < TRUST_LOW });
   return {
-    id: idOf(r), name: r.name, show, word: wordOf(r, show),
+    id: idOf(r), name: r.name, show, word: wordOf(r, show), score: waiting || show === "NONE" ? null : v.score,
     tags: [r.isLocal ? "вы" : r.friend ? "друг" : "", party === null ? "" : `пати ${party}`].filter(Boolean),
     note: waiting ? "" : v.explained && !v.doubt ? "играл на FACEIT" : anomalies.length ? anomalies.map((a) => anomalyName(a).toLowerCase()).join(", ")
       : v.doubt ? (v.doubt === "trust" ? "CSRep не доверяет" : "низкая статистика CSRep") : v.marks.faceit ? (days === null ? "не играет на FACEIT" : "давно без FACEIT") : r.met ? metText(r.met, now).split(",")[0] : "",
@@ -153,7 +155,7 @@ function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null): 
 }
 
 const unknown = (i: number): Player =>
-  ({ id: `unknown-${i}`, name: "UNKNOWN", tags: [], show: "UNKNOWN", word: "Не виден", note: "", stats: [], parts: [], scales: [], kd: "–", steps: [], facts: [], links: [] });
+  ({ id: `unknown-${i}`, name: "UNKNOWN", tags: [], show: "UNKNOWN", word: "Не виден", score: null, note: "", stats: [], parts: [], scales: [], kd: "–", steps: [], facts: [], links: [] });
 
 /** What needs the person first, then what explains the gaps, then how the page works. */
 function hintOf(s: AppState): string {
@@ -168,7 +170,7 @@ export function boardOf(s: AppState, now = Date.now()): Board {
   const rows = s.lobby.rows, missing = s.match?.missing ?? null;
   const together = [...new Set(rows.map((r) => r.groupId))].filter((g) => g !== null && rows.filter((r) => r.groupId === g).length > 1);
   const shown = rows.map((r) => ({ r, p: playerOf(r, s, now, together.includes(r.groupId) ? together.indexOf(r.groupId) + 1 : null) }));
-  shown.sort((a, b) => ORDER[a.p.show] - ORDER[b.p.show] || Number(a.r.isLocal) - Number(b.r.isLocal) || (aimNumbers(b.r).aim ?? -1) - (aimNumbers(a.r).aim ?? -1));
+  shown.sort((a, b) => ORDER[a.p.show] - ORDER[b.p.show] || (b.p.score ?? 0) - (a.p.score ?? 0) || Number(a.r.isLocal) - Number(b.r.isLocal) || (aimNumbers(b.r).aim ?? -1) - (aimNumbers(a.r).aim ?? -1));
   const worth = shown.filter(({ r, p }) => !r.isLocal && (p.show === "VERY_HIGH" || p.show === "HIGH")).length;
   const judged = shown.some(({ p }) => p.show !== "NONE" && p.show !== "LOADING" && p.show !== "UNKNOWN");
   const loading = shown.filter(({ p }) => p.show === "LOADING").length, raised = shown.filter(({ r, p }) => !r.isLocal && p.show === "ELEVATED").length;

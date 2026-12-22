@@ -79,6 +79,7 @@ function Row({ p, picked, onPick }: { p: Player; picked: boolean; onPick: (id: s
       <span className="nm">{p.name}{p.tags.map((x) => <i key={x}>{x}</i>)}</span>
       {p.show === "UNKNOWN" ? <span className="ask">Откройте его профиль из таблицы счёта</span> : p.stats.map((s) => <Value key={s.label} s={s} />)}
       <b className="tag">{p.word}</b>
+      <span className="score">{p.score}</span>
     </button>
   );
 }
@@ -93,9 +94,9 @@ const Line = ({ label, value, className, children }: { label: string; value: str
 const Known = ({ p }: { p: Player }) => (
   <div className="cells">
     <section>
-      <h4>Почему такая оценка</h4>
+      <h4>Почему такая оценка{p.score !== null && <span>{p.score} из 100</span>}</h4>
       {p.show === "LOADING" && !p.steps.length && <ul className="why more"><li>Ждём ответа csst.at и CSRep</li></ul>}
-      <ul className="why">{p.steps.map((s) => <li key={s.text} className={s.tone}>{s.text}</li>)}</ul>
+      <ul className="why">{p.steps.map((s) => <li key={s.text} className={s.tone}>{s.text}{s.points && <b className="pts">+{s.points}</b>}</li>)}</ul>
       <ul className="why more">{p.facts.map((f) => <li key={f}>{f}</li>)}</ul>
     </section>
     <section>
@@ -199,7 +200,7 @@ export function Lobby({ b, picked }: { b: Board; picked: Picked }) {
       <section className="win list">
         <h2>лобби{b.mode && <em>{b.mode}</em>}<span>{b.sum}</span></h2>
         <div className="in">
-          <div className="rows"><div className="cols" aria-hidden="true"><span className="first">Игрок</span>{COLUMNS.map((x) => <span key={x}>{x}</span>)}<span className="last">Подозрение</span></div>
+          <div className="rows"><div className="cols" aria-hidden="true"><span className="first">Игрок</span>{COLUMNS.map((x) => <span key={x}>{x}</span>)}<span className="last">Подозрение</span><span className="last">Баллы</span></div>
             {b.players.map((x) => <Row key={x.id} p={x} picked={x.id === p.id} onPick={open} />)}</div>
         </div>
       </section>
