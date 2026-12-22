@@ -19,11 +19,11 @@ type Curve = readonly (readonly [value: number, points: number])[];
 const CURVES: Record<"aim" | "ttd" | "preaim", Curve> = {
   aim: [[86, 0], [93, 20], [100, 30]],
   ttd: [[490, 0], [447, 25], [365, 50], [300, 60]],
-  preaim: [[7, 0], [6.5, 10], [5, 30], [3, 45]],
+  preaim: [[7.5, 0], [6.5, 20], [5, 35], [3, 45]],
 };
 /** At least this much for a number csst.at itself shows in a colour, wherever it draws its lines now. */
 const COLOURED: Record<keyof typeof CURVES, Record<CsstTone, number>> = {
-  aim: { orange: 0, red: 30 }, ttd: { orange: 25, red: 50 }, preaim: { orange: 0, red: 10 },
+  aim: { orange: 0, red: 30 }, ttd: { orange: 25, red: 50 }, preaim: { orange: 0, red: 20 },
 };
 /** CSRep's trust just under TRUST_LOW, and at 0; the same for its statistical trust when the trust itself is fine. */
 const DISTRUST = [45, 65] as const, STATS_DOUBT = [25, 40] as const;

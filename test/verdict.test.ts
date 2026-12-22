@@ -49,7 +49,7 @@ describe("verdictOf", () => {
     const seen = csst({ aim: 95.1, preaim: 6.55, reactionMs: 453, tones: { preaim: "orange" } });
     expect(cls(seen, csrep(96))).toBe("HIGH");
     expect(judge(seen, csrep(96)).steps).toEqual([
-      { tone: "bad", text: "Aim 95 (+23), TTD 453 мс (+22), preaim 6,5° (+10): сильные цифры", points: 55 },
+      { tone: "bad", text: "Aim 95 (+23), TTD 453 мс (+22), preaim 6,5° (+20): сильные цифры", points: 65 },
       { tone: "bad", text: "На FACEIT не играет" },
       { tone: "ok", text: "CSRep не против: 96 из 100" },
     ]);
@@ -95,7 +95,10 @@ describe("verdictOf", () => {
     const red = csst({ aim: 95, reactionMs: 350, tones: { reaction: "red" } });
     expect(cls(red, null)).toBe("VERY_HIGH");
     // One such number among ordinary ones isn't enough: a player of 2026-12-22, preaim 6.4 with aim 81 and TTD 580.
-    expect(cls(csst({ aim: 81.3, preaim: 6.37, reactionMs: 580, tones: { preaim: "red" } }), csrep(82, { statisticalTrust: 79 }))).toBe("ELEVATED");
+    expect(cls(csst({ aim: 81.3, preaim: 6.37, reactionMs: 580, tones: { preaim: "red" } }), csrep(82, { statisticalTrust: 79 }))).toBe("HIGH");
+    // But it is enough to be raised: another of that day, never on FACEIT.
+    const preaim = judge(csst({ aim: 81.1, preaim: 6.26, reactionMs: 570, tones: { preaim: "red" } }), csrep(100));
+    expect([preaim.classification, preaim.score]).toEqual(["ELEVATED", 22]);
     expect(cls(csst({ aim: 40, reactionMs: 360, tones: { reaction: "red" } }))).toBe("HIGH");
     expect(cls({ ...red, faceitLastMatch: daysAgo(2) })).toBe("NORMAL");
   });
