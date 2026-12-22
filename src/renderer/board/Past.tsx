@@ -25,7 +25,7 @@ export const PastList = ({ list, onOpen }: { list: PastMatchSummary[]; onOpen: (
 
 const Was = ({ text }: { text: string | null }) => text && <span className="was">{text}</span>;
 
-function Row({ x, full, picked, mate, join, onPick, onParty }: { x: PastPlayer; full: boolean; picked: boolean; mate: boolean; join: string; onPick: (id: string) => void; onParty: (id: string | null) => void }) {
+function Row({ x, full, picked, mate, join, onPick, onParty }: { x: PastPlayer; full: boolean; picked: boolean; mate: boolean; join: string; onPick: (id: string) => void; onParty: (id: string) => void }) {
   const { p } = x;
   return (
     <button type="button" className={`row ${p.show}${mate ? " mate" : ""}${join}`} aria-pressed={picked} title={[p.word, p.note].filter(Boolean).join(". ")} onClick={() => onPick(p.id)}>

@@ -74,20 +74,28 @@ function Value({ s }: { s: Stat }) {
 
 const withMates = (p: Player) => p.mates.length ? `В пати с ${p.mates.map((m) => m.name).join(", ")}` : "";
 
-/** The marks after a name. A click on "пати" joins its players with a line until the mouse leaves it; it doesn't pick the row. */
-export const Tags = ({ p, onParty }: { p: Player; onParty: (id: string | null) => void }) => p.tags.map((x) => (
-  <i key={x} {...(x === PARTY ? { className: "pt", title: "Нажмите, чтобы увидеть всю пати", onClick: (e: MouseEvent) => { e.stopPropagation(); onParty(p.id); }, onPointerLeave: () => onParty(null) } : {})}>{x}</i>
+/** The marks after a name. A click on "пати" joins its players with a line until the next click; it doesn't pick the row. */
+export const Tags = ({ p, onParty }: { p: Player; onParty: (id: string) => void }) => p.tags.map((x) => (
+  <i key={x} {...(x === PARTY ? { className: "pt", title: "Нажмите, чтобы увидеть всю пати", onClick: (e: MouseEvent) => { e.stopPropagation(); onParty(p.id); } } : {})}>{x}</i>
 ));
 
 /** The party shown: for each row, the piece of the joining line it draws, as a class; whoever isn't in it fades. */
-export function useParty(players: Player[]): { join: (id: string) => string; onParty: (id: string | null) => void } {
-  const [id, onParty] = useState<string | null>(null), links = linksOf(players, id);
-  const shown = Object.keys(links).length > 0;
-  return { join: (x) => (links[x] ? ` link ${links[x]}` : "") + (shown && (!links[x] || links[x] === "pass") ? " off" : ""), onParty };
+export function useParty(players: Player[]): { join: (id: string) => string; onParty: (id: string) => void } {
+  const [id, show] = useState<string | null>(null), links = linksOf(players, id);
+  const shown = Object.keys(links).length > 0, inParty = (x: string) => !!links[x] && links[x] !== "pass";
+  // The next click anywhere hides it, and still does what it was for. A click on a tag never gets up here.
+  useEffect(() => {
+    if (id === null) return;
+    const hide = () => show(null);
+    window.addEventListener("click", hide);
+    return () => window.removeEventListener("click", hide);
+  }, [id]);
+  const onParty = (x: string) => show(inParty(x) ? null : x);
+  return { join: (x) => (links[x] ? ` link ${links[x]}` : "") + (shown && !inParty(x) ? " off" : ""), onParty };
 }
 
 /** A player in one line. What the numbers are is said once, above the list. */
-function Row({ p, picked, mate, join, onPick, onParty }: { p: Player; picked: boolean; mate: boolean; join: string; onPick: (id: string) => void; onParty: (id: string | null) => void }) {
+function Row({ p, picked, mate, join, onPick, onParty }: { p: Player; picked: boolean; mate: boolean; join: string; onPick: (id: string) => void; onParty: (id: string) => void }) {
   return (
     <button type="button" className={`row ${p.show}${mate ? " mate" : ""}${join}`} aria-pressed={picked} title={[p.note, withMates(p)].filter(Boolean).join(". ") || undefined} onClick={() => onPick(p.id)}>
       <span className="fill" />
