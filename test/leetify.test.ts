@@ -106,11 +106,16 @@ describe("lookupLobby", () => {
     expect(out[1].classification).toBe("HIGH");
   });
 
-  it("stops and throws when the key is rejected", async () => {
+  it("leaves Leetify out once it refuses the key, lets csst.at answer for everybody, and says why", async () => {
     const f = fake({ [ID(1)]: HIGH() }, { key: "good" });
     const ids = [1, 2, 3, 4, 5, 6].map(ID);
-    await expect(lookupLobby(new LeetifyClient("bad", f.fetchImpl), ids, { concurrency: 1 })).rejects.toThrow(/не принял ключ API/);
+    const sc = csstAt({ [ID(3)]: HIGH() as LeetifyProfile });
+    const said: string[] = [];
+    const out = await lookupLobby(new LeetifyClient("bad", f.fetchImpl), ids, { concurrency: 1, fallback: sc.fallback, onKeyRejected: (m) => said.push(m) });
     expect(f.log.urls).toHaveLength(1); // no point asking the other five
+    expect(sc.calls).toEqual([ids]);
+    expect(out[2].classification).toBe("HIGH");
+    expect(said).toEqual([expect.stringMatching(/не принял ключ API/)]);
   });
 
   describe("without a key, when Leetify wants one", () => {
@@ -146,15 +151,23 @@ describe("lookupLobby", () => {
       expect(sc.calls).toEqual([[ID(2)]]); // and csst.at is asked about that one
     });
 
-    it("is a refused key when it is the answer for every player of a lobby, and the fallback is left out of it", async () => {
-      const sc = csstAt({});
+    it("is a refused key when it is the answer for every player of a lobby before the key ever worked; csst.at answers for them", async () => {
+      const sc = csstAt({ [ID(4)]: HIGH() as LeetifyProfile });
       const ids = [1, 2, 3, 4, 5].map(ID);
-      const f = fake(forbid(1, 2, 3, 4, 5));
-      await expect(lookupLobby(new LeetifyClient("k", f.fetchImpl), ids, { fallback: sc.fallback })).rejects.toMatchObject({
-        kind: "invalid-key",
-        message: expect.stringMatching(/отклонил все запросы \(HTTP 403\)/),
-      });
-      expect(sc.calls).toEqual([]);
+      const said: string[] = [];
+      const out = await lookupLobby(new LeetifyClient("k", fake(forbid(1, 2, 3, 4, 5)).fetchImpl), ids, { fallback: sc.fallback, onKeyRejected: (m) => said.push(m) });
+      expect(said).toEqual([expect.stringMatching(/отклонил все запросы \(HTTP 403\)/)]);
+      expect(sc.calls.flat().sort()).toEqual(ids);
+      expect(out[3].classification).toBe("HIGH");
+    });
+
+    it("is private profiles, not a refused key, once the key has worked", async () => {
+      const client = new LeetifyClient("k", fake({ ...forbid(2, 3, 4), [ID(1)]: HIGH() }).fetchImpl);
+      await lookupLobby(client, [ID(1)]);
+      const said: string[] = [];
+      const out = await lookupLobby(client, [2, 3, 4].map(ID), { fallback: csstAt({}).fallback, onKeyRejected: (m) => said.push(m) });
+      expect(said).toEqual([]);
+      expect(out.map((a) => a.classification)).toEqual(["INSUFFICIENT_DATA", "INSUFFICIENT_DATA", "INSUFFICIENT_DATA"]);
     });
 
     it("is still a missing profile when the lobby is too small to say (one or two players)", async () => {

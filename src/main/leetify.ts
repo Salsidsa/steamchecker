@@ -103,6 +103,9 @@ export class LeetifyError extends Error {
 type Fetch = typeof fetch;
 
 export class LeetifyClient {
+  /** Leetify has given a profile for the key in use: a 403 since then is a private profile, not a refused key. */
+  keyWorked = false;
+
   constructor(public apiKey: string | null = null, private fetchImpl: Fetch = fetch,
               private opts: { baseUrl?: string; timeoutMs?: number } = {}) {}
 
@@ -112,6 +115,7 @@ export class LeetifyClient {
     try {
       const body = await res.json();
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("not an object");
+      if (this.apiKey) this.keyWorked = true;
       return body as LeetifyProfile;
     } catch {
       throw new LeetifyError("bad-response", "Leetify прислал ответ, который приложение не смогло прочитать", res.status);
@@ -212,6 +216,11 @@ export interface LookupOptions {
   onKeyRequired?: () => void;
   /** Don't ask Leetify at all (it wants a key and there is none): csst.at answers for everybody. */
   skipLeetify?: boolean;
+  /**
+   * Leetify refused the key (401, or 403 for every player of a lobby before the key has ever worked). The lookup doesn't
+   * stop for that: csst.at answers for the players, and this tells the caller, who says so and leaves Leetify out a while.
+   */
+  onKeyRejected?: (message: string) => void;
 }
 
 const KEYLESS_NOTE = "Leetify без ключа API не отвечает";
@@ -235,14 +244,14 @@ const FORBIDDEN_MIN_PLAYERS = 3;
 /**
  * Looks up every player and turns each profile into an answer for the lobby. A player without a public
  * profile is an answer ("no data"); a rate limit or a network problem is a transient one the lobby retries.
- * A rejected API key stops the whole lookup, since every later request would fail the same way. So does a lobby
- * where Leetify answered 403 for everybody (see FORBIDDEN_MIN_PLAYERS). Nothing else does: a profile the analysis
- * can't read, or an error nobody planned for, costs that one player their answer.
+ * A refused API key, or a lobby where Leetify answered 403 for everybody before the key ever worked (see
+ * FORBIDDEN_MIN_PLAYERS), costs only Leetify's part: csst.at answers instead, and onKeyRejected says why. A profile the
+ * analysis can't read, or an error nobody planned for, costs that one player their answer.
  */
 export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: LookupOptions = {}): Promise<LobbyAnswer[]> {
   const out: LobbyAnswer[] = new Array(steamIds.length);
   let next = 0;
-  let fatal: LeetifyError | null = null;
+  let rejected: LeetifyError | null = null;
   const notFound: number[] = [];
   let forbidden = 0;
   /** Leetify was left out (no key): the final "nothing found" note says so instead of guessing a private profile. */
@@ -285,8 +294,11 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
         return { steamId, classification: null, totalMatches: 0, note: KEYLESS_NOTE };
       }
       if (e.kind === "invalid-key") {
-        fatal = e;
-        return { steamId, classification: null, totalMatches: 0, note: e.message, transient: true };
+        // Every later request would be refused too: csst.at answers for this player and the rest, as without a key.
+        rejected ??= e;
+        const idx = steamIds.indexOf(steamId);
+        if (idx !== -1) notFound.push(idx);
+        return { steamId, classification: null, totalMatches: 0, note: e.message };
       }
       if (e.kind === "not-found") {
         debug("leetify", "Not found on Leetify:", steamId);
@@ -304,9 +316,12 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
   };
 
   const worker = async () => {
-    while (next < steamIds.length && !fatal) {
+    while (next < steamIds.length) {
       const i = next++;
-      out[i] = await one(steamIds[i]);
+      if (rejected) {
+        out[i] = { steamId: steamIds[i], classification: null, totalMatches: 0, note: rejected.message };
+        notFound.push(i);
+      } else out[i] = await one(steamIds[i]);
     }
   };
   if (o.skipLeetify) {
@@ -318,9 +333,10 @@ export async function lookupLobby(client: LeetifyClient, steamIds: string[], o: 
     // Concurrency tuned up to 10 to speed up lobby lookups.
     await Promise.all(Array.from({ length: Math.max(1, Math.min(o.concurrency ?? 10, steamIds.length)) }, worker));
   }
-  if (fatal) throw fatal;
-  if (steamIds.length >= FORBIDDEN_MIN_PLAYERS && forbidden === steamIds.length)
-    throw new LeetifyError("invalid-key", "Leetify отклонил все запросы (HTTP 403). Проверьте ключ API и его доступ в окне программы, «Сайты и ключи».", 403);
+  // Those players are among notFound already: csst.at answers for them either way.
+  if (!rejected && client.apiKey && !client.keyWorked && steamIds.length >= FORBIDDEN_MIN_PLAYERS && forbidden === steamIds.length)
+    rejected = new LeetifyError("invalid-key", "Leetify отклонил все запросы (HTTP 403). Проверьте ключ API и его доступ в окне программы, «Сайты и ключи».", 403);
+  if (rejected) o.onKeyRejected?.(rejected.message);
 
   // csst.at answers for the players Leetify doesn't know.
   if (notFound.length > 0) {

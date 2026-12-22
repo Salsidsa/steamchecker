@@ -95,7 +95,9 @@ const CHALLENGE = () => new Response("<html><title>Just a moment...</title><scri
   status: 403,
   headers: { "cf-mitigated": "challenge" },
 });
-const site = (fetchImpl: unknown) => new CsrepSite(fetchImpl as typeof fetch, { delayMs: 0 });
+/** A clock three minutes on at every look, so each try counts (they count at most once in two minutes). */
+const stepping = () => { let t = 0; return () => (t += 3 * 60_000); };
+const site = (fetchImpl: unknown) => new CsrepSite(fetchImpl as typeof fetch, { delayMs: 0, now: stepping() });
 
 describe("CsrepSite", () => {
   it("is off without the Cloudflare-aware fetch, or when switched off in Settings", () => {
@@ -134,6 +136,15 @@ describe("CsrepSite", () => {
     const scored = await asked(later);
     expect(scored).toMatchObject({ kind: "data", data: { trustScore: 99 } });
     expect(scored).not.toHaveProperty("unfinished");
+  });
+
+  it("asks a player whose page failed last after that, so one player's error doesn't cost everybody their data", async () => {
+    const ids = ["76561198000000101", "76561198000000102", "76561198000000103"];
+    const csrep = site(async (url: string) => (url.endsWith(ids[0]) ? new Response("oops", { status: 500 }) : new Response(SAMPLE_CSREP_HTML)));
+    const kinds = async () => { const a = await csrep.lookup(ids); return ids.map((id) => a.get(id)?.kind); };
+    expect(await kinds()).toEqual(["missed", "missed", "missed"]); // the first stands for the site
+    expect(await kinds()).toEqual(["missed", "data", "data"]);
+    expect(await kinds()).toEqual(["missed", "data", "data"]);
   });
 
   it("takes a page it can't read for a hiccup, not for csrep.gg knowing nothing about the player", async () => {

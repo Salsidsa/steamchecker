@@ -738,3 +738,76 @@ describe("LobbyService", () => {
     });
   });
 });
+
+describe("LobbyService, what happens while a lookup is out", () => {
+  beforeEach(() => { vi.useFakeTimers(); groupPlayers.mockClear(); });
+  afterEach(() => { vi.useRealTimers(); });
+  /** A lookup whose first round stays open until `release`; later rounds answer at once with `later`. */
+  const held = (first: (id: string) => LobbyAnswer, later: (id: string) => LobbyAnswer) => {
+    let release!: () => void, round = 0;
+    const lookup = vi.fn(async (ids: string[]) => {
+      if (++round === 1) { await new Promise<void>((r) => (release = r)); return ids.map(first); }
+      return ids.map(later);
+    });
+    return { lookup, release: () => release() };
+  };
+
+  it("drops what came back for a lobby that was cleared meanwhile (a new key), and asks again", async () => {
+    const h = held((steamId) => ({ steamId, classification: "INSUFFICIENT_DATA", totalMatches: 0 }), (steamId) => ({ steamId, classification: "HIGH", totalMatches: 5 }));
+    const lobby = new LobbyService(h.lookup, () => {}, { debounceMs: 0 });
+    lobby.setMatch(match(A));
+    await vi.advanceTimersByTimeAsync(10);
+    lobby.clear();
+    h.release();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(h.lookup).toHaveBeenCalledTimes(2);
+    expect(lobby.rows()[0].classification).toBe("HIGH");
+    lobby.dispose();
+  });
+
+  it("asks again, once the lookup is back, for the players a passed check was about", async () => {
+    const trust = (t: number | null) => (steamId: string) => ({ steamId, classification: "NORMAL" as const, totalMatches: 5, csrep: t === null ? null : { trustScore: t } as LobbyAnswer["csrep"] });
+    const h = held(trust(null), trust(55));
+    const lobby = new LobbyService(h.lookup, () => {}, { debounceMs: 0 });
+    lobby.setMatch(match(A, B));
+    await vi.advanceTimersByTimeAsync(10);
+    lobby.forgetWhere((c) => !c.csrep); // the person passed csrep.gg's check while csrep.gg was being asked
+    h.release();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(lobby.rows().map((r) => r.csrep?.trustScore)).toEqual([55, 55]);
+    lobby.dispose();
+  });
+
+  it("asks about a new match's players at once, not after the last match's Leetify wait", async () => {
+    const lookup = vi.fn(async (ids: string[]): Promise<LobbyAnswer[]> =>
+      ids.map((steamId) => (steamId === A ? { steamId, classification: null, totalMatches: 0, transient: true, retryAfterMs: 120_000 } : ok(steamId))));
+    const lobby = new LobbyService(lookup, () => {}, { debounceMs: 0 });
+    lobby.setMatch(matchOn("de_nuke", A));
+    await vi.advanceTimersByTimeAsync(10);
+    lobby.setMatch(matchOn("de_mirage", B, C));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(lookup.mock.calls.map((c) => c[0])).toEqual([[A], [B, C]]);
+    lobby.dispose();
+  });
+
+  it("groups friends who were all looked up before, with no lookup at all", async () => {
+    const lookup = vi.fn(async (ids: string[]) => ids.map(ok));
+    const lobby = new LobbyService(lookup, () => {}, { debounceMs: 0, steamApiKey: "key" });
+    lobby.setMatch(matchOn("de_nuke", A, B));
+    await vi.advanceTimersByTimeAsync(10);
+    lobby.setMatch(matchOn("de_mirage", B, A)); // the next match: both remembered
+    await vi.advanceTimersByTimeAsync(10);
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(groupPlayers).toHaveBeenCalledTimes(2);
+    lobby.dispose();
+  });
+
+  it("groups friends even while a site keeps failing", async () => {
+    const lookup = vi.fn(async (ids: string[]): Promise<LobbyAnswer[]> => ids.map((steamId) => ({ steamId, classification: null, totalMatches: 0, transient: true })));
+    const lobby = new LobbyService(lookup, () => {}, { debounceMs: 0, steamApiKey: "key", retryMs: 60_000 });
+    lobby.setMatch(matchOn("de_nuke", A, B));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(groupPlayers).toHaveBeenCalledTimes(1);
+    lobby.dispose();
+  });
+});

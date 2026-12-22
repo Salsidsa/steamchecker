@@ -170,11 +170,12 @@ export function boardOf(s: AppState, now = Date.now()): Board {
   const shown = rows.map((r) => ({ r, p: playerOf(r, s, now, together.includes(r.groupId) ? together.indexOf(r.groupId) + 1 : null) }));
   shown.sort((a, b) => ORDER[a.p.show] - ORDER[b.p.show] || Number(a.r.isLocal) - Number(b.r.isLocal) || (aimNumbers(b.r).aim ?? -1) - (aimNumbers(a.r).aim ?? -1));
   const worth = shown.filter(({ r, p }) => !r.isLocal && (p.show === "VERY_HIGH" || p.show === "HIGH")).length;
+  const judged = shown.some(({ p }) => p.show !== "NONE" && p.show !== "LOADING" && p.show !== "UNKNOWN");
   const loading = shown.filter(({ p }) => p.show === "LOADING").length, raised = shown.filter(({ r, p }) => !r.isLocal && p.show === "ELEVATED").length;
   return {
     map: mapName(s.match?.map) ?? (s.match ? "Лобби" : rows.length ? "Проверенные" : "Матча нет"), mode: modeName(s.match?.mode) ?? "",
     count: missing ? `${rows.length}/${missing.of + 1}` : String(rows.length),
-    sum: worth ? `Подозрительных: ${worth}` : loading ? `Проверено ${rows.length - loading}/${rows.length}` : raised ? `Повышенных: ${raised}` : rows.length ? "Все играют обычно" : "",
+    sum: worth ? `Подозрительных: ${worth}` : loading ? `Проверено ${rows.length - loading}/${rows.length}` : raised ? `Повышенных: ${raised}` : rows.length && !judged ? "Данных нет" : rows.length ? "Все играют обычно" : "",
     hint: rows.length || s.game.problem || s.sitesNeedingCheck.length ? hintOf(s) : "Список откроется здесь сам",
     empty: s.game.rosterUnavailable ? "Community-сервер или оффлайн-матч: Steam не сообщает его игроков" : "Игроки появятся здесь, когда загрузится матч",
     players: [...shown.map(({ p }) => p), ...Array.from({ length: missing?.count ?? 0 }, (_, i) => unknown(i))],

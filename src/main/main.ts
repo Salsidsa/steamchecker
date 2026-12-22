@@ -279,7 +279,9 @@ function fitDesktop(pageHeight: number): void {
   const [width, now] = desktop.getContentSize();
   const frame = desktop.getSize()[1] - now;
   const height = Math.min(Math.ceil(pageHeight * desktop.webContents.getZoomFactor()), workArea.height - frame);
-  if (height !== now) desktop.setContentSize(width, height);
+  // The width set again each time, not the one read back: at 175% the rounding of that grows it a pixel at a time.
+  const wide = Math.min(DESKTOP_WIDTH, workArea.width);
+  if (height !== now || width !== wide) desktop.setContentSize(wide, height);
   if (!fitted) {
     fitted = true;
     desktop.center();
@@ -514,7 +516,11 @@ if (!app.requestSingleInstanceLock()) {
       csst: new CsstSite({
         fetchImpl: sites.fetch,
         // csst.at loads a player's numbers in the browser: the page is opened in a hidden window of the same session.
-        render: async (url) => (await sites.renderPage(url, CSST_READY, CSST_RENDER_MS))?.html ?? null,
+        // An error page (a 503 for a moment) is no page: the player is asked again, not taken to have nothing more.
+        render: async (url) => {
+          const page = await sites.renderPage(url, CSST_READY, CSST_RENDER_MS);
+          return page && page.status < 400 ? page.html : null;
+        },
       }),
       // Store (MSIX) installs can't add a plain login item, so they don't offer it.
       startup: app.isPackaged && process.platform === "win32" && !process.windowsStore ? startup : undefined,

@@ -101,6 +101,8 @@ describe("boardOf", () => {
     expect(board([row(0, { classification: "HIGH" }), row(1)]).sum).toBe("Все играют обычно"); // not counting the person
     expect(board([row(1, { classification: "VERY_HIGH" }), row(2, { classification: "HIGH" }), row(3)]).sum).toBe("Подозрительных: 2");
     expect(board([row(1, { classification: "ELEVATED" }), row(2)]).sum).toBe("Повышенных: 1");
+    const failed = (n: number) => row(n, { status: "error", classification: null, csst: null, csrep: null });
+    expect(board([failed(1), failed(2)]).sum).toBe("Данных нет"); // no site answered: nobody is known to play normally
     expect(board([row(1), row(2, { status: "loading", classification: null })]).sum).toBe("Проверено 1/2");
     expect(board([row(1, { classification: "VERY_HIGH" }), row(2, { status: "loading", classification: null })]).sum).toBe("Подозрительных: 1");
   });

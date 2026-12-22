@@ -25,6 +25,8 @@ export interface LobbyLookupDeps {
   /** Leave Leetify out: it wants a key and there is none. */
   skipLeetify: boolean;
   onKeyRequired: () => void;
+  /** Leetify refused the key: csst.at answered instead (see LookupOptions.onKeyRejected). */
+  onKeyRejected?: (message: string) => void;
   onLeetifyReach: (ok: boolean) => void;
 }
 
@@ -93,6 +95,7 @@ export async function lookupLobbyPlayers(
         },
         skipLeetify: d.skipLeetify,
         onKeyRequired: d.onKeyRequired,
+        onKeyRejected: d.onKeyRejected,
         onEarly: onEarly
           ? (answers) => {
             earlyAnswers = answers;
@@ -100,6 +103,11 @@ export async function lookupLobbyPlayers(
           }
           : undefined,
         onReach: d.onLeetifyReach,
+      }).then((answers) => {
+        // Leetify and csst.at are done: the rows needn't wait for csrep.gg, which can take minutes for a full lobby.
+        earlyAnswers = answers;
+        reEmit();
+        return answers;
       }),
       csrepPromise,
       csstPromise,

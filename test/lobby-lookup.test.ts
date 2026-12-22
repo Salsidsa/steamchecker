@@ -25,8 +25,10 @@ const asFetch = (answer: Answer) => vi.fn(async (url: unknown) => answer(idIn(ur
 const csrepPage: Answer = () => new Response(CSREP_PAGE);
 const csstPage: Answer = (id) => new Response(CSST_PAGE.replaceAll("76561198034202275", id));
 const leetifyKnows = () => new LeetifyClient("k", asFetch(() => Response.json({ ...AVERAGE(), ranks: { leetify: 1, premier: 15000, faceit: 6 } })) as unknown as typeof fetch);
-const csrepSite = (answer: Answer) => new CsrepSite(asFetch(answer), { delayMs: 0 });
-const csstSite = (answer: Answer) => new CsstSite({ fetchImpl: asFetch(answer), delayMs: 0 });
+/** A clock three minutes on at every look, so each try counts (they count at most once in two minutes). */
+const stepping = () => { let t = 0; return () => (t += 3 * 60_000); };
+const csrepSite = (answer: Answer) => new CsrepSite(asFetch(answer), { delayMs: 0, now: stepping() });
+const csstSite = (answer: Answer) => new CsstSite({ fetchImpl: asFetch(answer), delayMs: 0, now: stepping() });
 
 const deps = (over: Partial<LobbyLookupDeps>): LobbyLookupDeps => ({
   leetify: leetifyKnows(), csrep: NO_SOURCE, csst: NO_SOURCE, skipLeetify: false,
@@ -38,6 +40,19 @@ const SOON = ENRICHMENT_RECHECK_MS;
 
 beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => {}));
 afterEach(() => vi.restoreAllMocks());
+
+describe("what the rows show before every site is done", () => {
+  it("shows csst.at's numbers while csrep.gg is still out, without a Leetify key too", async () => {
+    let csrepDone!: () => void;
+    const slow: LobbyLookupDeps["csrep"] = { enabled: true, lookup: async (ids) => { await new Promise<void>((r) => (csrepDone = r)); return new Map(ids.map((id) => [id, { kind: "nothing" } as const])); } };
+    const early: LobbyAnswer[][] = [];
+    const done = lookupLobbyPlayers(deps({ csrep: slow, csst: csstSite(csstPage), skipLeetify: true }), IDS, (a) => early.push(a));
+    await vi.waitFor(() => expect(early.length).toBeGreaterThan(0));
+    expect(early.at(-1)!.map((a) => a.csst?.premier)).toEqual([26235, 26235, 26235, 26235]);
+    csrepDone();
+    expect((await done).map((a) => a.csst?.premier)).toEqual([26235, 26235, 26235, 26235]);
+  });
+});
 
 describe("a site's hiccup isn't remembered as 'no data'", () => {
   it("keeps everybody's answer for the usual time when every site answered", async () => {

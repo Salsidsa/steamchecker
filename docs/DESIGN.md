@@ -193,7 +193,8 @@ Steam IDs, get an answer for each of them. There are three kinds of answer, and 
   `broken`). The player is asked about again after `ENRICHMENT_RECHECK_MS` (3 minutes), except after a refused key.
 
 A lookup never throws and never leaves a player out. `askEach` holds the rules the adapters share (pace, one player's
-failure costs only that player, the check and a refused key stop the batch); `site-page.ts` reads one page of a site behind
+failure costs only that player, the check and a refused key stop the batch; csrep.gg asks a player whose page failed last
+after that, since its first player stands for the site); `site-page.ts` reads one page of a site behind
 Cloudflare. The controller wraps each adapter in a `WatchedSource`, which reports how the site fared to the window and
 remembers what it said for 30 minutes, so looking a player up again for one site's sake costs the others no request.
 

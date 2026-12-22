@@ -37,22 +37,36 @@ const CONCURRENCY = 2;
  * hour, another still none). The page is asked for this many times in all before no score is taken for its answer.
  */
 const MAX_UNRATED = 5;
+/** Those pages count at most once in this long (ms): a lobby asking every 15 seconds must not use them up at once. */
+const COUNT_EVERY_MS = 2 * 60_000;
 
 export class CsrepSite implements PlayerSource<CsrepProfile> {
   /** Switched off in Settings: csrep.gg isn't asked at all. */
   off = false;
-  /** How many times in a row a player's page had no score yet. */
-  private readonly unrated = new Map<string, number>();
+  /** How many times in a row a player's page had no score yet, and when it last counted. */
+  private readonly unrated = new Map<string, { times: number; at: number }>();
+  /**
+   * Players whose page failed last time. They are asked last: the first player stands for the whole site, and a page that
+   * fails for that one player (an error on csrep.gg's side) must not cost everybody else their data, round after round.
+   */
+  private readonly failedLast = new Set<string>();
 
   /** `fetchImpl` is the Cloudflare-aware fetch; null (tests that leave CSRep out) means CSRep can't be asked. */
-  constructor(private readonly fetchImpl: FetchImpl | null, private readonly o: { delayMs?: number } = {}) {}
+  constructor(private readonly fetchImpl: FetchImpl | null, private readonly o: { delayMs?: number; now?: () => number } = {}) {}
 
   get enabled(): boolean {
     return !this.off && this.fetchImpl !== null;
   }
 
   async lookup(steamIds: string[]): Promise<PlayerAnswers<CsrepProfile>> {
-    return askEach(steamIds, (id) => this.ask(id), { concurrency: CONCURRENCY, delayMs: this.o.delayMs ?? DELAY_MS, firstAlone: true });
+    const order = [...steamIds.filter((id) => !this.failedLast.has(id)), ...steamIds.filter((id) => this.failedLast.has(id))];
+    return askEach(order, async (id) => {
+      const answer = await this.ask(id);
+      // "Check" and "busy" are about the site, not the player.
+      if (answer.kind === "missed" && answer.reason !== "check" && answer.reason !== "busy") this.failedLast.add(id);
+      else this.failedLast.delete(id);
+      return answer;
+    }, { concurrency: CONCURRENCY, delayMs: this.o.delayMs ?? DELAY_MS, firstAlone: true });
   }
 
   private async ask(steamId: string): Promise<PlayerAnswer<CsrepProfile>> {
@@ -70,9 +84,10 @@ export class CsrepSite implements PlayerSource<CsrepProfile> {
       this.unrated.delete(steamId);
       return false;
     }
-    const pages = (this.unrated.get(steamId) ?? 0) + 1;
-    this.unrated.set(steamId, pages);
-    return pages < MAX_UNRATED;
+    const now = (this.o.now ?? Date.now)(), last = this.unrated.get(steamId);
+    const next = !last ? { times: 1, at: now } : now - last.at >= COUNT_EVERY_MS ? { times: last.times + 1, at: now } : last;
+    this.unrated.set(steamId, next);
+    return next.times < MAX_UNRATED;
   }
 }
 

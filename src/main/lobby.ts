@@ -123,6 +123,8 @@ export class LobbyService {
   private friendshipRetryTimer: NodeJS.Timeout | null = null;
   private disposed = false;
   private saveTimer: NodeJS.Timeout | null = null;
+  /** forgetWhere()s that came while a lookup was out: its answers aren't in the cache yet, so they are applied after it. */
+  private forgetLater: ((entry: Cached) => boolean)[] = [];
 
   constructor(private lookup: Lookup, private onChange: () => void, private opts: LobbyOptions = {}) {
     if (opts.cacheStore) {
@@ -151,6 +153,11 @@ export class LobbyService {
       this.localPlayerDoneFor = null;
       this.blocked = null; // one more try per match: the key may have been fixed at the source
       this.resetFriendships(); // the previous match's groups must not show on this one's players while the new pass runs
+      if (this.backingOff) { // the last match's Leetify retry: this lobby's players are asked now, not after its wait
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = null;
+        this.backingOff = false;
+      }
     }
     const roster = match ? this.rosterSig(match) : null;
     const rosterChanged = roster !== this.lastRoster;
@@ -216,6 +223,7 @@ export class LobbyService {
    */
   forgetWhere(stale: (entry: Cached) => boolean): void {
     if (this.disposed) return;
+    if (this.inFlight) this.forgetLater.push(stale);
     // Marked due now rather than dropped: the rows keep what they show until the new answer replaces it.
     const due = [...this.cache].filter(([, entry]) => stale(entry));
     if (due.length === 0) return;
@@ -294,7 +302,10 @@ export class LobbyService {
     if (this.disposed || this.backingOff || this.blocked !== null) return; // a retry is waiting (a roster change or a new match must not shorten it), or lookups are on hold
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    if (this.pendingIds().length === 0) return;
+    if (this.pendingIds().length === 0) {
+      void this.computeFriendshipGroups(); // everybody is remembered: the groups are still this roster's to work out
+      return;
+    }
     this.timer = setTimeout(() => void this.run(), delay);
   }
 
@@ -324,8 +335,14 @@ export class LobbyService {
 
     let retryIn: number | null = null;
     try {
-      const answers = await this.lookup(batch, (early) => this.absorbEarly(early, epoch));
+      const answers = await this.lookup(batch, (early) => this.absorbEarly(early, epoch, clears));
       if (this.disposed) { this.inFlight = false; return; } // stopped while the lookup was out: its answer is dropped
+      if (clears !== this.clears) { // cleared meanwhile (a new key): this answer is the old key's, and everybody is asked again
+        this.inFlight = false;
+        this.forgetLater = [];
+        this.schedule();
+        return;
+      }
       const at = this.now;
       let problem: string | null = null;
       let localAnswered = false;
@@ -365,11 +382,10 @@ export class LobbyService {
       return;
     }
     this.inFlight = false;
+    for (const stale of this.forgetLater.splice(0)) this.forgetWhere(stale);
     this.onChange();
-    // Compute friendship groups after successful lookups (once for each roster).
-    if (retryIn === null) {
-      void this.computeFriendshipGroups();
-    }
+    // Friendship groups once for each roster; they need only Steam, not every site's answer.
+    void this.computeFriendshipGroups();
     if (retryIn !== null) this.scheduleRetry(retryIn);
     else this.schedule();
   }
@@ -403,8 +419,8 @@ export class LobbyService {
    * wait for the slower ones. Transient answers are left alone: the lookup's final list has them too, and run() decides
    * what to retry and when. Whoever is still out keeps the "loading" row.
    */
-  private absorbEarly(answers: LobbyAnswer[], epoch: number): void {
-    if (this.disposed) return;
+  private absorbEarly(answers: LobbyAnswer[], epoch: number, clears: number): void {
+    if (this.disposed || clears !== this.clears) return;
     const at = this.now;
     let any = false;
     for (const a of answers) {

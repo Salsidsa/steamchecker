@@ -204,16 +204,21 @@ describe("Controller", () => {
     c.stop();
   });
 
-  it("takes Leetify's 403 for every player of a lobby for a refused key: an error to fix, not three 'no data' answers", async () => {
+  it("says Leetify refused the key, and still shows every player by csst.at, siren and all", async () => {
     const source = new FakeSource();
     const { c, server } = setup({ leetifyKey: "no-access" }, source);
-    server.s.forbidAll = true;
+    server.s.forbidAll = true; // 403 for everybody, and the key has never worked
+    server.csst[P(1).steamId] = BLATANT;
+    server.csst[P(2).steamId] = STRONG;
     c.start();
     source.send({ players: [P(0), P(1), P(2)] });
     await vi.advanceTimersByTimeAsync(50);
-    expect(c.state.lobby.error).toMatch(/отклонил все запросы/);
-    expect(c.state.lobby.rows.map((r) => r.status)).toEqual(["error", "error", "error"]); // not "ok" with INSUFFICIENT_DATA, which the cache keeps for hours
+    expect(c.state.notice).toMatch(/отклонил все запросы/);
+    expect(c.state.lobby.error).toBeNull();
+    expect(c.state.lobby.rows.map((r) => r.classification)).toEqual(["INSUFFICIENT_DATA", "VERY_HIGH", "HIGH"]);
+    expect(c.state.alert.names).toEqual(["p1"]);
     const asked = server.s.attempts;
+    source.send({ map: "de_nuke", players: [P(0), P(3), P(4)] }); // Leetify is left out a while, as without a key
     await vi.advanceTimersByTimeAsync(60_000);
     expect(server.s.attempts).toBe(asked);
     c.stop();

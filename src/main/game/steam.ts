@@ -588,14 +588,19 @@ export class SteamSource extends GameSource {
     const known = new Set([...base.map((p) => p.steamId), local].filter((x): x is string => !!x));
     const free = others - base.length;
     const candidates = inCs2.filter((f) => !known.has(f.steamId));
-    if (!ask || !this.game?.map || free <= 0 || candidates.length === 0 || !(await this.profileFallbackOn())) {
+    const map = this.game?.map, mode = this.game?.mode ?? null;
+    if (!ask || !map || free <= 0 || candidates.length === 0 || !(await this.profileFallbackOn())) {
       this.profileFriends = [];
       return;
     }
     const withStatus = await Promise.all(candidates.slice(0, MAX_PROFILE_LOOKUPS).map(async (f) => {
       try { return { ...f, status: await ask(f.steamId) }; } catch { return { ...f, status: null }; }
     }));
-    this.profileFriends = matchProfileFriends(withStatus, { map: this.game.map, mode: this.game.mode, exclude: known, max: free })
+    if (!this.game) { // the game closed while Steam was answering
+      this.profileFriends = [];
+      return;
+    }
+    this.profileFriends = matchProfileFriends(withStatus, { map, mode, exclude: known, max: free })
       .map((f) => ({ steamId: f.steamId, name: f.name }));
   }
 

@@ -13,8 +13,10 @@ const LEETIFY_LOADING = readFileSync(join(process.cwd(), "fixtures/csst-leetify-
 const HALF_LOADED = FULL.replace(/<div[^>]*data-slot="leetify"[\s\S]*?(?=<div[^>]*data-slot="faceit")/, () => LEETIFY_LOADING);
 const WITHOUT_PREMIER = FULL.replace(/Premier rating over the last/g, "Premier pending");
 
-const site = (fetchImpl: (url: string, init?: RequestInit) => Promise<Response>, render?: CsstOptions["render"]) =>
-  new CsstSite({ fetchImpl: fetchImpl as CsstOptions["fetchImpl"], render, delayMs: 0 });
+/** A clock three minutes on at every look, so each try counts (they count at most once in two minutes). */
+const stepping = () => { let t = 0; return () => (t += 3 * 60_000); };
+const site = (fetchImpl: (url: string, init?: RequestInit) => Promise<Response>, render?: CsstOptions["render"], now = stepping()) =>
+  new CsstSite({ fetchImpl: fetchImpl as CsstOptions["fetchImpl"], render, delayMs: 0, now });
 const showing = (html: string, render?: CsstOptions["render"]) => site(async () => new Response(html), render);
 const page = async (csst: CsstSite, id = ID_A) => dataOf((await csst.lookup([id])).get(id));
 
@@ -39,6 +41,12 @@ describe("CsstSite", () => {
     for (let i = 0; i < 3; i++) answers.push((await gone.lookup([ID_A])).get(ID_A));
     const later = { kind: "data", data: { summary: null, leetify: null }, unfinished: true };
     expect(answers).toEqual([later, later, { kind: "nothing" }]);
+  });
+
+  it("counts the 404s at most once in two minutes, so a lobby asking every 15 seconds doesn't use them up", async () => {
+    let t = 0;
+    const gone = site(async () => new Response("Loading profile…", { status: 404 }), undefined, () => t);
+    for (let i = 0; i < 6; i++, t += 15_000) expect((await gone.lookup([ID_A])).get(ID_A)).toMatchObject({ unfinished: true });
   });
 
   it("a page with nothing to read on it knows nothing about the player", async () => {
@@ -119,6 +127,15 @@ describe("CsstSite", () => {
       const unranked = WITHOUT_PREMIER.replace('data-slot="matches">', 'data-slot="matches"><div class="provider-loader"></div>');
       const answer = (await showing(HALF_LOADED, async () => unranked).lookup([ID_A])).get(ID_A);
       expect(answer?.kind === "data" && answer.unfinished).toBeFalsy();
+    });
+
+    it("keeps the numbers a window showed while it opens no new one for the player, instead of the bare page", async () => {
+      // An unranked player (no Premier): after a window, none is opened for them for hours, and the fetched page has no aim.
+      const render = vi.fn(async () => WITHOUT_PREMIER);
+      const csst = showing(HALF_LOADED.replace(/Premier rating over the last/g, "Premier pending"), render);
+      expect((await page(csst))?.summary?.aim).toBe(98.3);
+      expect((await page(csst))?.summary?.aim).toBe(98.3);
+      expect(render).toHaveBeenCalledTimes(1);
     });
 
     it("stops opening windows for a player after three pages that never finished", async () => {

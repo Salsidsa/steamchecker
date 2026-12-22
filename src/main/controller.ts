@@ -93,6 +93,8 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   private stopped = false;
   /** When Leetify last said it wants an API key (see lookup). */
   private leetifyKeyAskedAt = 0;
+  /** When Leetify last refused the saved key: it is left out a while, as without a key (see lookup). */
+  private leetifyKeyRejectedAt = 0;
   /** The lobby as last announced (null: none); told apart from a new match by isSameMatch. */
   private lastMatch: MatchState | null = null;
   state: AppState;
@@ -258,7 +260,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.settings = { ...this.settings, steamApiKey: null };
     this.deps.store.save(this.settings);
     this.lobby.setSteamApiKey(this.steamKey);
-    this.update({ steam: { hasKey: !!this.steamKey } });
+    this.update({ steam: { hasKey: !!this.steamKey }, notice: null }); // what was said about the old key
   }
 
   /** Switches reading csrep.gg on or off. */
@@ -275,6 +277,9 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.settings = { ...this.settings, leetifyKey: key };
     this.deps.store.save(this.settings);
     this.leetify.apiKey = key || this.deps.envKey || null;
+    this.leetify.keyWorked = false;
+    this.leetifyKeyRejectedAt = 0;
+    this.state.notice = null; // what was said about the old key
     this.state.leetify = { ...this.state.leetify, hasKey: !!this.leetify.apiKey, needsKey: false };
     this.lobby.clear(); // asks again with the new key
   }
@@ -461,10 +466,14 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       known: new Set((this.lastMatch?.players ?? []).flatMap((p) => ((p.isLocal || p.friend) && p.steamId ? [p.steamId] : []))),
       leetifyConcurrency: this.deps.leetifyConcurrency,
       // Without a key Leetify is left out, but asked again now and then in case it stops wanting one.
-      skipLeetify: keyless && Date.now() - this.leetifyKeyAskedAt < LEETIFY_KEY_REPROBE_MS,
+      skipLeetify: (keyless && Date.now() - this.leetifyKeyAskedAt < LEETIFY_KEY_REPROBE_MS) || Date.now() - this.leetifyKeyRejectedAt < LEETIFY_KEY_REPROBE_MS,
       onKeyRequired: () => {
         this.leetifyKeyAskedAt = Date.now();
         if (!this.state.leetify.needsKey) this.update({ leetify: { ...this.state.leetify, needsKey: true } });
+      },
+      onKeyRejected: (message) => {
+        this.leetifyKeyRejectedAt = Date.now();
+        if (this.state.notice !== message) this.update({ notice: message });
       },
       onLeetifyReach: (ok) => {
         if (this.state.leetify.reachable !== ok) this.state.leetify = { ...this.state.leetify, reachable: ok };

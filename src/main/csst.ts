@@ -59,6 +59,13 @@ const CONCURRENCY = 2;
 const NOTHING_MORE_MS = 6 * 60 * 60 * 1000;
 /** A page that never finishes loading in a window is taken for what it is after this many windows. */
 const MAX_UNFINISHED = 3;
+/**
+ * Those windows count at most once in this long (ms): they are meant for a page that takes minutes, and a lobby that asks
+ * every 15 seconds (Leetify down) must not use them up in half a minute.
+ */
+const COUNT_EVERY_MS = 2 * 60_000;
+/** Players whose page as a window showed it is remembered, at most (see shownBefore). */
+const MAX_SHOWN = 300;
 
 export interface CsstOptions {
   /** The Cloudflare-aware fetch. */
@@ -70,6 +77,7 @@ export interface CsstOptions {
   render?: (url: string) => Promise<string | null>;
   origin?: string;
   delayMs?: number;
+  now?: () => number;
 }
 
 /** Premier, FACEIT or the Leetify numbers are missing: blocks the page loads in the browser. */
@@ -101,8 +109,13 @@ export class CsstSite implements PlayerSource<CsstPage> {
   private readonly origin: string;
   /** Players whose page had no Premier or Leetify numbers in a window either (unranked, say), and until when that holds. */
   private readonly nothingMoreUntil = new Map<string, number>();
-  /** How many times in a row a player's page wasn't there yet, or a window didn't finish showing it. */
-  private readonly unfinished = new Map<string, number>();
+  /** How many times in a row a player's page wasn't there yet, or a window didn't finish showing it, and when it last counted. */
+  private readonly unfinished = new Map<string, { times: number; at: number }>();
+  /**
+   * The page as a window last showed it, by player. While no window is opened for them (nothingMoreUntil) the fetched page
+   * alone has no Leetify or FACEIT numbers, and must not replace the ones they were seen with.
+   */
+  private readonly shownBefore = new Map<string, CsstPage>();
 
   constructor(private readonly o: CsstOptions) {
     this.origin = (o.origin ?? process.env.CS2CLEAN_CSST_ORIGIN ?? "https://csst.at").replace(/\/+$/, "");
@@ -120,23 +133,36 @@ export class CsstSite implements PlayerSource<CsstPage> {
     if (html.kind !== "data") return html;
     let page = read(steamId, html.data);
     let unfinished = false;
-    if (this.o.render && lacking(page.summary) && (this.nothingMoreUntil.get(steamId) ?? 0) < Date.now()) {
+    const before = this.shownBefore.get(steamId);
+    if (this.o.render && lacking(page.summary) && (this.nothingMoreUntil.get(steamId) ?? 0) < this.now()) {
       const shown = await this.o.render(url).catch(() => null);
-      if (shown) page = fillGaps(page, read(steamId, shown));
+      if (shown) this.remember(steamId, read(steamId, shown));
+      if (shown) page = fillGaps(page, this.shownBefore.get(steamId)!);
       unfinished = lacking(page.summary) && (!shown || stillLoading(shown)) && this.mayLookAgain(steamId);
       if (!unfinished) {
         this.unfinished.delete(steamId);
-        if (lacking(page.summary)) this.nothingMoreUntil.set(steamId, Date.now() + NOTHING_MORE_MS);
+        if (lacking(page.summary)) this.nothingMoreUntil.set(steamId, this.now() + NOTHING_MORE_MS);
       }
-    }
+    } else if (before && lacking(page.summary)) page = fillGaps(page, before);
     if (!page.summary && !page.leetify) return NOTHING;
     return unfinished ? { kind: "data", data: page, unfinished } : { kind: "data", data: page };
   }
 
   /** Counts a page that wasn't there yet or didn't finish; false once there have been enough of them. */
   private mayLookAgain(steamId: string): boolean {
-    const windows = (this.unfinished.get(steamId) ?? 0) + 1;
-    this.unfinished.set(steamId, windows);
-    return windows < MAX_UNFINISHED;
+    const now = this.now(), last = this.unfinished.get(steamId);
+    const next = !last ? { times: 1, at: now } : now - last.at >= COUNT_EVERY_MS ? { times: last.times + 1, at: now } : last;
+    this.unfinished.set(steamId, next);
+    return next.times < MAX_UNFINISHED;
+  }
+
+  private remember(steamId: string, shown: CsstPage): void {
+    this.shownBefore.delete(steamId); // to the end: the oldest go first
+    this.shownBefore.set(steamId, shown);
+    if (this.shownBefore.size > MAX_SHOWN) this.shownBefore.delete(this.shownBefore.keys().next().value!);
+  }
+
+  private now(): number {
+    return (this.o.now ?? Date.now)();
   }
 }
