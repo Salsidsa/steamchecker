@@ -321,6 +321,13 @@ function createDesktopWindow(showNow: boolean) {
     desktop = null;
     app.quit();
   });
+  // The page keeps running in the tray (backgroundThrottling is off for the siren), so it is told when it can be seen: its
+  // pictures move only then.
+  const tellShown = () => { if (desktop && !desktop.isDestroyed()) desktop.webContents.send("window:shown", windowOnScreen()); };
+  desktop.on("show", tellShown);
+  desktop.on("hide", tellShown);
+  desktop.on("minimize", tellShown);
+  desktop.on("restore", tellShown);
   lockNavigation(desktop);
   loadPage(desktop);
 }
@@ -600,6 +607,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle("window:fit", (e, pageHeight: unknown) => {
       if (e.sender === desktop?.webContents && typeof pageHeight === "number") fitDesktop(pageHeight);
     });
+    ipcMain.handle("window:shown", (e) => e.sender === desktop?.webContents && windowOnScreen());
     ipcMain.handle("clipboard:write", (e, text: unknown) => {
       if (e.sender !== desktop?.webContents || typeof text !== "string" || text.length === 0 || text.length > MAX_CLIPBOARD_CHARS) return false;
       clipboard.writeText(text);

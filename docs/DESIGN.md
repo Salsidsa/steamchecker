@@ -319,20 +319,20 @@ exclusive fullscreen included. The app has no window over the game and registers
 
 ### Desktop Window (`src/renderer/desktop.tsx`)
 
-One page, no tabs. The players are shown only in the game. From the top:
+One page, no tabs, in the look of an old desktop on a graphite field of dots (after contentarchitecture.dev and edoardolunardi.dev, nothing copied). The players are shown only in the game. A menu bar on top (the clicks' switch, whether CS2 runs, the time), then:
 - **Notes** (`components/Notes.tsx`), only when there is something to say: a downloaded update, a site waiting for the person's check, a problem with the game's data, csst.at not answering
-- **Head** (`Gate.tsx`): what the app is doing (waiting for CS2, for a match, or the map), the address of the page for Steam's overlay browser, and how to open it in the game
-- **Сирена** (`Settings.tsx`): on or off, who sets it off, volume, the ignore list
-- **Сайты и ключи** (`Sources.tsx`): each site with a lamp for whether it answers, and what it needs: the Cloudflare check, CSRep's switch, the optional Leetify and Steam Web API keys
-- **Программа** (`Settings.tsx`): Start with Windows, opening Steam's friends list. The bottom line has the version and updates
+- Two columns of little windows (`components/Panel.tsx`), as tall as each other: on the left **Сейчас** (`Now.tsx`: what the app is doing over the map's name drawn in characters, the address of the page for Steam's overlay browser, "?" for how to open it, rings of text round a crosshair) and **Программа** (`Settings.tsx`: Start with Windows, Steam's friends list); on the right **Сирена** (`Settings.tsx`: on or off, who sets it off, volume, the ignore list) and **Сайты и ключи** (`Sources.tsx`: a lamp for whether each site answers, the Cloudflare check, CSRep's switch, the optional Leetify and Steam Web API keys)
+- The bottom line: the version and updates, the fork's credit, Leetify's badge
 
-The window can't be resized: the page tells `main.ts` its height (`window:fit`) and the window takes it, so there is no empty space whatever is shown. A page taller than the screen scrolls. The window plays the siren (`use-siren.ts`), hidden in the tray or not: `main.ts` keeps it unthrottled and lets it play sound without a click. There is one look, black and white; no themes.
+The band the map's name is drawn in takes whatever height the left column has to spare, so the columns end level with nothing empty. The pictures (`art/text-art.ts`: the dithered field, which thins round the pointer, the word in characters, the rings) are drawn about 20 times a second by one clock (`art/loop.ts`), only while the window is on screen: `main.ts` tells the page (`window:shown`), since it keeps running in the tray. Buttons click (`art/clicks.ts`, made with Web Audio), off with "Звук" or M. Geist and Geist Mono (OFL, with Cyrillic) are bundled.
+
+The window can't be resized: the page tells `main.ts` its height (`window:fit`) and the window takes it, so there is no empty space whatever is shown. A page taller than the screen scrolls. The window plays the siren (`use-siren.ts`), hidden in the tray or not: `main.ts` keeps it unthrottled and lets it play sound without a click. There is one look; no themes.
 
 ### The list and the dossier (`src/renderer/board/`)
 
-What the page in the game is made of; the window borrows its frame, backdrop and thorns:
+What the page in the game is made of:
 - `model.ts` turns the app's state into what they say (order, numbers, marks, reasons); pure, tested without a page.
-- `Board.tsx` and `board.css` lay it out: the list, and the picked player's dossier. Players Steam left out are UNKNOWN rows; friends who play together share a "пати" tag. `window.css` adds what only the window has.
+- `Board.tsx` and `board.css` lay it out: the list, and the picked player's dossier. Players Steam left out are UNKNOWN rows; friends who play together share a "пати" tag.
 - `art.ts` draws the streaks, dithering, thorns and backdrop. Each picture is drawn once; one 200 ms timer only swaps or moves them, and it stops after 20 seconds without the mouse, so it costs the game next to nothing.
 - Red is kept for VERY_HIGH alone. The typefaces (Iosevka Charon Mono, Cormorant Unicase; both OFL) are narrow, since the game may be stretched from 4:3, and have Cyrillic.
 

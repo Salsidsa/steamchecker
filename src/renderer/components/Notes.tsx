@@ -22,7 +22,7 @@ export function VerifyButton({ host, children = "Проверка" }: { host: st
 }
 
 const Note = ({ children, action }: { children: ReactNode; action?: ReactNode }) => (
-  <div className="frame"><div className="in note-in"><p>{children}</p>{action}</div></div>
+  <div className="note"><p>{children}</p>{action}</div>
 );
 
 export function Notes({ s }: { s: AppState }) {

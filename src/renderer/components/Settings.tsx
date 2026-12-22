@@ -7,12 +7,12 @@ const THRESHOLDS: [SirenThreshold, string][] = [["very_high", "Очень выс
 export function SirenPanel({ siren }: { siren: AppState["siren"] }) {
   const volume = Math.round(siren.volume * 100);
   return (
-    <Panel title="сирена">
+    <Panel title="сирена" tag={siren.on ? "вкл" : "выкл"}>
       <Setting label="Сигнал в матче" hint="Один раз на каждого подозрительного"><Switch label="Сирена в матче" value={siren.on} onChange={(on) => void bridge.setSiren(on)} /></Setting>
       <Setting label="На кого"><Choice label="На кого срабатывает сирена" value={siren.threshold} options={THRESHOLDS} onChange={(v) => void bridge.setSirenThreshold(v)} /></Setting>
       <Setting label={`Громкость ${volume}%`}>
         <input type="range" min={0} max={100} step={2} value={volume} aria-label="Громкость сирены" onChange={(e) => void bridge.setSirenVolume(Number(e.target.value) / 100)} />
-        <button type="button" className="tab" onClick={() => void bridge.testSiren()}>Проверить</button>
+        <button type="button" className="tab" data-clicks="self" onClick={() => void bridge.testSiren()}>Проверить</button>
       </Setting>
       <Setting label="Кого пропускать" hint="Файл, один SteamID на строку"><button type="button" className="tab" onClick={() => void bridge.openSirenIgnoreList()}>Открыть файл</button></Setting>
     </Panel>
@@ -26,7 +26,7 @@ export function ProgramPanel({ s }: { s: AppState }) {
         <Setting label="Запуск вместе с Windows" hint="Сразу в трее, без окна"><Switch label="Запускать вместе с Windows" value={s.startWithWindows} onChange={(on) => void bridge.setStartWithWindows(on)} /></Setting>
       )}
       {s.game.source === "steam" && (
-        <Setting label="Открывать друзей Steam" hint="Чтобы найти друзей в матче"><Switch label="Открывать список друзей Steam" value={s.autoOpenFriendsList} onChange={(on) => void bridge.setAutoOpenFriendsList(on)} /></Setting>
+        <Setting label="Открывать друзей Steam" hint="Найти друзей в матче"><Switch label="Открывать список друзей Steam" value={s.autoOpenFriendsList} onChange={(on) => void bridge.setAutoOpenFriendsList(on)} /></Setting>
       )}
     </Panel>
   );
@@ -47,7 +47,7 @@ export function Update({ version, u }: { version: string; u: UpdateStatus }) {
   const busy = u.state === "off" || u.state === "checking" || u.state === "downloading";
   return (
     <div className="update">
-      <p title={text}><b>SteamChecker {version}</b> {text}</p>
+      <p title={text}><b>SteamChecker {version}</b> <span>{text}</span></p>
       {u.state === "ready" ? <button type="button" className="tab" onClick={() => void bridge.installUpdate()}>Обновить</button>
         : <button type="button" className="tab" disabled={busy} onClick={() => void bridge.checkForUpdates()}>Проверить</button>}
       <button type="button" className="tab" onClick={() => void bridge.openReleases()}>Все версии</button>

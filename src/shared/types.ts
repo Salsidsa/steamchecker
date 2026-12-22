@@ -364,4 +364,8 @@ export interface Bridge {
   copyText(text: string): Promise<boolean>;
   /** Makes the app's window as tall as its page. */
   fitWindow(pageHeight: number): Promise<void>;
+  /** Whether the app's window is on screen (not in the tray, not minimized); only the window's own page has it. */
+  windowShown?(): Promise<boolean>;
+  /** Told each time the app's window is shown or hidden, so its pictures move only while somebody can see them. */
+  onWindowShown?(listener: (shown: boolean) => void): () => void;
 }

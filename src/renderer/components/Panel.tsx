@@ -1,9 +1,9 @@
-// The pieces the window's panels are made of.
+// The pieces the window's panels are made of: each panel is a little window of an old desktop, its name in the title bar.
 
 import { useState, type ReactNode } from "react";
 
-export const Panel = ({ title, className = "", children }: { title: string; className?: string; children: ReactNode }) => (
-  <section className={`frame panel ${className}`}><div className="in"><h2>{title}</h2>{children}</div></section>
+export const Panel = ({ title, tag, hint, className = "", children }: { title: string; tag?: ReactNode; hint?: string; className?: string; children: ReactNode }) => (
+  <section className={`win ${className}`}><h2 title={hint}>{title}{tag != null && <span>{tag}</span>}</h2><div className="in">{children}</div></section>
 );
 
 /** One setting: what it is on the left, what to do with it on the right. */

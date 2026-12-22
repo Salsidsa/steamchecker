@@ -43,7 +43,7 @@ export function Sources({ s: { csrep, leetify, steam, sitesNeedingCheck } }: { s
   const waits = (host: string) => sitesNeedingCheck.includes(host);
   const csrepLight: Light = !csrep.enabled ? "idle" : waits("csrep.gg") ? "off" : lightOf(csrep.reachable);
   return (
-    <Panel title="сайты и ключи" className="sources">
+    <Panel title="сайты и ключи" className="sources" hint="Ключи необязательны, хранятся у вас зашифрованными" tag={`${[csrepLight, waits("csst.at") ? "off" : lightOf(leetify.fallback.working), leetify.hasKey ? lightOf(leetify.reachable) : "idle", steam.hasKey ? "on" : "idle"].filter((l) => l === "on").length}/4 на связи`}>
       <Source name="CSRep" light={csrepLight} gives="Доверие и аномалии"
         says={!csrep.enabled ? "Выключен" : waits("csrep.gg") ? "Нужна проверка" : csrep.busy ? "Игроки в очереди" : null}>
         <VerifyButton host="csrep.gg" /><Switch label="Проверять игроков на CSRep" value={csrep.enabled} onChange={(on) => void bridge.setCsrepEnabled(on)} />
@@ -55,7 +55,6 @@ export function Sources({ s: { csrep, leetify, steam, sitesNeedingCheck } }: { s
         says={leetify.hasKey ? undefined : "Без ключа"} onGet={() => bridge.openDeveloperPage()} onSave={(key) => bridge.setApiKey(key)} onClear={() => bridge.clearApiKey()} />
       <Keyed name="Steam" gives="Кто играет вместе: метка «пати»" saved={steam.hasKey} light={steam.hasKey ? "on" : "idle"}
         says={steam.hasKey ? "Ключ сохранён" : "Без ключа"} onGet={() => bridge.openSteamDeveloper()} onSave={(key) => bridge.setSteamApiKey(key)} onClear={() => bridge.clearSteamApiKey()} />
-      <p className="say">Ключи необязательны, хранятся у вас зашифрованными</p>
     </Panel>
   );
 }

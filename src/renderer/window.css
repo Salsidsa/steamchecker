@@ -1,79 +1,125 @@
-/* The app's window, on top of board/board.css. It has no height of its own: the page is as tall as what is on it, and main.ts
-   makes the window that tall. */
+/* The app's window: an old desktop on a graphite field of dots. Little windows with title bars, Geist for words and Geist Mono
+   for labels and numbers, paper white on graphite, no colour (the window shows no players, so nothing in it is red). It has no
+   height of its own: the page is as tall as what is on it, and main.ts makes the window that tall. */
 
-.page.window { min-height: 0; grid-template-rows: none; }
-.page.window .bar.low .in { grid-template-columns: minmax(0, 1fr) auto auto; gap: 18px; padding: 4px 14px 4px 16px; }
-.page.window .bar.low { text-transform: none; }
-.update { display: flex; align-items: center; gap: 6px; }
-.update p { min-width: 0; margin-right: 6px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.update p b { margin-right: 8px; }
-.update .tab { flex: none; text-transform: uppercase; padding: 1px 10px; }
-.badge img { display: block; height: 17px; width: auto; }
-button:disabled { color: var(--b); border-color: var(--c); cursor: default; }
-.tab:disabled:hover { background: none; color: var(--b); }
-.tab.solid { background: var(--w); color: var(--k); }
-.tab.solid:hover { background: var(--k); color: var(--w); }
-.say { margin: 0; color: var(--a); font-size: 14px; text-transform: none; }
-
-.notes { display: grid; gap: 6px; }
-.notes:empty { display: none; }
-.note-in { display: flex; align-items: center; gap: 10px; padding: 7px 12px; }
-.note-in p { flex: 1; margin: 0; text-transform: none; }
-.note-in .tab { flex: none; }
-
-/* The head, two columns, and a strip under them. */
-.deck { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.gate, .strip { grid-column: 1 / -1; }
-.deck h2 { margin: 0; font: 600 25px/1.1 var(--serif); text-transform: none; }
-
-.gate > .in { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 26px; align-items: center; padding: 10px 18px 14px; }
-.doing { display: grid; justify-items: center; text-align: center; }
-.doing .vine { width: 100%; margin: 0; }
-.doing h1 { margin-top: 2px; }
-.doing p { margin: 7px 0 0; text-transform: none; }
-.gate .entry { margin: 8px 0 9px; }
-.gate ol { margin: 0; padding: 0; list-style: none; counter-reset: step; text-transform: none; }
-.gate li { counter-increment: step; }
-.gate li::before { content: counter(step); display: inline-block; width: 22px; font-weight: 700; color: var(--b); }
-
-.panel > .in { padding: 9px 16px 6px; display: flex; flex-direction: column; }
-.panel h2 { padding-bottom: 7px; }
-.setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 45px; padding: 5px 0; }
-.panel .setting, .source { flex: 1; border-top: 1px solid var(--c); }
-.setting b { display: block; font-weight: 700; text-transform: none; }
-.setting small { display: block; color: var(--a); font-size: 14px; line-height: 1.25; text-transform: none; }
-.does { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
-.choice { display: flex; border: 1px solid var(--w); }
-.choice button { padding: 2px 11px; }
-.choice button + button { border-left: 1px solid var(--w); }
-.choice button[aria-pressed=true] { background: var(--w); color: var(--k); }
-.choice button:not([aria-pressed=true]):hover { background: var(--d); }
-input[type=range] { width: 130px; height: 22px; margin: 0; appearance: none; background: linear-gradient(var(--b), var(--b)) center / 100% 1px no-repeat; cursor: pointer; }
-input[type=range]::-webkit-slider-thumb { appearance: none; width: 7px; height: 20px; background: var(--w); outline: 2px solid var(--k); }
-
-.strip > .in { flex-direction: row; align-items: center; gap: 34px; padding: 4px 16px; }
-.strip h2 { padding: 0; }
-.strip .setting { border: 0; }
-
-.entry { display: flex; gap: 6px; }
-.entry input { flex: 1; min-width: 0; padding: 4px 10px; font: inherit; color: var(--w); background: var(--k); border: 1px solid var(--b); border-radius: 0; }
-.entry input:focus { outline: 0; border-color: var(--w); box-shadow: inset 0 -2px var(--w); }
-.entry input::placeholder { color: var(--b); }
-.entry .tab { flex: none; }
-
-/* A site: a lamp that is lit when it answers, hollow while nobody asked, crossed out when it doesn't. */
-.source { display: flex; flex-direction: column; justify-content: center; padding-left: 24px; }
-.source .setting { flex: none; border: 0; position: relative; }
-.source .setting::before { content: ""; position: absolute; left: -23px; top: 0; bottom: 0; margin: auto; width: 11px; height: 11px; border: 1px solid var(--b); }
-.source.on .setting::before { background: var(--w); border-color: var(--w); }
-.source.off .setting::before { border-color: var(--w); background: linear-gradient(45deg, transparent 43%, var(--w) 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, var(--w) 43% 57%, transparent 57%); }
-.source b { white-space: nowrap; }
-.source i { margin-left: 10px; font-style: normal; font-weight: 500; color: var(--a); }
-.source.off i { padding: 0 6px; background: var(--w); color: var(--k); }
-.source .entry { margin: 2px 0 9px; }
-.sources .say { padding: 8px 0 4px; border-top: 1px solid var(--c); }
-
-@media (max-width: 760px) {
-  .deck, .gate > .in { grid-template-columns: minmax(0, 1fr); }
-  .strip > .in { flex-direction: column; align-items: stretch; gap: 0; }
+:root {
+  --bg: #232323;   /* the desk */
+  --win: #1b1b1b;  /* a window's body */
+  --bar: #2c2c2b;  /* title bars */
+  --line: #3b3b39;
+  --ink: #ecebe6;  /* paper white */
+  --mute: #8f8d87;
+  --dim: #5f5e5a;
+  --mono: "Geist Mono", Consolas, monospace;
+  --sans: "Geist", "Segoe UI", sans-serif;
+  color-scheme: dark;
 }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); }
+body { color: var(--ink); font: 400 13px/1.45 var(--sans); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 1px solid var(--ink); outline-offset: 2px; }
+
+.app { position: relative; isolation: isolate; overflow: hidden; }
+.field { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; image-rendering: pixelated; pointer-events: none; }
+
+/* The menu bar of the desktop: the app, the clicks' switch, whether CS2 runs, the time. */
+.menubar { display: flex; align-items: center; gap: 18px; height: 28px; padding: 0 10px; background: #161616; border-bottom: 1px solid var(--line);
+           font: 500 11px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+.menubar .me { color: var(--ink); display: flex; align-items: center; gap: 8px; }
+.menubar .me i { width: 12px; height: 12px; background: repeating-linear-gradient(135deg, var(--ink) 0 1px, transparent 1px 3px); }
+.menubar .right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+.sound { display: flex; align-items: center; color: var(--mute); text-transform: uppercase; letter-spacing: inherit; }
+.sound kbd { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 3px; margin-right: 5px; border: 1px solid var(--dim); color: var(--ink); font: inherit; font-size: 10px; }
+.sound[aria-pressed=true] kbd { background: var(--ink); color: #111; border-color: var(--ink); }
+.lamp::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; background: var(--dim); vertical-align: 1px; }
+.lamp.on::before { background: var(--ink); box-shadow: 0 0 6px var(--ink); }
+
+/* What wants the person first, as thin bars over the desk. */
+.notes { display: grid; gap: 6px; padding: 10px 10px 0; }
+.notes:empty { display: none; }
+.note { display: flex; align-items: center; gap: 10px; padding: 7px 10px; background: var(--win); border: 1px solid var(--mute); }
+.note p { flex: 1; margin: 0; }
+.note .tab { flex: none; }
+
+.desk { display: grid; grid-template-columns: 1.35fr 1fr; gap: 10px; padding: 10px; }
+.col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+/* A little window: its name in the title bar, a body. Square and thin, like an old desktop's. */
+.win { display: flex; flex-direction: column; min-width: 0; background: color-mix(in srgb, var(--win) 92%, transparent); border: 1px solid var(--line); }
+.win > h2 { display: flex; align-items: center; gap: 8px; height: 22px; margin: 0; padding: 0 8px; background: var(--bar); border-bottom: 1px solid var(--line);
+            font: 500 10.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.win > h2::before { content: ""; width: 7px; height: 7px; border: 1px solid var(--mute); }
+.win > h2 span { margin-left: auto; color: var(--dim); }
+.win > .in { padding: 10px 12px; }
+
+/* ---- "Сейчас": the desk shows through it, and the map's name in characters is its picture. ---- */
+.now { flex: 1; background: color-mix(in srgb, var(--win) 38%, transparent); }
+.now > .in { position: relative; flex: 1; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.ascii { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* The band the name is drawn in takes whatever height the column has to spare, so nothing else is left empty. */
+.art { flex: 1; min-height: 92px; }
+.low { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 128px; gap: 14px; align-items: end; }
+.lowtext { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.rings { width: 128px; height: 128px; pointer-events: none; }
+.eyebrow { font: 500 10.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.now h1 { margin: 6px 0 4px; font: 600 32px/1.02 var(--sans); letter-spacing: -.02em; }
+.now p { margin: 0; color: var(--mute); max-width: 31ch; }
+.now p.lead { margin-top: 6px; color: var(--ink); font-size: 14px; }
+.now .say-small { color: var(--mute); }
+.addr { position: relative; display: flex; gap: 6px; }
+.addr input, .entry input { flex: 1; min-width: 0; height: 30px; padding: 0 9px; background: #121212; border: 1px solid var(--line); border-radius: 0; color: var(--ink); font: 400 12px var(--mono); }
+.entry input:focus, .addr input:focus { outline: 0; border-color: var(--mute); }
+.entry input::placeholder { color: var(--dim); }
+.tab.how { width: 30px; padding: 0; flex: none; border-color: var(--mute); justify-content: center; }
+.tab.how[aria-expanded=true] { background: var(--ink); color: #111; }
+/* The four steps are needed once, when setting up: they open over the picture, above the address. */
+.steps { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 2; margin: 0; padding: 10px 12px; list-style: none; counter-reset: s;
+         display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; background: #121212; border: 1px solid var(--line); font: 400 11.5px/1.4 var(--mono); }
+.steps li::before { content: counter(s, decimal-leading-zero) "  "; counter-increment: s; color: var(--dim); }
+
+/* ---- buttons ---- */
+.tab { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border: 1px solid var(--line); background: transparent; color: var(--ink);
+       font: 500 11px/1 var(--mono); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.tab:hover { border-color: var(--mute); }
+.tab:active { transform: translateY(1px); }
+.tab.solid { background: var(--ink); color: #111; border-color: var(--ink); }
+.tab.solid:hover { filter: brightness(1.08); }
+.tab:disabled { color: var(--dim); border-color: var(--line); cursor: default; transform: none; }
+
+/* ---- settings ---- */
+.setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px dashed var(--line); }
+.win > .in > .setting:first-child, .win > .in > .source:first-child > .setting { border-top: 0; padding-top: 0; }
+.setting b { display: block; font-weight: 500; }
+.setting small { display: block; color: var(--mute); font-size: 11.5px; line-height: 1.3; }
+.does { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.does .tab { height: 24px; padding: 0 9px; font-size: 10.5px; }
+.choice { display: inline-flex; border: 1px solid var(--line); }
+.choice button { height: 24px; padding: 0 9px; font: 500 10.5px/1 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--mute); }
+.choice button[aria-pressed=true] { background: var(--ink); color: #111; }
+.choice button:not([aria-pressed=true]):hover { color: var(--ink); }
+input[type=range] { width: 110px; accent-color: var(--ink); }
+
+.strip > .in { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+.strip .setting { border-top: 0; padding: 0; }
+
+/* A site: its lamp lit when it answers, hollow while nobody asked or it is off, crossed when it doesn't answer. */
+.source .setting b { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.source .setting b i { font: 500 11px var(--mono); font-style: normal; color: var(--mute); }
+.source .setting b i::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; border: 1px solid var(--mute); vertical-align: 1px; }
+.source.on .setting b i::before { background: var(--ink); border-color: var(--ink); box-shadow: 0 0 6px var(--ink); }
+.source.off .setting b i { color: var(--ink); }
+.source.off .setting b i::before { border-radius: 0; border-color: var(--ink); background: linear-gradient(45deg, transparent 42%, var(--ink) 42% 58%, transparent 58%); }
+.source .entry { display: flex; gap: 6px; padding: 0 0 8px; }
+.source .entry .tab { height: 30px; }
+
+/* ---- the foot of the desktop: the version and updating, the fork's credit, Leetify's badge ---- */
+.foot { display: flex; align-items: center; gap: 12px; min-height: 28px; padding: 3px 10px; background: #161616; border-top: 1px solid var(--line); font: 400 11px/1 var(--mono); color: var(--mute); }
+.update { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.update p { min-width: 0; margin: 0 6px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.update p b { color: var(--ink); font-weight: 500; margin-right: 6px; }
+.update .tab { height: 20px; padding: 0 8px; font-size: 10px; flex: none; }
+.credit { margin-left: auto; white-space: nowrap; }
+.badge img { display: block; height: 16px; width: auto; }
+
+@media (prefers-reduced-motion: reduce) { .tab:active { transform: none; } }

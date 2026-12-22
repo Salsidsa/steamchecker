@@ -37,6 +37,12 @@ const bridge: Bridge = {
   openReleases: () => ipcRenderer.invoke("update:open-releases"),
   copyText: (text) => ipcRenderer.invoke("clipboard:write", text),
   fitWindow: (pageHeight) => ipcRenderer.invoke("window:fit", pageHeight),
+  windowShown: () => ipcRenderer.invoke("window:shown"),
+  onWindowShown(listener) {
+    const handler = (_e: unknown, shown: boolean) => listener(shown === true);
+    ipcRenderer.on("window:shown", handler);
+    return () => ipcRenderer.removeListener("window:shown", handler);
+  },
 };
 
 contextBridge.exposeInMainWorld("cs2clean", bridge);

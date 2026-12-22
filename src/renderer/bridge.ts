@@ -188,6 +188,7 @@ function simulated(): Bridge {
     openReleases: async () => {},
     copyText: async () => false,
     fitWindow: async () => {},
+    windowShown: async () => true,
   };
 }
 
