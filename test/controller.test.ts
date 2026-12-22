@@ -779,6 +779,22 @@ describe("Controller", () => {
       c.stop();
     });
 
+    it("puts a match in the history once it is over", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "sc-controller-"));
+      const src = new FakeSource();
+      const { c } = setup({}, src, { historyFile: join(dir, "history.json") });
+      c.start();
+      src.send({ map: "de_nuke", mode: "premier", localSteamId: P(0).steamId, players: [P(0), P(1), P(2)] });
+      await vi.advanceTimersByTimeAsync(200);
+      expect(c.state.history).toEqual([]);
+      src.send({ map: null, mode: null, players: [] });
+      expect(c.state.history.map((m) => m.map)).toEqual(["de_nuke"]);
+      expect(c.pastMatch(c.state.history[0].id)!.then.map((r) => r.name)).toEqual(["p0", "p1", "p2"]);
+      expect(c.pastMatch("1")).toBeNull();
+      c.stop();
+      rmSync(dir, { recursive: true, force: true });
+    });
+
     it("counts matches, not players checked by hand with no match on", () => {
       const src = new FakeSource();
       const encounters = book({});

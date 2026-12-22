@@ -104,6 +104,6 @@ export class EncounterBook {
 }
 
 /** The modes a meeting counts in: the ones with a lobby of their own for the whole match. Wingman is left out by choice. */
-function isCounted(mode: string | null): boolean {
+export function isCounted(mode: string | null): boolean {
   return mode === "competitive" || mode === "premier";
 }

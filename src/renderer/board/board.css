@@ -222,6 +222,51 @@ ol.why li::before { content: counter(step); }
 .empty .rings { width: 150px; height: 150px; }
 .empty .in p { margin: 0; font-size: 15px; color: var(--mute); }
 
+/* ---- past matches ---- */
+/* The list under the word on the page with no match: map, score, when, how many are worth a look. It scrolls by itself. */
+.pasts { width: 100%; max-height: 216px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--dim) transparent; border-top: 1px solid var(--line); padding-top: 8px; }
+.pasts h3 { margin: 0 0 6px; text-align: left; font: 500 10.5px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+.past-row { display: grid; grid-template-columns: minmax(0, 1fr) 52px 104px 122px; column-gap: 10px; align-items: center; width: 100%; height: 26px; margin-bottom: 3px; padding: 0 8px;
+            background: var(--win); border: 1px solid var(--line); font: 500 12px/1 var(--mono); color: var(--mute); }
+.past-row:hover { border-color: var(--mute); }
+.past-row b { font: 600 14px/1.2 var(--sans); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.past-row .sc { color: var(--ink); }
+.past-row .worth { justify-self: end; }
+.past-row .worth.some { color: var(--ink); }
+/* One match: two teams under each other like the game's scoreboard. This match's numbers first, then the player's usual ones. */
+.gone .list > .in { padding: 4px 6px 5px; }
+.gone .rows { gap: 2px; }
+.gone .cols, .gone .row { --cols: 10px minmax(0, 1fr) 62px 30px 34px 42px 36px 54px 54px 74px 66px 62px; column-gap: 8px; }
+.gone .plain .cols, .gone .plain .row { --cols: 10px minmax(0, 1fr) 70px 70px 96px 90px 74px; }
+.gone .cols > *, .gone .row .n { display: block; }
+/* A small window: without ADR, headshots, trust and the usual aim, which the dossier has, and without what was. */
+@container (max-width: 640px) {
+  .gone .cols, .gone .row { --cols: 6px minmax(0, 1fr) 56px 38px 32px 34px 34px 56px; column-gap: 6px; }
+  .gone .plain .cols, .gone .plain .row { --cols: 6px minmax(0, 1fr) 50px 44px 60px 58px 56px; }
+  .gone .n { font-size: 11.5px; }
+  .gone .groups { display: none; }
+  .gone .rows:not(.plain) .was { display: none; }
+  .gone .rows:not(.plain) .cols > :is(:nth-child(3), :nth-child(4), :nth-child(8), :nth-child(9)) { display: none; }
+  .gone .rows:not(.plain) .row > :is(:nth-child(4), :nth-child(5), :nth-child(9), :nth-child(10)) { display: none; }
+}
+
+.gone .row { height: 25px; }
+.gone .n { font-size: 13px; }
+.gone .nm { font-size: 14px; }
+.gone .groups { height: 13px; }
+.gone .groups > * { font-size: 10px; color: var(--dim); white-space: nowrap; }
+.gone .groups .g1 { grid-column: 3 / 8; }
+.gone .groups .g2 { grid-column: 8 / 13; }
+.n .was { color: var(--mute); font-size: .86em; }
+.n .was::after { content: "→"; }
+.gone .was + .v { margin-left: 2px; }
+.gone .tag { padding: 2px 5px 1px; font-size: 12px; }
+.gone .tag .was { opacity: .75; font-weight: 400; }
+.gone .tag .was::after { content: "→"; }
+.gone .won { color: var(--ink); }
+.gone .banner p { max-width: 45%; text-align: right; }
+.gone .banner b.big { font: 600 24px/1 var(--mono); letter-spacing: 0; }
+
 /* The board is drawn for about 810 by 710 and enlarged to fill the screen, in steps (Steam's browser may not divide lengths). */
 @media (min-width: 851px) and (min-height: 777px) { .board { zoom: 1.05; } }
 @media (min-width: 891px) and (min-height: 813px) { .board { zoom: 1.1; } }

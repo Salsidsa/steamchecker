@@ -92,6 +92,18 @@ export interface LeetifyProfile {
   recent_matches?: LeetifyRecentMatch[] | null;
 }
 
+/** The fields of a match (GET /v2/matches/{id}, and each item of /v3/profile/matches) that the app reads. */
+export interface LeetifyMatch {
+  id?: string;
+  finished_at?: string;
+  map_name?: string;
+  team_scores?: { team_number?: number; score?: number }[] | null;
+  stats?: {
+    steam64_id?: string; name?: string; initial_team_number?: number; total_kills?: number; total_deaths?: number; total_assists?: number;
+    dpr?: number; total_hs_kills?: number; preaim?: number; reaction_time?: number;
+  }[] | null;
+}
+
 export type LeetifyErrorKind = "invalid-key" | "not-found" | "rate-limited" | "server" | "network" | "timeout" | "bad-response";
 
 export class LeetifyError extends Error {
@@ -117,6 +129,26 @@ export class LeetifyClient {
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("not an object");
       if (this.apiKey) this.keyWorked = true;
       return body as LeetifyProfile;
+    } catch {
+      throw new LeetifyError("bad-response", "Leetify прислал ответ, который приложение не смогло прочитать", res.status);
+    }
+  }
+
+  /** The matches Leetify has of a player, with their scoreboards (a match may come with that player's line only). */
+  async matches(steamId: string): Promise<LeetifyMatch[]> {
+    const body = await this.json(`/v3/profile/matches?steam64_id=${encodeURIComponent(steamId)}`);
+    return Array.isArray(body) ? body.filter((m) => m && typeof m === "object") as LeetifyMatch[] : [];
+  }
+
+  /** One match with everybody's line. */
+  async match(id: string): Promise<LeetifyMatch> {
+    return ((await this.json(`/v2/matches/${encodeURIComponent(id)}`)) ?? {}) as LeetifyMatch;
+  }
+
+  private async json(path: string): Promise<unknown> {
+    const res = await this.raw(path);
+    try {
+      return await res.json();
     } catch {
       throw new LeetifyError("bad-response", "Leetify прислал ответ, который приложение не смогло прочитать", res.status);
     }

@@ -74,7 +74,7 @@ const PRO = { aim: [83, 97.3], preaim: [10.7, 7.3], ttd: [534, 418] } as const;
 /** The ends of each scale: an ordinary number on the left, one hardly anybody has on the right. */
 const ENDS = { aim: [20, 102], preaim: [12.5, 5], ttd: [720, 340] } as const;
 
-const num = (v: number | null | undefined, digits = 0, unit = ""): string => (v == null ? "–" : `${v.toFixed(digits).replace(".", ",")}${unit}`);
+export const num = (v: number | null | undefined, digits = 0, unit = ""): string => (v == null ? "–" : `${v.toFixed(digits).replace(".", ",")}${unit}`);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** csst.at's, like the date of the last match; Leetify's own can be of an older one. */
@@ -118,7 +118,7 @@ function noCsrep(s: AppState): string {
 
 export const idOf = (r: LobbyRow): string => r.steamId ?? `slot-${r.slot}`;
 
-function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null, mates: LobbyRow[]): Player {
+export function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null, mates: LobbyRow[]): Player {
   const show = showOf(r), waiting = show === "LOADING";
   const v = verdictOf(r, now), n = aimNumbers(r), days = faceitDays(r.csst, now), kd = r.csst?.kd ?? r.csst?.faceitKd;
   const anomalies = notableAnomalies(r.csrep?.anomalies);

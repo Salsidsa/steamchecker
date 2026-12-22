@@ -221,12 +221,72 @@ export interface LobbyRow extends RosterPlayer {
   groupName: string | null;
 }
 
+/** A player's line on the scoreboard of a finished match, from Leetify: what they did in that match alone. */
+export interface ScoreLine {
+  steamId: string;
+  name: string;
+  team: number;
+  kills: number | null;
+  deaths: number | null;
+  assists: number | null;
+  adr: number | null;
+  /** Share of the kills that were headshots, percent. */
+  hs: number | null;
+  /** Degrees. */
+  preaim: number | null;
+  /** Milliseconds. */
+  ttd: number | null;
+}
+
+export interface Scoreboard {
+  /** Rounds won, by the team's number. */
+  scores: Record<number, number>;
+  lines: ScoreLine[];
+}
+
+/** A finished match as the history keeps it (main/history.ts). */
+export interface PastMatch {
+  id: string;
+  map: string | null;
+  mode: string | null;
+  /** When it was first and last seen going on (ms). */
+  at: number;
+  seenAt: number;
+  localSteamId: string | null;
+  /** The players as they were shown in the match. */
+  then: LobbyRow[];
+  /** The players looked up again since, by SteamID64: when, when it is worth asking again, and what was found. */
+  now: Record<string, { at: number; due: number; row: LobbyRow }>;
+  board: Scoreboard | null;
+}
+
+/** A past match with how things stand with it, for the page that shows it. */
+export interface PastMatchView extends PastMatch {
+  /** Players are being looked up again. */
+  checking: boolean;
+  /** Why there is no scoreboard: it may still come, Leetify wants an API key, or it never came. */
+  boardMissing: "soon" | "key" | "never" | null;
+}
+
+/** A line of the list of past matches. */
+export interface PastMatchSummary {
+  id: string;
+  map: string | null;
+  at: number;
+  /** Rounds, ours first; null without a scoreboard. */
+  score: [number, number] | null;
+  /** How many players are HIGH or worse. */
+  worth: number;
+}
+
 export type GameSourceKind = "steam" | "overwolf" | "replay";
 
 export type SirenThreshold = "high" | "very_high";
 
 export interface AppState {
   version: string;
+  /** The finished matches, newest first. */
+  history: PastMatchSummary[];
   leetify: {
     /** An API key is saved (or set in LEETIFY_API_KEY). Lookups also work without one, at stricter rate limits. */
     hasKey: boolean;

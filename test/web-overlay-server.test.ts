@@ -30,7 +30,7 @@ beforeAll(async () => {
   writeFileSync(join(dir, "web.html"), "<html>page</html>");
   writeFileSync(join(dir, "assets", "web-abc.js"), "console.log(1)");
   writeFileSync(join(dir, "secret.txt"), "nope");
-  server = await startWebOverlayServer({ token: TOKEN, ports: [0], staticDir: dir, getState: () => ({ hello: "state" }) });
+  server = await startWebOverlayServer({ token: TOKEN, ports: [0], staticDir: dir, getState: () => ({ hello: "state" }), getPast: (id) => (id === "123" ? { id } : null) });
   port = (server.server.address() as AddressInfo).port;
 });
 
@@ -42,6 +42,12 @@ afterAll(() => {
 describe("web overlay server", () => {
   it("listens on 127.0.0.1 only", () => {
     expect((server.server.address() as AddressInfo).address).toBe("127.0.0.1");
+  });
+
+  it("serves a past match by its number, and nothing else under that name", async () => {
+    expect(JSON.parse((await get(`/${TOKEN}/past/123`)).body)).toEqual({ id: "123" });
+    for (const x of ["124", "abc", "..%2fsecret.txt", ""]) expect((await get(`/${TOKEN}/past/${x}`)).status).toBe(404);
+    expect((await get("/wrong/past/123")).status).toBe(404);
   });
 
   it("serves the page and the state with the token", async () => {

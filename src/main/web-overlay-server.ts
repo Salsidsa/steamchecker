@@ -4,7 +4,8 @@
 // Safe by construction:
 // - listens on 127.0.0.1 only: nothing on the network or the internet can reach it;
 // - everything sits under a long random token in the path: without it, every request gets 404;
-// - read-only: GET of the page, its assets and the app's state; nothing can be changed through it;
+// - read-only: GET of the page, its assets, the app's state and a past match; no setting can be changed through it (asking for
+//   a past match lets the app look its players up again, no more often than it would by itself);
 // - the Host header must be 127.0.0.1/localhost with this port (no DNS rebinding), and no CORS headers are ever sent, so
 //   a website open in a browser can't read the answers;
 // - only the page and files directly in its assets folder are served, never anything else from disk.
@@ -35,6 +36,8 @@ export interface WebOverlayOptions {
   /** The built pages (dist/renderer): web.html and its assets folder. */
   staticDir: string;
   getState: () => unknown;
+  /** A match of the history by its id; null when there is none. */
+  getPast?: (id: string) => unknown;
 }
 
 export interface WebOverlayServer {
@@ -77,6 +80,10 @@ function handle(o: WebOverlayOptions, port: () => number, req: IncomingMessage, 
   const rest = parts.slice(1);
   if (rest.length === 1 && rest[0] === "") return sendFile(res, join(o.staticDir, PAGE), "no-store");
   if (rest.length === 1 && rest[0] === "state") return send(res, 200, JSON.stringify(o.getState()), "application/json; charset=utf-8");
+  if (rest.length === 2 && rest[0] === "past" && /^\d{1,16}$/.test(rest[1])) {
+    const past = o.getPast?.(rest[1]) ?? null;
+    return past ? send(res, 200, JSON.stringify(past), "application/json; charset=utf-8") : send(res, 404, "Not found");
+  }
   if (rest.length === 2 && rest[0] === "assets" && ASSET_NAME.test(rest[1]))
     return sendFile(res, join(o.staticDir, "assets", rest[1]), "max-age=3600");
   return send(res, 404, "Not found");

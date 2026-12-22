@@ -459,3 +459,10 @@ npm run typecheck  # TypeScript type checking
 7. **Process isolation**: Steam coplay reading runs in a persistent separate utility process to prevent Steam client quirks from crashing the app without reloading native `koffi` bindings on every scan.
 
 8. **Encrypted API keys**: The Leetify and Steam Web API keys are encrypted with the OS keychain (Windows DPAPI, Linux desktop keyring), and stored as plain text (with `0600` permissions) only when none is available.
+
+## Прошлые матчи (1.1.9)
+
+- `src/main/history.ts` хранит 20 последних матчей Премьер и Соревновательного в `history.json`: строки игроков, какими они были в матче, и новые ответы сайтов. Матч после перезапуска узнаётся по карте, времени и половине игроков.
+- `src/main/scoreboard.ts` ищет матч на Leetify (`/v3/profile/matches`, `/v2/matches/{id}`) по карте, времени и составу: сначала у нас, потом у трёх игроков, которых Leetify знает. Через 3 минуты после матча, дальше всё реже, сутки; потом только когда матч открыт.
+- Игроки проверяются заново, только пока матч открыт на странице, не чаще раза в 6 часов и никогда во время игры: текущее лобби первое.
+- `src/renderer/board/past-model.ts` считает оба балла по нынешнему правилу, поэтому «было» и «стало» сравнимы.

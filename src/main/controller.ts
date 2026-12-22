@@ -6,8 +6,10 @@ import { isSameMatch } from "../shared/match-identity";
 import { MAX_MANUAL } from "../shared/lobby-size";
 import { parseSteamInput } from "../shared/steam-id";
 import { verdictOf } from "../shared/verdict";
-import type { AppState, Encounters, LobbyRow, MatchState, SirenThreshold, UpdateStatus } from "../shared/types";
+import type { AppState, Encounters, LobbyRow, MatchState, PastMatchView, SirenThreshold, UpdateStatus } from "../shared/types";
 import type { GameSource } from "./game/source";
+import { MatchHistory } from "./history";
+import { findScoreboard } from "./scoreboard";
 import { CsrepSite, type CsrepProfile } from "./csrep";
 import type { CsstPage } from "./csst";
 import { LeetifyClient } from "./leetify";
@@ -76,6 +78,8 @@ export interface ControllerDeps {
   sirenIgnore?: () => ReadonlySet<string>;
   /** Who was met in earlier matches (main.ts passes an EncounterBook). Without it nobody is said to have been. */
   encounters?: { seen(m: MatchState): void; forget(steamId: string): void; before(steamId: string): Encounters | null };
+  /** Where the past matches are kept; without it there are none. */
+  historyFile?: string;
 }
 
 export class Controller extends EventEmitter<{ state: [AppState] }> {
@@ -84,6 +88,8 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   /** The sites as lookups use them: how each one fares shows in the window, and what it said is remembered a while. */
   private readonly sites: { csrep: PlayerSource<CsrepProfile>; csst: PlayerSource<CsstPage> };
   private lobby: LobbyService;
+  /** The past matches; null when they aren't kept. */
+  private readonly history: MatchHistory | null;
   /** Takes this controller's listeners off the game source; null while they aren't on it (before start(), after stop()). */
   private detachSource: (() => void) | null = null;
   private settings: Settings;
@@ -112,8 +118,16 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     };
     const steamKey = this.steamKey;
     this.lobby = this.createLobby();
+    this.history = deps.historyFile ? new MatchHistory({
+      file: deps.historyFile,
+      lookup: (ids) => this.lookup(ids),
+      findBoard: (m) => findScoreboard(this.leetify, m),
+      busy: () => this.state.match !== null || this.stopped,
+      onChange: () => this.publish(),
+    }) : null;
     this.state = {
       version: deps.version,
+      history: this.history?.summaries ?? [],
       leetify: { hasKey: !!key, reachable: null, needsKey: false, fallback: { working: null, reason: null } },
       steam: { hasKey: !!steamKey },
       csrep: { reachable: null, enabled: this.csrep.enabled },
@@ -166,6 +180,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       src.off("match", onMatch);
     };
     src.start();
+    this.history?.start();
   }
 
   stop(): void {
@@ -173,6 +188,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     this.detachSource?.(); // what the source says after this has nowhere to go; start() listens again
     this.detachSource = null;
     this.deps.source.stop();
+    this.history?.stop();
     this.lobby.dispose();
   }
 
@@ -334,6 +350,7 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
       // Another match (or none): the siren may go off again for the new lobby. The same match announced again, say
       // with its map name arriving after its roster, keeps what it had.
       this.alerted.clear();
+      this.history?.next();
     }
     this.lastMatch = current; // always the newest announcement: it knows the most (the map, the players found since)
     if (current) this.deps.encounters?.seen(current);
@@ -524,8 +541,15 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     return { ...r, classification: classification === "INSUFFICIENT_DATA" && r.classification === null ? null : classification };
   }
 
+  /** A past match, for the page that shows it; its players are looked up again when that is due. */
+  pastMatch(id: string): PastMatchView | null {
+    return this.history?.open(id) ?? null;
+  }
+
   private publish(): void {
     this.state.lobby = { rows: this.lobby.rows().map((r) => this.withEncounters(this.withVerdict(r))), updatedAt: this.lobby.updatedAt, error: this.lobby.error };
+    if (this.lastMatch) this.history?.record(this.lastMatch, this.state.lobby.rows);
+    this.state.history = this.history?.summaries ?? [];
     this.checkAlerts();
     this.emit("state", this.state);
   }

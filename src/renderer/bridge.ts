@@ -115,6 +115,7 @@ function simulated(): Bridge {
   })) : [];
   let state: AppState = {
     version: "1.0.0",
+    history: [],
     leetify: {
       hasKey: screen !== "nokey",
       reachable: true,

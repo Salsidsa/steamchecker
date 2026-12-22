@@ -291,13 +291,15 @@ function fitDesktop(pageHeight: number): void {
   }
 }
 
+const ICON = process.platform === "win32" ? "icon.ico" : "icon.png";
+
 function createDesktopWindow(showNow: boolean) {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   nativeTheme.themeSource = "dark"; // the page is black, so the title bar is dark too
   desktop = new BrowserWindow({
     width: Math.min(DESKTOP_WIDTH, width), height: Math.min(620, height), useContentSize: true, resizable: false, maximizable: false,
     title: "SteamChecker", backgroundColor: "#000000", show: false,
-    icon: join(root, "assets", "icon.png"),
+    icon: join(root, "assets", ICON),
     autoHideMenuBar: true,
     webPreferences: {
       preload, contextIsolation: true, sandbox: true, nodeIntegration: false,
@@ -402,7 +404,8 @@ function showDesktop(): void {
 
 /** The tray icon: a click opens the window; its menu also copies the Steam-overlay page's address, or quits. */
 function createTray(): void {
-  const icon = nativeImage.createFromPath(join(root, "assets", "icon.png")).resize({ width: 16, height: 16 });
+  // The .ico has a picture drawn for each size; a .png is one, made smaller.
+  const file = nativeImage.createFromPath(join(root, "assets", ICON)), icon = process.platform === "win32" ? file : file.resize({ width: 16, height: 16 });
   tray = new Tray(icon);
   tray.setToolTip("SteamChecker");
   const menu = () => Menu.buildFromTemplate([
@@ -534,6 +537,7 @@ if (!app.requestSingleInstanceLock()) {
       sirenIgnore: () => sirenIgnore!.ids(),
       // Real matches only: a recording's players were not met.
       encounters: source.kind === "steam" ? new EncounterBook(join(app.getPath("userData"), "encounters.json")) : undefined,
+      historyFile: source.kind === "steam" ? join(app.getPath("userData"), "history.json") : undefined,
     });
     controller.on("state", (s) => {
       if (desktop && !desktop.isDestroyed()) desktop.webContents.send("state", s);
@@ -637,7 +641,7 @@ if (!app.requestSingleInstanceLock()) {
       });
     // CS2 in exclusive fullscreen hides every window over it; Steam's own overlay doesn't. The list is served as a page for
     // its browser (Shift+Tab -> web browser -> pin), on this PC only.
-    startWebOverlayServer({ token: webOverlayToken(), ports: WEB_OVERLAY_PORTS, staticDir: rendererDir, getState: () => controller.state })
+    startWebOverlayServer({ token: webOverlayToken(), ports: WEB_OVERLAY_PORTS, staticDir: rendererDir, getState: () => controller.state, getPast: (id) => controller.pastMatch(id) })
       .then((s) => {
         webOverlay = s;
         controller.setWebOverlayUrl(s.url);

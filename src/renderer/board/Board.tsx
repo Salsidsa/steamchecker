@@ -22,13 +22,13 @@ function Live({ className, make }: { className: string; make: (c: HTMLCanvasElem
 }
 
 /** A word in characters filling its canvas (the map's name, "LOBBY"). */
-const Word = ({ word, className }: { word: string; className: string }) => (
+export const Word = ({ word, className }: { word: string; className: string }) => (
   <Live key={word} className={className} make={(c) => asciiWord(c, () => ({ word, band: { top: 0, height: c.clientHeight }, mark: null }), 11)} />
 );
 
 const RINGS = "STEAMCHECKER · CSREP.GG · CSST.AT · LOBBY · ";
 /** `from`: which letter it starts at, so rings side by side differ. */
-const Rings = ({ from = 0 }: { from?: number }) => <Live className="rings" make={(c) => textRings(c, RINGS.slice(from) + RINGS.slice(0, from), true)} />;
+export const Rings = ({ from = 0 }: { from?: number }) => <Live className="rings" make={(c) => textRings(c, RINGS.slice(from) + RINGS.slice(0, from), true)} />;
 
 export function Clock() {
   const [now, setNow] = useState(() => new Date());
@@ -40,7 +40,7 @@ export function Clock() {
 }
 
 /** The field of dots, the menu bar on top, the bar at the bottom, and whatever is in the middle. */
-export function Page({ bar, foot, children }: { bar?: ReactNode; foot: ReactNode; children: ReactNode }) {
+export function Page({ bar, left, foot, children }: { bar?: ReactNode; left?: ReactNode; foot: ReactNode; children: ReactNode }) {
   const awake = useAwakeWhileUsed(), [clicks, toggleClicks] = useClicks();
   const field = usePainter((c) => ditherField(c));
   return (
@@ -52,6 +52,7 @@ export function Page({ bar, foot, children }: { bar?: ReactNode; foot: ReactNode
       {bar && <header className="menubar">{bar}</header>}
       {children}
       <footer className="foot">
+        {left}
         {foot}
         <button type="button" className="sound" data-clicks="self" aria-pressed={clicks} title="Звук кликов (клавиша M)" onClick={toggleClicks}><kbd>M</kbd>Звук</button>
       </footer>
@@ -143,7 +144,7 @@ const Nameless = () => (
   </div>
 );
 
-const Dossier = ({ p, loud, pick }: { p: Player; loud: boolean; pick: (id: string) => void }) => (
+export const Dossier = ({ p, loud, pick }: { p: Player; loud: boolean; pick: (id: string) => void }) => (
   <div className={loud ? "in drawn" : "in"}>
     <header className="who">
       <h3>{p.name}</h3>
@@ -165,10 +166,10 @@ export interface Picked {
   step: (by: number) => void;
 }
 
-/** Which player's dossier is open. Nobody picked, or they are gone: the first one, who is the most suspicious. */
-export function usePicked(players: Player[]): Picked {
+/** Which player's dossier is open. Nobody picked, or they are gone: `first`, the most suspicious one. */
+export function usePicked(players: Player[], first = 0): Picked {
   const [id, pick] = useState<string | null>(null);
-  const found = players.findIndex((p) => p.id === id), at = Math.max(0, found);
+  const found = players.findIndex((p) => p.id === id), at = found < 0 ? first : found;
   const step = (by: number) => pick(players[(at + by + players.length) % players.length].id);
   const latest = useRef(step);
   latest.current = step;
@@ -215,13 +216,13 @@ export function Lobby({ b, picked }: { b: Board; picked: Picked }) {
   );
 }
 
-/** In place of the list when there is nobody to show. */
-export function EmptyLobby({ text }: { text: string }) {
+/** In place of the list when there is nobody to show; the past matches go under it. */
+export function EmptyLobby({ text, children }: { text: string; children?: ReactNode }) {
   return (
     <main className="board empty">
       <section className="win card">
         <h2>лобби</h2>
-        <div className="in"><Rings /><Word className="emptyart" word="LOBBY" /><p>{text}</p></div>
+        <div className="in"><Rings /><Word className="emptyart" word="LOBBY" /><p>{text}</p>{children}</div>
       </section>
     </main>
   );

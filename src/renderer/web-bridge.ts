@@ -2,7 +2,7 @@
 // (main/web-overlay-server.ts) and reads the app's state from it every second. It can only look: every action is a no-op.
 // Imported first by web.tsx, so bridge.ts finds it on window.cs2clean.
 
-import type { AppState, Bridge } from "../shared/types";
+import type { AppState, Bridge, PastMatchView } from "../shared/types";
 
 const POLL_MS = 1000;
 
@@ -17,6 +17,14 @@ async function readState(): Promise<AppState> {
   if (version !== null && s.version !== version) location.reload();
   version = s.version;
   return s;
+}
+
+/** A match of the history; null when the app no longer has it. Throws while the app can't be asked. */
+export async function readPast(id: string): Promise<PastMatchView | null> {
+  const res = await fetch(`past/${id}`, { cache: "no-store" });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as PastMatchView;
 }
 
 function httpBridge(): Bridge {
