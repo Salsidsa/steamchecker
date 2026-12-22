@@ -1,115 +1,56 @@
-// The player list and the picked player's dossier, driven by the mouse or the arrow keys: what the Steam-overlay page
-// is made of. The app's window borrows the frame around it (Page) and the thorns (Vine). What they say is worked out in model.ts, their drawings in art.ts.
+// The player list and the picked player's dossier, driven by the mouse or the arrow keys: what the Steam-overlay page is made
+// of, in the look of the app's window (little windows of an old desktop on a graphite field of dots, the map's name drawn in
+// characters). What they say is worked out in model.ts.
 //
-// It runs over a game, so motion is kept cheap: every picture is drawn once, and one slow timer only swaps or moves them. The timer
-// stops when nobody looks (20 seconds without the mouse, or the page hidden).
+// It runs over a game, so it moves only while it is used (art/loop.ts useAwakeWhileUsed): the field drifts and thins round the
+// pointer, a light passes over the map's name, the rings turn and the red row's dots crawl, for 2 seconds after the mouse or a
+// key. In the game the overlay has the mouse only while it is open, so a page left pinned over the game stands still.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useAwakeWhileUsed, usePainter } from "../art/loop";
+import { asciiWord, ditherField, textRings, type Painter } from "../art/text-art";
 import { HINTS } from "../brand";
-import { dither, drawFall, drawGrid, FALL, inkOf, seedOf, streaks, vine } from "./art";
 import type { Board, Player, Stat } from "./model";
 
-const RED = "#ff2b2b";
-const BEAT_MS = 200, REST_MS = 20_000, SINK_PX = 4;
-/** How far the red row's and the red name's streaks reach past them; board.css gives their canvases this much room. */
-const ROW_ROOM = 44, NAME_ROOM = 46;
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** A canvas drawn once, and again when its size or `of` (what it shows) changes. */
-function Drawing({ className, of, draw }: { className?: string; of: string; draw: (c: HTMLCanvasElement) => void }) {
-  const ref = useRef<HTMLCanvasElement>(null), latest = useRef(draw);
-  latest.current = draw;
-  useEffect(() => {
-    const c = ref.current;
-    if (!c) return;
-    const sizes = new ResizeObserver(() => latest.current(c));
-    sizes.observe(c);
-    return () => sizes.disconnect();
-  }, [of]);
-  return <canvas ref={ref} className={className} aria-hidden="true" />;
+/** A picture on a canvas, painted by the page's clock. A new `of` (what it shows) makes it anew: the key does. */
+function Live({ className, make }: { className: string; make: (c: HTMLCanvasElement) => Painter }) {
+  const { canvas } = usePainter(make);
+  return <canvas ref={canvas} className={className} aria-hidden="true" />;
 }
 
-/** The page's one timer: sinks the backdrop and steps through the red row's drawings (board.css picks one by data-f). */
-function useBeat(page: RefObject<HTMLDivElement | null>) {
-  useEffect(() => {
-    if (still) return;
-    let beat: number | undefined, rest: number | undefined, n = 0;
-    const show = (frame: number) => {
-      if (!page.current) return;
-      page.current.dataset.f = String(frame);
-      const fall = page.current.querySelector<HTMLElement>(".fall");
-      if (fall) fall.style.transform = `translateY(${(n * SINK_PX) % FALL}px)`;
-    };
-    const sleep = () => {
-      clearInterval(beat);
-      beat = undefined;
-      show(0);
-    };
-    const wake = () => {
-      if (document.hidden) return;
-      clearTimeout(rest);
-      rest = window.setTimeout(sleep, REST_MS);
-      beat ??= window.setInterval(() => show(++n % 4), BEAT_MS);
-    };
-    const seen = () => (document.hidden ? sleep() : wake());
-    addEventListener("mousemove", wake, { passive: true });
-    document.addEventListener("visibilitychange", seen);
-    wake();
-    return () => {
-      clearInterval(beat);
-      clearTimeout(rest);
-      removeEventListener("mousemove", wake);
-      document.removeEventListener("visibilitychange", seen);
-    };
-  }, [page]);
-}
+/** A word in characters filling its canvas (the map's name, "LOBBY"). */
+const Word = ({ word, className }: { word: string; className: string }) => (
+  <Live key={word} className={className} make={(c) => asciiWord(c, () => ({ word, band: { top: 0, height: c.clientHeight }, mark: null }), 11)} />
+);
+
+const RINGS = "STEAMCHECKER · CSREP.GG · CSST.AT · LOBBY · ";
+/** `from`: which letter it starts at, so rings side by side differ. */
+const Rings = ({ from = 0 }: { from?: number }) => <Live className="rings" make={(c) => textRings(c, RINGS.slice(from) + RINGS.slice(0, from), true)} />;
 
 export function Clock() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000);
+    const timer = setInterval(() => setNow(new Date()), 10_000);
     return () => clearInterval(timer);
   }, []);
-  const two = (n: number) => String(n).padStart(2, "0");
-  return (
-    <span className="when">
-      {`[${two(now.getDate())}] [${two(now.getMonth() + 1)}] [${now.getFullYear()}]  ${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}`}
-    </span>
-  );
+  return <span className="when">{now.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</span>;
 }
 
-export function Vine({ seed }: { seed: number }) {
-  const v = useMemo(() => vine(seed), [seed]);
-  const half = (
-    <>
-      {v.stems.map((d, i) => <path key={i} d={d} fill="none" />)}
-      {v.half.map((d, i) => <path key={i} d={d} />)}
-    </>
-  );
+/** The field of dots, the menu bar on top, the bar at the bottom, and whatever is in the middle. */
+export function Page({ bar, foot, children }: { bar?: ReactNode; foot: ReactNode; children: ReactNode }) {
+  const awake = useAwakeWhileUsed();
+  const field = usePainter((c) => ditherField(c));
   return (
-    <svg className="vine" viewBox="-182 0 364 84" aria-hidden="true">
-      <g fill="#000" stroke="#fff" strokeWidth="1.1" strokeLinejoin="round">
-        <g>{half}</g>
-        <g transform="scale(-1 1)">{half}</g>
-        {v.centre.map((d, i) => <path key={i} d={d} />)}
-        <circle cy="42" r="5" />
-        <circle cy="42" r="1.6" fill="#fff" />
-      </g>
-    </svg>
-  );
-}
-
-/** The backdrop, and the bars around whatever is in the middle. */
-export function Page({ className, bar, foot, children }: { className?: string; bar?: ReactNode; foot: ReactNode; children: ReactNode }) {
-  const page = useRef<HTMLDivElement>(null);
-  useBeat(page);
-  return (
-    <div className={className ? `page ${className}` : "page"} ref={page} data-f="0">
-      <Drawing className="grid" of="grid" draw={drawGrid} />
-      <Drawing className="fall" of="fall" draw={drawFall} />
-      {bar && <header className="frame bar"><div className="in">{bar}</div></header>}
+    <div className={awake ? "page awake" : "page"} onPointerMove={(e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      field.painter.current?.point(e.clientX - r.left, e.clientY - r.top);
+    }} onPointerLeave={() => field.painter.current?.point(-1e4, -1e4)}>
+      <canvas className="field" ref={field.canvas} aria-hidden="true" />
+      {bar && <header className="menubar">{bar}</header>}
       {children}
-      <footer className="frame bar low"><div className="in">{foot}</div></footer>
+      <footer className="foot">{foot}</footer>
     </div>
   );
 }
@@ -117,7 +58,7 @@ export function Page({ className, bar, foot, children }: { className?: string; b
 function Value({ s }: { s: Stat }) {
   const unit = s.text?.endsWith(" мс") ? " мс" : "";
   return (
-    <span className={s.marked ? "n hit" : "n"}>
+    <span className={s.marked && s.label !== "FACEIT" ? "n hit" : "n"}>
       <span className="k">{s.label}</span>
       {s.text === null ? <i className="wait" title="Загружается" />
         : s.short ? <span className="v"><span className="long">{s.text}</span><span className="short">{s.short}</span></span>
@@ -126,119 +67,86 @@ function Value({ s }: { s: Stat }) {
   );
 }
 
-const DENSE: Partial<Record<Player["show"], [number, number]>> = { HIGH: [0.95, 0.55], ELEVATED: [0.5, 0.12] };
-
+/** A player in one line. What the numbers are is said once, above the list. */
 function Row({ p, picked, onPick }: { p: Player; picked: boolean; onPick: (id: string) => void }) {
-  const dense = DENSE[p.show];
   return (
-    <button type="button" className={`row ${p.show}`} aria-pressed={picked} onClick={() => onPick(p.id)}>
-      {p.show === "VERY_HIGH" && [0, 1, 2].map((i) => (
-        <Drawing key={i} className={`sort sort-${i}`} of={p.id}
-          draw={(c) => streaks(c, seedOf(p.id) + i * 99, () => [ROW_ROOM, c.clientHeight - ROW_ROOM], ROW_ROOM + 2, RED)} />
-      ))}
-      <span className="cols">
-        <span className="fill">{dense && <Drawing of={p.show} draw={(c) => dither(c, ...dense)} />}</span>
-        <span className="body">
-          <span className="top">
-            <span className="nm">{p.name}{p.tags.map((x) => <i key={x}>{x}</i>)}</span>
-            <span className="st"><b>{p.word}</b>{p.note && ` / ${p.note}`}</span>
-          </span>
-          {p.show === "UNKNOWN" ? <span className="st">Откройте его профиль из таблицы счёта, и он появится здесь</span>
-            : <span className="stats">{p.stats.map((s) => <Value key={s.label} s={s} />)}</span>}
-        </span>
-      </span>
+    <button type="button" className={`row ${p.show}`} aria-pressed={picked} title={p.note || undefined} onClick={() => onPick(p.id)}>
+      <span className="fill" />
+      <span className="nm">{p.name}{p.tags.map((x) => <i key={x}>{x}</i>)}</span>
+      {p.show === "UNKNOWN" ? <span className="ask">Откройте его профиль из таблицы счёта</span> : p.stats.map((s) => <Value key={s.label} s={s} />)}
+      <b className="tag">{p.word}</b>
     </button>
   );
 }
 
-/** Streaks out of the name itself. A name on several lines has none to follow, so they come off its block. */
-function drawName(c: HTMLCanvasElement, name: string, shake: number): void {
-  const h2 = c.parentElement?.querySelector("h2");
-  if (!h2) return;
-  const style = getComputedStyle(h2), oneLine = h2.clientHeight < parseFloat(style.fontSize) * 1.6;
-  const edge = oneLine ? inkOf(name, `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`, c.clientWidth, c.clientHeight, NAME_ROOM + h2.offsetTop + parseFloat(style.fontSize) * 0.78)
-    : (x: number): [number, number] | null => (x < h2.offsetLeft || x > h2.offsetLeft + h2.clientWidth ? null : [NAME_ROOM + h2.offsetTop, NAME_ROOM + h2.offsetTop + h2.clientHeight]);
-  streaks(c, seedOf(name) + shake * 31, edge, NAME_ROOM + 4, RED);
-}
+const COLUMNS = ["Доверие", "Aim", "Preaim", "TTD", "K/D", "FACEIT"];
 
-function NameStreaks({ name, loud }: { name: string; loud: boolean }) {
-  const [shake, setShake] = useState(0);
-  useEffect(() => {
-    let n = 0, timer: number | undefined, gone = false;
-    // The streaks follow the letters, so they wait for the typeface.
-    void document.fonts.load("700 36px 'Cormorant Unicase'", name).catch(() => undefined).then(() => {
-      if (gone) return;
-      setShake(5);
-      if (loud && !still) timer = window.setInterval(() => (setShake(++n === 5 ? 5 : n), n >= 5 && clearInterval(timer)), 70);
-    });
-    return () => {
-      gone = true;
-      clearInterval(timer);
-    };
-  }, [name, loud]);
-  return <Drawing of={`${name} ${shake}`} draw={(c) => drawName(c, name, shake % 5)} />;
-}
-
-function Known({ p }: { p: Player }) {
-  return (
-    <>
-      <div className="parts">
-        {p.parts.map((x) => <div key={x.label} className={x.low ? "low" : undefined}>{x.label}<b>{x.value === null ? "–" : Math.round(x.value)}</b></div>)}
-      </div>
-      <div className="rule" />
-      <dl className="scales">
-        {p.scales.map((s) => (
-          <div key={s.label}>
-            <dt>{s.label}</dt>
-            <dd className="line">
-              <i className="zone" style={{ left: `${s.zone[0]}%`, width: `${s.zone[1] - s.zone[0]}%` }} />
-              {s.at !== null && <i className={s.marked ? "at past" : "at"} style={{ left: `${s.at}%` }} />}
-            </dd>
-            <dd className="v">{s.text}</dd>
-          </div>
-        ))}
-        <div><dt>K/D</dt><dd className="note">штриховка: так играют профи</dd><dd className="v">{p.kd}</dd></div>
-      </dl>
-      <div className="rule" />
-      <ul className="why">{p.steps.map((s) => <li key={s.text} className={s.tone}>{s.text}</li>)}</ul>
-      <ul className="why more">{p.facts.map((f) => <li key={f}>{f}</li>)}</ul>
-      <div className="go">
-        {p.links.map(([label, url]) => <a key={label} className="tab" href={url} target="_blank" rel="noopener noreferrer">{label}</a>)}
-      </div>
-    </>
-  );
-}
-
-const Nameless = () => (
-  <>
-    <ul className="why"><li>Steam не назвал этого игрока. Так бывает с друзьями и с теми, кто в «Невидимке».</li></ul>
-    <div className="rule" />
-    <ol className="why">
-      <li>Откройте таблицу счёта</li>
-      <li>Нажмите на ник, которого нет в списке</li>
-      <li>Откройте его профиль Steam</li>
-    </ol>
-    <ul className="why more"><li>Через секунду он встанет на это место со всеми цифрами</li></ul>
-  </>
+/** One line of the dossier: a name, a picture of the number, the number. */
+const Line = ({ label, value, className, children }: { label: string; value: string; className?: string; children: ReactNode }) => (
+  <div className={className}><dt>{label}</dt><dd className="pic">{children}</dd><dd className="v">{value}</dd></div>
 );
 
-function Dossier({ p, place, loud }: { p: Player; place: string; loud: boolean }) {
-  const red = p.show === "VERY_HIGH";
-  return (
-    <div className={`in${red ? " bad" : ""}${loud ? " drawn" : ""}`}>
-      <div className="head dim"><span>Досье</span><span>{place}</span></div>
-      <Vine seed={seedOf(p.show === "UNKNOWN" ? "UNKNOWN" : p.name)} />
-      <div className="rule" />
-      <div className="who corners">
-        {red && <NameStreaks name={p.name} loud={loud} />}
-        <h2 className={p.show === "UNKNOWN" ? "dim" : undefined}>{p.name}</h2>
-      </div>
-      <p className="lab"><span className={p.show} title={HINTS[p.show as keyof typeof HINTS]}>{p.word}</span></p>
-      <div className="rule" />
-      {p.show === "UNKNOWN" ? <Nameless /> : <Known p={p} />}
-    </div>
-  );
-}
+const Known = ({ p }: { p: Player }) => (
+  <div className="cells">
+    <section>
+      <h4>Почему такая оценка</h4>
+      {p.show === "LOADING" && !p.steps.length && <ul className="why more"><li>Ждём ответа csst.at и CSRep</li></ul>}
+      <ul className="why">{p.steps.map((s) => <li key={s.text} className={s.tone}>{s.text}</li>)}</ul>
+      <ul className="why more">{p.facts.map((f) => <li key={f}>{f}</li>)}</ul>
+    </section>
+    <section>
+      <h4>Цифры<span><i className="key" />уровень профи</span></h4>
+      <dl>
+        {p.scales.map((s) => (
+          <Line key={s.label} label={s.label} value={s.text} className={s.marked ? "past" : undefined}>
+            <i className="zone" style={{ left: `${s.zone[0]}%`, width: `${s.zone[1] - s.zone[0]}%` }} />
+            {s.at !== null && <i className="at" style={{ left: `${s.at}%` }} />}
+          </Line>
+        ))}
+        <div><dt>K/D</dt><dd className="say">убийств на смерть</dd><dd className="v">{p.kd}</dd></div>
+      </dl>
+    </section>
+    <section>
+      <h4>CSRep<span>из 100</span></h4>
+      <dl>
+        {p.parts.map((x) => (
+          <Line key={x.label} label={x.label} value={x.value === null ? "–" : String(Math.round(x.value))} className={x.low ? "past" : undefined}>
+            {x.value !== null && <i className="bar" style={{ width: `${Math.max(0, Math.min(100, x.value))}%` }} />}
+          </Line>
+        ))}
+      </dl>
+    </section>
+  </div>
+);
+
+const Nameless = () => (
+  <div className="cells two">
+    <section>
+      <h4>Почему его не видно</h4>
+      <ul className="why"><li>Steam не назвал этого игрока</li><li>Так бывает с друзьями и с теми, кто в «Невидимке»</li></ul>
+    </section>
+    <section>
+      <h4>Как его добавить</h4>
+      <ol className="why">
+        <li>Откройте таблицу счёта</li>
+        <li>Нажмите на ник, которого нет в списке</li>
+        <li>Откройте его профиль Steam, и через секунду он встанет сюда со всеми цифрами</li>
+      </ol>
+    </section>
+  </div>
+);
+
+const Dossier = ({ p, loud }: { p: Player; loud: boolean }) => (
+  <div className={loud ? "in drawn" : "in"}>
+    <header className="who">
+      <h3>{p.name}</h3>
+      <span className={`plate ${p.show}`} title={HINTS[p.show as keyof typeof HINTS]}><b className="tag">{p.word}</b></span>
+      {p.tags.map((x) => <i key={x}>{x}</i>)}
+      <nav>{p.links.map(([label, url]) => <a key={label} className="tab" href={url} target="_blank" rel="noopener noreferrer">{label}</a>)}</nav>
+    </header>
+    {p.show === "UNKNOWN" ? <Nameless /> : <Known p={p} />}
+  </div>
+);
 
 export interface Picked {
   p: Player;
@@ -269,25 +177,32 @@ export function usePicked(players: Player[]): Picked {
   return { p: players[at], at, loud: found >= 0, pick, step };
 }
 
-/** The list and the dossier. */
+/** The map's name in characters with rings of text beside it, the list, a line for each player, and under it the picked one's dossier, as wide. */
 export function Lobby({ b, picked }: { b: Board; picked: Picked }) {
   const card = useRef<HTMLElement>(null), { p, at, loud, pick } = picked;
   const open = (id: string) => {
     pick(id);
-    // In a narrow window the dossier is under the list, out of sight.
-    if (matchMedia("(max-width: 900px)").matches) card.current?.scrollIntoView({ behavior: still ? "auto" : "smooth" });
+    // In a small window the dossier under the list is out of sight.
+    if (matchMedia("(max-height: 600px), (max-width: 700px)").matches) card.current?.scrollIntoView({ behavior: still ? "auto" : "smooth" });
   };
   return (
-    <main>
-      <section className="frame list">
+    <main className="board">
+      <header className="win banner">
+        <Word className="mapart" word={b.map.toUpperCase()} />
+        <div className="suns"><Rings /><Rings from={15} /><Rings from={26} /></div>
+        <p><b>Игроки [{b.count}]</b><Clock /></p>
+      </header>
+      <section className="win list">
+        <h2>лобби{b.mode && <em>{b.mode}</em>}<span>{b.sum}</span></h2>
         <div className="in">
-          <div className="title"><p className="dim">{b.mode}</p><h1 className="corners">лобби</h1><p>{b.sum}</p></div>
-          <div className="rule" />
-          <div className="rows">{b.players.map((x) => <Row key={x.id} p={x} picked={x.id === p.id} onPick={open} />)}</div>
-          <p className="legend"><mark className="red">Красный</mark>: очень высокий, только по csst.at и CSRep. <mark>Белым</mark> отмечено, что насторожило.</p>
+          <div className="rows"><div className="cols" aria-hidden="true"><span className="first">Игрок</span>{COLUMNS.map((x) => <span key={x}>{x}</span>)}<span className="last">Подозрение</span></div>
+            {b.players.map((x) => <Row key={x.id} p={x} picked={x.id === p.id} onPick={open} />)}</div>
         </div>
       </section>
-      <aside className="frame card" ref={card}><Dossier key={p.id} p={p} place={`[${at + 1}/${b.players.length}]`} loud={loud} /></aside>
+      <aside className={p.show === "VERY_HIGH" ? "win card bad" : "win card"} ref={card}>
+        <h2>досье<span>[{at + 1}/{b.players.length}]</span></h2>
+        <Dossier key={p.id} p={p} loud={loud} />
+      </aside>
     </main>
   );
 }
@@ -295,8 +210,11 @@ export function Lobby({ b, picked }: { b: Board; picked: Picked }) {
 /** In place of the list when there is nobody to show. */
 export function EmptyLobby({ text }: { text: string }) {
   return (
-    <main className="empty">
-      <section className="frame card"><div className="in"><Vine seed={404} /><h1 className="corners">лобби</h1><p>{text}</p></div></section>
+    <main className="board empty">
+      <section className="win card">
+        <h2>лобби</h2>
+        <div className="in"><Rings /><Word className="emptyart" word="LOBBY" /><p>{text}</p></div>
+      </section>
     </main>
   );
 }

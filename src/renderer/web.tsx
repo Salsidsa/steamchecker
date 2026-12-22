@@ -12,11 +12,7 @@ import "./board/board.css";
 function Match({ b }: { b: Board }) {
   const picked = usePicked(b.players);
   return (
-    <Page bar={<><span>◆ {b.map}</span><Clock /><span>Игроки [{b.count}]</span></>}
-      foot={<>
-        <button type="button" className="tab" onClick={() => picked.step(-1)}>&lt; Пред</button><p>{b.hint}</p>
-        <button type="button" className="tab" onClick={() => picked.step(1)}>След &gt;</button>
-      </>}>
+    <Page foot={<p><mark className="red">Красный</mark> очень высокий <mark>Белым</mark> что насторожило <span className="tip">{b.hint}</span></p>}>
       <Lobby b={b} picked={picked} />
     </Page>
   );
@@ -24,7 +20,7 @@ function Match({ b }: { b: Board }) {
 
 /** Nothing to list: no match, or no app to ask. */
 const Nothing = ({ left, text, hint }: { left: string; text: string; hint: string }) => (
-  <Page bar={<><span>◆ {left}</span><Clock /><span /></>} foot={<p>{hint}</p>}><EmptyLobby text={text} /></Page>
+  <Page bar={<><span className="me"><i />{left}</span><span className="right"><Clock /></span></>} foot={<p>{hint}</p>}><EmptyLobby text={text} /></Page>
 );
 
 function Overlay() {

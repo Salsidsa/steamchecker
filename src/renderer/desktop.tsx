@@ -5,7 +5,7 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useClicks } from "./art/clicks";
-import { usePainter } from "./art/loop";
+import { setAwake, usePainter } from "./art/loop";
 import { ditherField } from "./art/text-art";
 import { bridge } from "./bridge";
 import { Notes } from "./components/Notes";
@@ -32,8 +32,17 @@ function Clock() {
   return <span>{now.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</span>;
 }
 
+/** The window's pictures move while it is on screen, not while it sits in the tray (main.ts says which). */
+function useWindowShown(): void {
+  useEffect(() => {
+    void bridge.windowShown?.().then((on) => setAwake(on !== false));
+    return bridge.onWindowShown?.((on) => setAwake(on));
+  }, []);
+}
+
 function App() {
   const s = useAppState();
+  useWindowShown();
   useSiren(s); // the window may be hidden in the tray: main.ts lets it play all the same
   const [clicks, toggleClicks] = useClicks();
   const field = usePainter((c) => ditherField(c));

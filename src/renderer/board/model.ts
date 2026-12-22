@@ -161,7 +161,7 @@ function hintOf(s: AppState): string {
   if (s.sitesNeedingCheck.length) return `${s.sitesNeedingCheck.join(" и ")}: нужна проверка Cloudflare, кнопка в окне SteamChecker`;
   if (s.leetify.fallback.working === false) return "csst.at не отвечает, пробуем снова";
   if (s.csrep.enabled && s.csrep.busy) return "CSRep отдаёт игроков не всех сразу";
-  return "Нажмите на игрока, чтобы открыть досье";
+  return "Нажмите на игрока, чтобы открыть досье, или листайте стрелками ↑ ↓";
 }
 
 export function boardOf(s: AppState, now = Date.now()): Board {
