@@ -9,8 +9,8 @@ import type { CsrepSummary, CsstSummary, CsstTone, EvidenceClass, PlayerDetail }
 
 /** An aim rating from here, with a time to damage csst.at shows in orange, is strong. Compared as shown: 92.5 reads 93. */
 const AIM_STRONG = 93;
-/** A FACEIT match at most this long ago explains strong numbers: eight months, the last day shown as "8 мес". */
-export const FACEIT_ACTIVE_DAYS = 254;
+/** A FACEIT match at most this long ago explains strong numbers: four months, the last day shown as "4 мес". */
+export const FACEIT_ACTIVE_DAYS = 134;
 /** CSRep's trust or statistical trust under this is doubt; a trust under it makes the player HIGH whatever the rest says. */
 export const TRUST_LOW = 80;
 /**

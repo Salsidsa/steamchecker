@@ -32,7 +32,7 @@ describe("verdictOf", () => {
       { tone: "bad", text: "Давно не играл на FACEIT: последний матч 10 месяцев назад" },
       { tone: "ok", text: "CSRep не против: 99 из 100" },
     ]);
-    for (const quiet of [{ faceitLastMatch: daysAgo(254) }, { faceitLastMatch: null }, { faceitPending: true }]) expect(judge(csst(quiet)).marks.faceit).toBe(false);
+    for (const quiet of [{ faceitLastMatch: daysAgo(134) }, { faceitLastMatch: null }, { faceitPending: true }]) expect(judge(csst(quiet)).marks.faceit).toBe(false);
     const none = judge(csst({ aim: null, preaim: null, reactionMs: null, faceitLastMatch: daysAgo(400) }));
     expect([none.classification, none.marks.faceit]).toEqual(["INSUFFICIENT_DATA", true]);
   });
@@ -55,7 +55,7 @@ describe("verdictOf", () => {
     expect(judge(seen, csrep(96)).marks).toEqual({ aim: true, preaim: false, ttd: false, trust: false, faceit: true });
     expect(cls({ ...seen, faceitLastMatch: daysAgo(5) })).toBe("NORMAL");
     expect(cls({ ...seen, faceitLastMatch: daysAgo(134) })).toBe("NORMAL");
-    expect(cls({ ...seen, faceitLastMatch: daysAgo(300) })).toBe("ELEVATED");
+    expect(cls({ ...seen, faceitLastMatch: daysAgo(135) })).toBe("ELEVATED");
     expect(cls({ ...seen, aim: 92.4 })).toBe("NORMAL");
     expect(cls(seen, csrep(60))).toBe("HIGH"); // red stays for strong numbers
   });
@@ -70,13 +70,13 @@ describe("verdictOf", () => {
     expect(cls(strong({ reactionMs: 430, tones: {} }))).toBe("ELEVATED");
   });
 
-  it("is fine with strong numbers of somebody who played FACEIT in the last eight months, as shown", () => {
-    expect([agoDays(254), agoDays(255)]).toEqual(["8 месяцев назад", "9 месяцев назад"]);
-    for (const d of [0, 15, 134, 254]) {
+  it("is fine with strong numbers of somebody who played FACEIT in the last four months, as shown", () => {
+    expect([agoDays(134), agoDays(135)]).toEqual(["4 месяца назад", "5 месяцев назад"]);
+    for (const d of [0, 15, 60, 134]) {
       const v = judge(strong({ faceitLastMatch: daysAgo(d) }));
       expect([v.classification, v.marks.faceit, v.explained]).toEqual(["NORMAL", false, true]);
     }
-    const late = judge(strong({ faceitLastMatch: daysAgo(255) }));
+    const late = judge(strong({ faceitLastMatch: daysAgo(135) }));
     expect([late.classification, late.marks.faceit, late.explained]).toEqual(["HIGH", true, false]);
     expect(cls(strong({ faceitLastMatch: null }))).toBe("HIGH");
   });
