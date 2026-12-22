@@ -32,7 +32,7 @@ const FEW_MATCHES = 10;
 /** The class begins at so many points. */
 export const CLASS_FROM = { VERY_HIGH: 70, HIGH: 45, ELEVATED: 20 } as const;
 /** Where csst.at's colours change, read off 24 of its pages on 2026-12-18: for numbers without one. It gives none to numbers of a few matches. */
-const TTD_ORANGE_MS = 447, PREAIM_RED_DEG = 6.5;
+const TTD_ORANGE_MS = 447, TTD_RED_MS = 365, PREAIM_RED_DEG = 6.5;
 const DAY_MS = 86_400_000;
 
 export interface VerdictStep {
@@ -125,8 +125,12 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
   const weighed = few ? Math.round((raw * matches) / FEW_MATCHES) : raw;
   // While csst.at hasn't said about FACEIT, it may yet explain the numbers: nobody is HIGH for them, and nobody VERY_HIGH.
   const waiting = days === undefined;
-  const forNumbers = plays ? 0 : waiting ? Math.min(weighed, CLASS_FROM.ELEVATED) : weighed;
   const forCsrep = distrusted ? under(trust, DISTRUST) : doubt ? under(stat!, STATS_DOUBT) : 0;
+  // The person's rule of 2026-12-22: anything red on csst.at is HIGH at least. Without its colour, by where it draws the line,
+  // unless the colour is missing for want of matches.
+  const red = Object.values(tones).includes("red")
+    || (!few && ((!tones.preaim && preaim !== null && preaim <= PREAIM_RED_DEG) || (!tones.ttd && ttd !== null && ttd <= TTD_RED_MS)));
+  const forNumbers = plays ? 0 : waiting ? Math.min(weighed, CLASS_FROM.ELEVATED) : red ? Math.max(weighed, CLASS_FROM.HIGH - forCsrep) : weighed;
   const score = Math.min(!waiting ? 100 : (distrusted ? CLASS_FROM.VERY_HIGH : CLASS_FROM.HIGH) - 1, forNumbers + forCsrep);
   const worth = (points: number) => (points ? { points } : {});
 
@@ -138,7 +142,7 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
   if (nothing) steps.push({ tone: "plain", text: "На csst.at нет статистики" });
   else if (!raised) steps.push(forNumbers ? { tone: "plain", text: `${list}: ${lack || "чуть выше обычного"}`, points: forNumbers } : { tone: "ok", text: "Цифры обычные" });
   else {
-    steps.push({ tone: "bad", text: `${list}: ${lack || (raw >= CLASS_FROM.VERY_HIGH ? "запредельные цифры" : raw >= CLASS_FROM.HIGH ? "сильные цифры" : "цифры выше обычного")}`, ...worth(forNumbers) });
+    steps.push({ tone: "bad", text: `${list}: ${lack || (raw >= CLASS_FROM.VERY_HIGH ? "запредельные цифры" : raw >= CLASS_FROM.HIGH ? "сильные цифры" : red ? "есть запредельная цифра" : "цифры выше обычного")}`, ...worth(forNumbers) });
     steps.push(days === undefined ? { tone: "plain", text: p.csst && !p.csst.faceitPending ? "Когда играл на FACEIT, неизвестно" : "Про FACEIT csst.at ещё не ответил" }
       : days === null ? { tone: "bad", text: "На FACEIT не играет" }
       : plays ? { tone: "ok", text: `Играл на FACEIT: последний матч ${agoDays(days)}` }

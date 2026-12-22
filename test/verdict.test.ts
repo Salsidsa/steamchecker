@@ -70,7 +70,7 @@ describe("verdictOf", () => {
     expect(cls(strong({ reactionMs: 430, tones: undefined }))).toBe("HIGH");
     expect(cls(strong({ reactionMs: 520, tones: {} }))).toBe("ELEVATED");
     expect(cls(csst({ reactionMs: 350 }))).toBe("HIGH");
-    expect(judge(csst({ aim: 95, tones: { aim: "red" } })).score).toBe(30);
+    expect(judge(csst({ aim: 95, tones: { aim: "red" } })).score).toBe(45);
   });
 
   it("is fine with strong numbers of somebody who played FACEIT in the last four months, as shown", () => {
@@ -96,9 +96,15 @@ describe("verdictOf", () => {
     expect(cls(red, null)).toBe("VERY_HIGH");
     // One such number among ordinary ones isn't enough: a player of 2026-12-22, preaim 6.4 with aim 81 and TTD 580.
     expect(cls(csst({ aim: 81.3, preaim: 6.37, reactionMs: 580, tones: { preaim: "red" } }), csrep(82, { statisticalTrust: 79 }))).toBe("HIGH");
-    // But it is enough to be raised: another of that day, never on FACEIT.
+    // But anything red on csst.at is high at least: another of that day, never on FACEIT.
     const preaim = judge(csst({ aim: 81.1, preaim: 6.26, reactionMs: 570, tones: { preaim: "red" } }), csrep(100));
-    expect([preaim.classification, preaim.score]).toEqual(["ELEVATED", 22]);
+    expect([preaim.classification, preaim.score]).toEqual(["HIGH", 45]);
+    expect(preaim.steps[0]).toEqual({ tone: "bad", text: "preaim 6,3°: есть запредельная цифра", points: 45 });
+    expect(cls(csst({ aim: 90, tones: { aim: "red" } }))).toBe("HIGH");
+    expect(cls(csst({ preaim: 6.26 }))).toBe("HIGH"); // not coloured, though it would be
+    expect(cls(csst({ preaim: 6.26, tones: { preaim: "orange" } }))).toBe("ELEVATED");
+    expect(cls(csst({ preaim: 6.26, tones: { preaim: "red" }, faceitLastMatch: daysAgo(30) }))).toBe("NORMAL");
+    expect(cls(csst({ preaim: 6.26, tones: { preaim: "red" }, faceitPending: true }))).toBe("ELEVATED");
     expect(cls(csst({ aim: 40, reactionMs: 360, tones: { reaction: "red" } }))).toBe("HIGH");
     expect(cls({ ...red, faceitLastMatch: daysAgo(2) })).toBe("NORMAL");
   });
@@ -126,7 +132,7 @@ describe("verdictOf", () => {
     const rising = (scores: number[], step: number) => scores.slice(1).forEach((s, i) => { expect(s).toBeGreaterThanOrEqual(scores[i]); expect(s - scores[i]).toBeLessThanOrEqual(step); });
     rising(Array.from({ length: 41 }, (_, i) => score(csst({ aim: 60 + i }))), 3);
     rising(Array.from({ length: 351 }, (_, i) => score(csst({ reactionMs: 600 - i }))), 1);
-    rising(Array.from({ length: 81 }, (_, i) => score(csst({ preaim: 10 - i / 10 }))), 2);
+    rising(Array.from({ length: 81 }, (_, i) => score(csst({ preaim: 10 - i / 10, tones: { preaim: "orange" } }))), 2);
     rising(Array.from({ length: 80 }, (_, i) => score(csst(), csrep(79 - i))), 1);
     expect([score(csst(), csrep(79)), score(csst(), csrep(0)), score(csst(), csrep(99, { statisticalTrust: 0 }))]).toEqual([45, 65, 40]);
   });

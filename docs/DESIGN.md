@@ -256,7 +256,7 @@ The class every page shows and the siren goes by. The rule looks at csst.at's nu
 The score, 0 to 100, is what aim, time to damage and preaim are worth plus what CSRep's doubt is worth.
 
 - Numbers go by `CURVES`: nothing up to where good professionals are, then points in straight lines, so no small difference moves a player far. One number beyond professionals makes HIGH at most; VERY_HIGH takes several, or CSRep's doubt with them. Numbers are compared as shown, and 0 is no measurement.
-- csst.at's own colour (`CsstSummary.tones`) sets a least number of points (`COLOURED`). It gives none to numbers of a few matches; those count, but for less (`FEW_MATCHES`).
+- csst.at's own colour (`CsstSummary.tones`) sets a least number of points (`COLOURED`). Anything red there is HIGH at least (the person's rule), unless FACEIT explains it; the points for numbers are raised to make 45 in all, so a red number and a small doubt don't add up to VERY_HIGH. It gives no colour to numbers of a few matches; those count, but for less (`FEW_MATCHES`).
 - A FACEIT match within 4 months (134 days, the last one shown as "4 мес") takes the points for numbers away. A last match longer ago is marked for everybody. While csst.at hasn't said about FACEIT, or gives a rating without a date, numbers are worth at most 20, nobody is VERY_HIGH, and nobody HIGH but for a low trust.
 - CSRep's trust under 80 is 45 to 65, so HIGH by itself and never VERY_HIGH; a doubt about the statistics alone 25 to 40.
 
