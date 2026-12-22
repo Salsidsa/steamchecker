@@ -69,10 +69,11 @@ mark.red { background: var(--sus); }
 
 /* The pictures have a strip of their own on top, so they never stand among the numbers. It takes what height is left over. */
 .banner { position: relative; flex: 1 1 60px; min-height: 40px; max-height: 96px; overflow: hidden; background: color-mix(in srgb, var(--win) 80%, transparent); }
-.banner .mapart { position: absolute; left: 10px; top: 3px; width: 48%; height: calc(100% - 6px); }
-/* Rings of text rising from the strip's lower edge, half of each in sight, side by side. */
-.suns { position: absolute; right: 118px; top: 3px; height: 100%; display: flex; gap: 6px; }
-.suns .rings { height: 200%; aspect-ratio: 1; }
+.banner .mapart { position: absolute; left: 10px; top: 3px; width: 42%; height: calc(100% - 6px); }
+/* Rings of text rising from the strip's lower edge, half of each in sight, side by side between the word and the count. They grow
+   with the strip's height: one that has no room beside the others wraps to a line below, out of sight. */
+.suns { position: absolute; left: calc(42% + 20px); right: 112px; top: 3px; height: 100%; display: flex; flex-wrap: wrap; justify-content: space-evenly; align-content: flex-start; overflow: hidden; }
+.suns .rings { flex: none; height: 200%; aspect-ratio: 1; }
 .banner p { position: absolute; right: 10px; top: 0; bottom: 0; margin: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-end; gap: 6px;
             font: 500 11px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
 .banner b { font-weight: 500; color: var(--ink); }
@@ -239,13 +240,11 @@ ol.why li::before { content: counter(step); }
 @media (max-height: 740px) { .banner { flex-basis: 40px; } }
 @media (max-height: 719px) { .row { height: 28px; } }
 @media (max-width: 700px) {
-  .banner { flex-basis: 56px; min-height: 56px; }
-  .banner .mapart { width: 46%; }
-  .suns { right: 104px; }
-  .suns .rings + .rings { display: none; }
+  .banner { flex-basis: 56px; min-height: 56px; max-height: 56px; }
   .cells, .cells.two { grid-template-columns: minmax(0, 1fr); }
   .cells section + section { border: 0; border-top: 1px solid var(--line); }
   .who nav { margin-left: 0; }
 }
+@media (max-width: 470px) { .suns { display: none; } }
 @media (max-width: 600px) { .menubar .when { display: none; } }
 @media (prefers-reduced-motion: reduce) { .drawn .at, .drawn .bar, .awake .VERY_HIGH .fill { animation: none; } }
