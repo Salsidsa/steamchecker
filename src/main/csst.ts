@@ -95,7 +95,7 @@ function read(steamId: string, html: string): CsstPage {
  * The page as fetched, with its gaps filled from the same page as a browser window showed it. Never the other way round:
  * the window's stats carry extra numbers the browser adds (the comparison with pros).
  */
-function fillGaps(fetched: CsstPage, shown: CsstPage): CsstPage {
+export function fillGaps(fetched: CsstPage, shown: CsstPage): CsstPage {
   const { faceitPending, tones, ...numbers } = fetched.summary ?? {};
   const known = Object.fromEntries(Object.entries(numbers).filter(([, v]) => v !== null && v !== undefined));
   return {

@@ -2,7 +2,7 @@
   "name": "steamchecker",
   "productName": "SteamChecker",
   "private": true,
-  "version": "1.1.9",
+  "version": "1.1.10",
   "description": "CS2 overlay: checks the players of your match on csrep.gg and csst.at (fork of CS2Clean).",
   "author": "SteamChecker (fork of CS2Clean)",
   "homepage": "https://github.com/Salsidsa/steamchecker",

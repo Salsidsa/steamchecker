@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardOf, type Board } from "../src/renderer/board/model";
+import { linksOf, boardOf, type Board } from "../src/renderer/board/model";
 import type { AppState, CsrepSummary, LobbyRow } from "../src/shared/types";
 import { BLATANT, STRONG, summary } from "./sources";
 
@@ -102,7 +102,7 @@ describe("boardOf", () => {
   it("tags the person, friends, and who plays together", () => {
     const b = board([row(0), row(1, { friend: true, groupId: "b" }), row(2, { groupId: "a" }), row(3, { groupId: "b" }), row(4, { groupId: "a" }), row(5, { groupId: "alone" }), row(6, { via: "manual" })]);
     const of = (name: string) => b.players.find((p) => p.name === name)!;
-    expect(["p0", "p1", "p2", "p3", "p4", "p5"].map((n) => of(n).tags)).toEqual([["вы"], ["друг", "пати 1"], ["пати 2"], ["пати 1"], ["пати 2"], []]);
+    expect(["p0", "p1", "p2", "p3", "p4", "p5"].map((n) => of(n).tags)).toEqual([["вы"], ["друг", "пати"], ["пати"], ["пати"], ["пати"], []]);
     expect(["p0", "p1", "p2", "p5"].map((n) => of(n).mates.map((m) => m.name))).toEqual([[], ["p3"], ["p4"], []]);
     expect(of("p1").mates[0].id).toBe(of("p3").id);
   });
@@ -128,5 +128,17 @@ describe("boardOf", () => {
     const b = board([row(3, { via: "manual" })], { match: null });
     expect([b.map, b.mode, b.players.length]).toEqual(["Проверенные", "", 1]);
     expect(board([], { match: null }).map).toBe("Матча нет");
+  });
+});
+
+describe("linksOf", () => {
+  const list = board([row(0), row(1, { groupId: "a" }), row(2), row(3, { groupId: "a" }), row(4, { groupId: "a" }), row(5, { groupId: "b" })]).players;
+  const of = (name: string) => { const l = linksOf(list, list.find((p) => p.name === name)!.id); return list.map((p) => l[p.id] ?? "").join(","); };
+
+  it("joins a party from its first player to its last, past whoever is between", () => {
+    expect(list.map((p) => p.name)).toEqual(["p1", "p2", "p3", "p4", "p5", "p0"]);
+    expect(of("p3")).toBe("top,pass,mid,end,,");
+    expect([of("p2"), of("p5")]).toEqual([",,,,,", ",,,,,"]); // alone
+    expect(linksOf(list, null)).toEqual({});
   });
 });

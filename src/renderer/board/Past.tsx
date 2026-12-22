@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { AppState, PastMatchSummary, PastMatchView } from "../../shared/types";
 import { mapName } from "../brand";
 import { readPast } from "../web-bridge";
-import { Clock, Dossier, Page, Rings, usePicked, Word } from "./Board";
+import { Clock, Dossier, Page, Rings, Tags, useParty, usePicked, Word } from "./Board";
 import { GAME, pastOf, USUAL, whenText, type PastBoard, type PastPlayer, type PastTeam } from "./past-model";
 
 const POLL_MS = 3000;
@@ -25,12 +25,12 @@ export const PastList = ({ list, onOpen }: { list: PastMatchSummary[]; onOpen: (
 
 const Was = ({ text }: { text: string | null }) => text && <span className="was">{text}</span>;
 
-function Row({ x, full, picked, mate, onPick }: { x: PastPlayer; full: boolean; picked: boolean; mate: boolean; onPick: (id: string) => void }) {
+function Row({ x, full, picked, mate, join, onPick, onParty }: { x: PastPlayer; full: boolean; picked: boolean; mate: boolean; join: string; onPick: (id: string) => void; onParty: (id: string | null) => void }) {
   const { p } = x;
   return (
-    <button type="button" className={`row ${p.show}${mate ? " mate" : ""}`} aria-pressed={picked} title={[p.word, p.note].filter(Boolean).join(". ")} onClick={() => onPick(p.id)}>
+    <button type="button" className={`row ${p.show}${mate ? " mate" : ""}${join}`} aria-pressed={picked} title={[p.word, p.note].filter(Boolean).join(". ")} onClick={() => onPick(p.id)}>
       <span className="fill" />
-      <span className="nm">{p.name}{p.tags.map((t) => <i key={t}>{t}</i>)}</span>
+      <span className="nm">{p.name}<Tags p={p} onParty={onParty} /></span>
       {full && GAME.map((label, i) => <span key={label} className="n">{x.game?.[i] ?? "–"}</span>)}
       {x.usual.map((c) => <span key={c.label} className={c.marked ? "n hit" : "n"}><Was text={c.was} /><span className="v">{c.text}</span></span>)}
       <b className="tag"><Was text={x.score.was} />{x.score.text}</b>
@@ -48,13 +48,13 @@ const Heads = ({ full }: { full: boolean }) => (
 function Teams({ b, back }: { b: PastBoard; back: () => void }) {
   const players = useMemo(() => b.teams.flatMap((t) => t.players.map((x) => x.p)), [b]);
   const worst = players.reduce((w, x, i) => (!x.tags.includes("вы") && (x.score ?? -1) > (players[w].score ?? -1) ? i : w), 0);
-  const { p, at, loud, pick } = usePicked(players, worst);
+  const { p, at, loud, pick } = usePicked(players, worst), { join, onParty } = useParty(players);
   const team = (t: PastTeam, i: number) => (
     <section className="win list" key={t.name}>
       <h2>{t.name}{t.won && <em className="won">победа</em>}<span>{t.score}</span></h2>
       <div className="in"><div className={b.full ? "rows" : "rows plain"}>
         {i === 0 && <Heads full={b.full} />}
-        {t.players.map((x) => <Row key={x.p.id} x={x} full={b.full} picked={x.p.id === p.id} mate={p.mates.some((m) => m.id === x.p.id)} onPick={pick} />)}
+        {t.players.map((x) => <Row key={x.p.id} x={x} full={b.full} picked={x.p.id === p.id} mate={p.mates.some((m) => m.id === x.p.id)} join={join(x.p.id)} onPick={pick} onParty={onParty} />)}
       </div></div>
     </section>
   );

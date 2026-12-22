@@ -34,7 +34,7 @@ export class EncounterBook {
     const ids = m.players.flatMap((p) =>
       p.steamId && STEAM64_RE.test(p.steamId) && !p.isLocal && p.steamId !== m.localSteamId && p.via !== "profile" ? [p.steamId] : []);
     if (ids.length === 0) return;
-    if (!this.current || !this.isCurrent(this.current, m.map, ids)) this.current = { map: m.map, at: this.now(), players: new Set() };
+    if (!this.current || !this.isCurrent(this.current, m.map, ids, new Set(m.players.flatMap((p) => (p.friend && p.steamId ? [p.steamId] : []))))) this.current = { map: m.map, at: this.now(), players: new Set() };
     const { at, players } = this.current;
     const fresh = ids.filter((id) => !players.has(id));
     if (fresh.length === 0) return;
@@ -59,11 +59,13 @@ export class EncounterBook {
     return earlier.length ? { times: earlier.length, last: Math.max(...earlier) } : null;
   }
 
-  private isCurrent(c: CurrentMatch, map: string | null, ids: string[]): boolean {
+  /** By the strangers in it, when there are any: friends go from one match to the next together. */
+  private isCurrent(c: CurrentMatch, map: string | null, ids: string[], friends: ReadonlySet<string>): boolean {
     if (c.map && map && c.map !== map) return false;
     if (this.now() - c.at > SAME_MATCH_MS) return false;
-    const shared = ids.filter((id) => c.players.has(id)).length;
-    return shared * 2 >= Math.min(ids.length, c.players.size);
+    const now = ids.filter((id) => !friends.has(id)), before = [...c.players].filter((id) => !friends.has(id));
+    if (!now.length || !before.length) return ids.some((id) => c.players.has(id));
+    return now.filter((id) => c.players.has(id)).length * 2 >= Math.min(now.length, before.length);
   }
 
   private load(): void {

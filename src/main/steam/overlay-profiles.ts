@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { LogTailer, type StatusWatcher } from "./console-log";
 
 const OPENED = /\bCreatingView \d+ .*?\burl:(https:\/\/steamcommunity\.com\/(?:profiles|id)\/[^\s/]+\/?)/;
-const VIEW = /^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] CreatingView \d+ .*?\bpopup:(\d+)/;
+const VIEW = /^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] CreatingView (\d+) .*?\bpopup:(\d+)/;
 const POLL_MS = 1000;
 /** Tabs opened this soon after their window (ms) may be its old ones. */
 const RESTORE_MS = 2000;
@@ -28,14 +28,19 @@ export const webhelperLog = (steamDir: string): string => join(steamDir, "logs",
 class OpenedTabs {
   private readonly windows = new Map<string, number>();
   private readonly profiles = new Set<string>();
+  private lastView = 0;
 
   /** The profile the person opened with this line; null for any other line. */
   read(line: string): string | null {
     const view = VIEW.exec(line);
     if (!view) return null;
-    const at = Date.parse(view[1].replace(" ", "T")), url = profileOpened(line);
-    const since = this.windows.get(view[2]) ?? at;
-    this.windows.set(view[2], since);
+    const at = Date.parse(view[1].replace(" ", "T")), url = profileOpened(line), n = Number(view[2]);
+    // Views are numbered on from the start of Steam's browser. A number no higher than the last is another run of it, which
+    // gives its windows the same numbers as the run before.
+    if (n <= this.lastView) this.windows.clear();
+    this.lastView = n;
+    const since = this.windows.get(view[3]) ?? at;
+    this.windows.set(view[3], since);
     if (!url) return null;
     const known = this.profiles.has(url);
     this.profiles.add(url);

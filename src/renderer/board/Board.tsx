@@ -11,7 +11,7 @@ import { useClicks } from "../art/clicks";
 import { useAwakeWhileUsed, usePainter } from "../art/loop";
 import { asciiWord, ditherField, textRings, type Painter } from "../art/text-art";
 import { HINTS } from "../brand";
-import type { Board, Player, Stat } from "./model";
+import { linksOf, PARTY, type Board, type Player, type Stat } from "./model";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -74,12 +74,23 @@ function Value({ s }: { s: Stat }) {
 
 const withMates = (p: Player) => p.mates.length ? `В пати с ${p.mates.map((m) => m.name).join(", ")}` : "";
 
+/** The marks after a name. Pointing at "пати" joins its players with a line. */
+export const Tags = ({ p, onParty }: { p: Player; onParty: (id: string | null) => void }) => p.tags.map((x) => (
+  <i key={x} {...(x === PARTY ? { className: "pt", onPointerEnter: () => onParty(p.id), onPointerLeave: () => onParty(null) } : {})}>{x}</i>
+));
+
+/** The party pointed at: for each row, the piece of the joining line it draws, as a class. */
+export function useParty(players: Player[]): { join: (id: string) => string; onParty: (id: string | null) => void } {
+  const [id, onParty] = useState<string | null>(null), links = linksOf(players, id);
+  return { join: (x) => (links[x] ? ` link ${links[x]}` : ""), onParty };
+}
+
 /** A player in one line. What the numbers are is said once, above the list. */
-function Row({ p, picked, mate, onPick }: { p: Player; picked: boolean; mate: boolean; onPick: (id: string) => void }) {
+function Row({ p, picked, mate, join, onPick, onParty }: { p: Player; picked: boolean; mate: boolean; join: string; onPick: (id: string) => void; onParty: (id: string | null) => void }) {
   return (
-    <button type="button" className={`row ${p.show}${mate ? " mate" : ""}`} aria-pressed={picked} title={[p.note, withMates(p)].filter(Boolean).join(". ") || undefined} onClick={() => onPick(p.id)}>
+    <button type="button" className={`row ${p.show}${mate ? " mate" : ""}${join}`} aria-pressed={picked} title={[p.note, withMates(p)].filter(Boolean).join(". ") || undefined} onClick={() => onPick(p.id)}>
       <span className="fill" />
-      <span className="nm">{p.name}{p.tags.map((x) => <i key={x}>{x}</i>)}</span>
+      <span className="nm">{p.name}<Tags p={p} onParty={onParty} /></span>
       {p.show === "UNKNOWN" ? <span className="ask">Откройте его профиль из таблицы счёта</span> : p.stats.map((s) => <Value key={s.label} s={s} />)}
       <b className="tag">{p.word}</b>
       <span className="score">{p.score}</span>
@@ -188,7 +199,7 @@ export function usePicked(players: Player[], first = 0): Picked {
 
 /** The map's name in characters with rings of text beside it, the list, a line for each player, and under it the picked one's dossier, as wide. */
 export function Lobby({ b, picked }: { b: Board; picked: Picked }) {
-  const card = useRef<HTMLElement>(null), { p, at, loud, pick } = picked;
+  const card = useRef<HTMLElement>(null), { p, at, loud, pick } = picked, { join, onParty } = useParty(b.players);
   const open = (id: string) => {
     pick(id);
     // In a small window the dossier under the list is out of sight.
@@ -205,7 +216,7 @@ export function Lobby({ b, picked }: { b: Board; picked: Picked }) {
         <h2>лобби{b.mode && <em>{b.mode}</em>}<span>{b.sum}</span></h2>
         <div className="in">
           <div className="rows"><div className="cols" aria-hidden="true"><span className="first">Игрок</span>{COLUMNS.map((x) => <span key={x}>{x}</span>)}<span className="last">Подозрение</span><span className="last">Баллы</span></div>
-            {b.players.map((x) => <Row key={x.id} p={x} picked={x.id === p.id} mate={p.mates.some((m) => m.id === x.id)} onPick={open} />)}</div>
+            {b.players.map((x) => <Row key={x.id} p={x} picked={x.id === p.id} mate={p.mates.some((m) => m.id === x.id)} join={join(x.id)} onPick={open} onParty={onParty} />)}</div>
         </div>
       </section>
       <aside className={p.show === "VERY_HIGH" ? "win card bad" : "win card"} ref={card}>

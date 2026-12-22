@@ -35,12 +35,12 @@ export function couldBe(m: LeetifyMatch, past: PastMatch): boolean {
   return m.map_name === past.map && end >= past.at && end <= past.at + LONGEST_MS;
 }
 
-/** At least half of the players we saw are on it. */
-export function hasPlayers(b: Scoreboard, past: PastMatch): boolean {
-  const seen = past.then.filter((r) => r.steamId && r.steamId !== past.localSteamId && !r.isLocal && !r.via).map((r) => r.steamId!);
-  const there = new Set(b.lines.map((l) => l.steamId));
-  const found = seen.filter((id) => there.has(id)).length;
-  return found > 0 && found * 2 >= seen.length;
+/** How many of the players we saw are on it; 0 when that is under half. Friends play the next match too, so strangers count when there are any. */
+export function sharedPlayers(b: Scoreboard, past: PastMatch): number {
+  const all = past.then.filter((r) => r.steamId && r.steamId !== past.localSteamId && !r.isLocal && !r.via), strangers = all.filter((r) => !r.friend);
+  const seen = strangers.length ? strangers : all, there = new Set(b.lines.map((l) => l.steamId));
+  const found = seen.filter((r) => there.has(r.steamId!)).length;
+  return found * 2 >= seen.length ? found : 0;
 }
 
 /** The match's scoreboard; "none" when Leetify doesn't have it (yet), "key" when it wants an API key. Other trouble is thrown. */
@@ -50,14 +50,17 @@ export async function findScoreboard(leetify: Pick<LeetifyClient, "apiKey" | "ma
   const known = past.then.filter((r) => r.steamId && r.detail?.source === "leetify").map((r) => r.steamId!);
   const tried = new Set<string>();
   for (const id of [...new Set([...(local ? [local] : []), ...known])].slice(0, ASKED)) {
+    let best: Scoreboard | null = null, most = 0, off = Infinity;
     try {
       for (const m of await leetify.matches(id)) {
         if (!couldBe(m, past) || (m.id && tried.has(m.id))) continue;
         if (m.id) tried.add(m.id);
         let b = toScoreboard(m);
         if ((!b || b.lines.length < 6) && m.id) b = toScoreboard(await leetify.match(m.id));
-        if (b && hasPlayers(b, past)) return b;
+        const shared = b ? sharedPlayers(b, past) : 0, away = Math.abs(Date.parse(m.finished_at!) - past.seenAt);
+        if (shared > most || (shared > 0 && shared === most && away < off)) [best, most, off] = [b, shared, away];
       }
+      if (best) return best;
     } catch (e) {
       if (e instanceof LeetifyError && e.kind === "invalid-key") return "key";
       if (!(e instanceof LeetifyError && e.kind === "not-found")) throw e;

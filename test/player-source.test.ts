@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { askEach, dataOf, missed, NOTHING, WatchedSource, type PlayerAnswer, type PlayerSource, type SourceStatus } from "../src/main/player-source";
+import { askEach, dataOf, missed, NOTHING, WatchedSource, type PlayerAnswer, type PlayerSource, type SourceStatus, SparingSource } from "../src/main/player-source";
 import { fakeSource } from "./sources";
 
 const ID = (n: number) => String(76561198000000000n + BigInt(n));
@@ -147,5 +147,18 @@ describe("WatchedSource", () => {
     expect(throwing.seen).toEqual([{ state: "unavailable", detail: "boom" }]);
     const forgetful = watch({ enabled: true, lookup: async () => new Map() });
     expect((await forgetful.source.lookup([ID(1)])).get(ID(1))).toMatchObject({ kind: "missed", reason: "broken" });
+  });
+});
+
+describe("SparingSource", () => {
+  it("asks about a few players at a time, and says the site is busy for the rest", async () => {
+    let now = 0;
+    const asked: string[][] = [], source = { enabled: true, lookup: async (ids: string[]) => { asked.push(ids); return new Map(ids.map((id) => [id, NOTHING])); } };
+    const s = new SparingSource(source, 2, 1000, () => now);
+    expect([...(await s.lookup(["a", "b", "c"])).values()].map((x) => x.kind)).toEqual(["nothing", "nothing", "missed"]);
+    await s.lookup(["c"]);
+    now = 1000;
+    await s.lookup(["c"]);
+    expect(asked).toEqual([["a", "b"], ["c"]]);
   });
 });

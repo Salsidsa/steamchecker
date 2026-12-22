@@ -82,6 +82,49 @@ describe("MatchHistory", () => {
     expect(h.summaries).toHaveLength(2);
   });
 
+  it("is another match with the same party on the same map, however few strangers were seen", () => {
+    const h = make(), party = [0, 1, 2, 3, 4].map((n) => row(n, { friend: n > 0 }));
+    h.record(match(), [...party, ...rows(5, 6, 7, 8)]);
+    h.next();
+    now += HOUR;
+    h.record(match(), party);
+    h.record(match(), [...party, ...rows(15, 16, 17, 18)]);
+    h.next();
+    expect(h.summaries).toHaveLength(2);
+  });
+
+  it("keeps who left when the match goes on after a reconnect, and doesn't begin with a guess", () => {
+    const h = make();
+    h.record(match(), [row(0), row(40, { via: "profile" })]);
+    h.next();
+    expect(h.summaries).toEqual([]);
+    h.record(match(), rows(0, 1, 2, 3, 4, 5));
+    h.next();
+    now += 5 * MIN;
+    for (let i = 0; i < 2; i++) h.record(match(), rows(0, 1, 2, 3, 4));
+    h.next();
+    expect(h.summaries).toHaveLength(1);
+    expect(h.open(h.summaries[0].id)!.then.map((r) => r.name)).toEqual(["p0", "p1", "p2", "p3", "p4", "p5"]);
+  });
+
+  it("keeps the numbers csst.at's page hadn't loaded this time", async () => {
+    const h = make();
+    h.record(match(), [row(0), row(1, { csst: { ...csst(98), preaim: 6, faceitPending: false, tones: { aim: "red" } } as unknown as CsstSummary })]);
+    h.next();
+    now += 7 * HOUR;
+    lookup.mockImplementationOnce(async (ids) => ids.map((steamId) => ({ steamId, classification: null, totalMatches: 0, csrep, csst: { aim: null, preaim: null, reactionMs: null, faceitLastMatch: null, faceitPending: true, tones: {} }, recheckAfterMs: MIN }) as unknown as LobbyAnswer));
+    h.open(h.summaries[0].id);
+    await settle();
+    const got = h.open(h.summaries[0].id)!.now[ID(1)];
+    expect(got.row.csst).toMatchObject({ aim: 98, preaim: 6, faceitPending: false, tones: { aim: "red" } });
+    expect(got.due).toBe(now + MIN);
+    lookup.mockClear();
+    now += MIN;
+    h.open(h.summaries[0].id);
+    await settle();
+    expect(lookup).toHaveBeenCalled(); // the rest of the answer
+  });
+
   it("keeps a player's numbers while they are being asked for again", () => {
     const h = make();
     h.record(match(), [row(0), row(1)]);
@@ -191,6 +234,13 @@ describe("findScoreboard", () => {
     const wrong = [game({ map_name: "de_nuke" }), game({ finished_at: new Date(T - MIN).toISOString() }), game({ finished_at: new Date(T + 5 * HOUR).toISOString() }), strangers];
     expect(await findScoreboard(api(wrong), past())).toBe("none");
     expect(await findScoreboard(api([...wrong, game()]), past())).toMatchObject({ scores: { 2: 13, 3: 4 } });
+  });
+
+  it("takes the right one of a party's two matches on the map, and neither when the right one isn't there", async () => {
+    const party = rows(0, 1, 2, 3, 4).map((r) => ({ ...r, friend: !r.isLocal })), mine = past({ then: [...party, ...rows(5, 6, 7, 8)] });
+    const later = game({ id: "g3", finished_at: new Date(T + 100 * MIN).toISOString(), team_scores: [{ team_number: 2, score: 1 }], stats: all.map((s, i) => (i < 5 ? s : { ...s, steam64_id: ID(100 + i) })) });
+    expect(await findScoreboard(api([later, game()]), mine)).toMatchObject({ scores: { 2: 13 } });
+    expect(await findScoreboard(api([later]), mine)).toBe("none");
   });
 
   it("asks for the whole match when the list has one line of it", async () => {

@@ -471,6 +471,25 @@ describe("SteamSource before CS2's game-state feed has said anything", () => {
   /** What Steam's list still holds six minutes after the last match: its players, and ourselves. */
   const lastMatch = () => [0, 1, 2, 3].map((n) => E(n, now() - 360));
 
+  it("goes over to the next match's players without the game-state feed, CS2 started after the app", async () => {
+    let up = false, list: CoplayEntry[] = [];
+    const { src, matches } = make(() => list, { running: () => up });
+    src.start();
+    await vi.advanceTimersByTimeAsync(12_000);
+    up = true;
+    await vi.advanceTimersByTimeAsync(60_000);
+    const group = (from: number) => Array.from({ length: 9 }, (_, i) => E(from + i, now()));
+    list = group(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(matches.at(-1)!.players.some((p) => p.steamId === E(1, 0).steamId)).toBe(true);
+    await vi.advanceTimersByTimeAsync(50 * 60_000);
+    list = [...list, ...group(11)];
+    await vi.advanceTimersByTimeAsync(60_000);
+    const ids = matches.at(-1)!.players.map((p) => p.steamId);
+    expect([ids.includes(E(1, 0).steamId), ids.includes(E(11, 0).steamId), ids.includes(E(19, 0).steamId)]).toEqual([false, true, true]);
+    src.stop();
+  });
+
   it("shows no match, and nothing left of the last one, while CS2 isn't running", async () => {
     const { src, matches, problems, scans } = make(lastMatch, { running: () => false });
     src.start();
@@ -845,6 +864,7 @@ describe("SteamSource: who is missing, and who is a friend", () => {
     const { src, post, wait, last } = make(listed(8));
     expect(src.hasRoomFor(id(50))).toBe(false); // no match yet
     post({ map: "de_mirage", mode: "competitive", phase: "warmup" });
+    expect(src.hasRoomFor(id(50))).toBe(false); // nobody is listed yet: any place is free
     await wait(50);
     expect(src.hasRoomFor(ME)).toBe(false);
     expect(src.hasRoomFor(id(1))).toBe(false);

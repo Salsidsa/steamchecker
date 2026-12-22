@@ -46,8 +46,9 @@ describe("watchOverlayProfiles", () => {
   it("leaves out the tabs Steam opens again by itself in a new overlay window, seen before the app started or since", async () => {
     // 2026-12-22: CS2 was started again, and a player of the match before took an empty place in the new one's list.
     dir = mkdtempSync(join(tmpdir(), "webhelper-"));
+    let views = 8;
     const file = join(dir, "webhelper.txt"), profile = (n: number) => `https://steamcommunity.com/profiles/7656119800000000${n}/`;
-    const view = (time: string, popup: number, url: string) => `[2026-12-22 ${time}] CreatingView 9 browser:65536 popup:${popup} url:${url}\r\n`;
+    const view = (time: string, popup: number, url: string) => `[2026-12-22 ${time}] CreatingView 9 browser:65536 popup:${popup} url:${url}\r\n`.replace("View 9", `View ${++views}`);
     writeFileSync(join(dir, "webhelper.previous.txt"), view("00:10:00", 1, profile(1)));
     writeFileSync(file, view("04:14:11", 2, profile(2)));
     const opened = vi.fn(), w = watchOverlayProfiles(file, opened);
@@ -60,6 +61,10 @@ describe("watchOverlayProfiles", () => {
     await w.poll();
     expect(opened.mock.calls).toEqual([[profile(3)], [profile(2)]]);
     appendFileSync(file, view("05:30:00", 4, profile(3)));
+    await w.poll();
+    expect(opened).toHaveBeenCalledTimes(2);
+    // Steam's browser was started again: it counts from the start, and window 3 is another one.
+    appendFileSync(file, view("09:00:00", 3, profile(1)).replace(/View \d+/, "View 4") + view("09:00:00", 3, profile(2)).replace(/View \d+/, "View 5"));
     await w.poll();
     expect(opened).toHaveBeenCalledTimes(2);
     w.stop();

@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, existsSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import { verdictOf } from "../shared/verdict";
 import type { LobbyRow, MatchState, PastMatch, PastMatchSummary, PastMatchView, Scoreboard } from "../shared/types";
+import { fillGaps } from "./csst";
 import { isCounted } from "./encounters";
 import type { LobbyAnswer } from "./lobby";
 import { logLine, warn } from "./logger";
@@ -39,7 +40,8 @@ export interface HistoryDeps {
   now?: () => number;
 }
 
-const others = (m: PastMatch): string[] => m.then.flatMap((r) => (r.steamId && !r.isLocal && r.steamId !== m.localSteamId && !r.via ? [r.steamId] : []));
+/** Friends go from one match to the next together: only strangers tell matches apart. */
+const strangers = (m: PastMatch): string[] => m.then.flatMap((r) => (r.steamId && !r.isLocal && r.steamId !== m.localSteamId && !r.via && !r.friend ? [r.steamId] : []));
 /** Everything the sites have on the player was there. */
 const complete = (r: LobbyRow | undefined): boolean => r?.status === "ok" && !!r.csst && !!r.csrep;
 
@@ -90,7 +92,7 @@ export class MatchHistory {
 
   /** The match going on, as it is shown now. Called on every change of the app's state. */
   record(m: MatchState, rows: LobbyRow[]): void {
-    if (!isCounted(m.mode) || !rows.some((r) => r.steamId && !r.isLocal && r.steamId !== m.localSteamId)) return;
+    if (!isCounted(m.mode) || !rows.some((r) => r.steamId && !r.isLocal && r.steamId !== m.localSteamId && !r.via)) return;
     const at = this.now;
     if (!this.current) {
       this.current = { id: String(at), map: m.map, mode: m.mode, at, seenAt: at, localSteamId: m.localSteamId, then: [], now: {}, board: null };
@@ -101,18 +103,26 @@ export class MatchHistory {
     c.seenAt = at;
     c.localSteamId = m.localSteamId ?? c.localSteamId;
     // A player whose numbers are being asked for again keeps the ones they had.
-    c.then = rows.map((r) => (r.status !== "ok" && before.get(r.steamId)?.status === "ok" ? before.get(r.steamId)! : r));
+    const there = new Set(rows.map((r) => r.steamId));
+    c.then = [...rows.map((r) => (r.status !== "ok" && before.get(r.steamId)?.status === "ok" ? before.get(r.steamId)! : r)), ...c.then.filter((r) => this.left(r, there))];
     this.joinPrevious(c);
     this.matches.length = Math.min(this.matches.length, KEEP + 1); // twenty besides the one going on
     this.saveSoon();
+  }
+
+  /** They were in the match and no longer are. A guess that is gone was wrong. */
+  private left(r: LobbyRow, there: ReadonlySet<string | null>): boolean {
+    return !!r.steamId && !r.via && !there.has(r.steamId);
   }
 
   /** The match before this one was this one: the app was restarted, or the person reconnected. */
   private joinPrevious(c: PastMatch): void {
     const prev = this.matches[1];
     if (!prev || prev.board || !prev.map || prev.map !== c.map || c.at - prev.at > SAME_MATCH_MS) return;
-    const was = new Set(others(prev)), is = others(c);
-    if (is.filter((id) => was.has(id)).length * 2 < Math.max(was.size, is.length)) return;
+    const was = new Set(strangers(prev)), is = strangers(c), same = is.filter((id) => was.has(id)).length;
+    if (!same || same * 2 < Math.max(was.size, is.length)) return;
+    const there = new Set(c.then.map((r) => r.steamId));
+    c.then.push(...prev.then.filter((r) => this.left(r, there)));
     c.id = prev.id;
     c.at = prev.at;
     this.matches.splice(1, 1);
@@ -194,13 +204,14 @@ export class MatchHistory {
     const then = m.then.find((r) => r.steamId === a.steamId), last = (id ? m.now[id]?.row : null) ?? then;
     if (!id || (!a.csst && !a.csrep && !a.detail)) return; // nothing new: it is asked again later
     const base = then ?? { slot: 0, name: m.board?.lines.find((l) => l.steamId === a.steamId)?.name || a.name || id, steamId: id, side: null, isLocal: a.steamId === m.localSteamId, groupId: null, groupName: null };
+    this.failed.delete(`${m.id} ${id}`);
     const now = this.now;
     m.now[id] = {
       at: now, due: now + (a.transient ? a.retryAfterMs ?? RETRY_MS : a.recheckAfterMs ?? FRESH_MS),
       row: {
         ...base, status: "ok", classification: a.classification, totalMatches: a.totalMatches, note: a.note ?? null,
         // A site that didn't answer this time takes nothing away.
-        detail: a.detail ?? last?.detail ?? null, reputation: a.reputation ?? last?.reputation ?? null, csrep: a.csrep ?? last?.csrep ?? null, csst: a.csst ?? last?.csst ?? null,
+        detail: a.detail ?? last?.detail ?? null, reputation: a.reputation ?? last?.reputation ?? null, csrep: a.csrep ?? last?.csrep ?? null, csst: a.csst && last?.csst ? fillGaps({ summary: a.csst, leetify: null }, { summary: last.csst, leetify: null }).summary : a.csst ?? last?.csst ?? null,
       },
     };
   }

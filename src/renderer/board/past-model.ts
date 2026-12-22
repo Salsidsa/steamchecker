@@ -4,7 +4,7 @@
 import { verdictOf } from "../../shared/verdict";
 import type { AppState, LobbyRow, PastMatchView, ScoreLine } from "../../shared/types";
 import { LABELS, mapName, modeName } from "../brand";
-import { num, playerOf, type Player } from "./model";
+import { matesOf, num, playerOf, type Player } from "./model";
 
 export interface Cell {
   label: string;
@@ -75,13 +75,12 @@ export function pastOf(m: PastMatchView, s: AppState, now = Date.now()): PastBoa
   const latest = (id: string, i: number, name: string): LobbyRow => m.now[id]?.row ?? then.get(id) ?? { ...BLANK, slot: i, name, steamId: id, isLocal: id === local };
   const everybody = [...new Set([...then.keys(), ...(m.board?.lines.map((l) => l.steamId) ?? [])])]
     .map((id, i) => latest(id, i, m.board?.lines.find((l) => l.steamId === id)?.name || id));
-  const parties = [...new Set(everybody.map((r) => r.groupId))].filter((g) => g !== null && everybody.filter((r) => r.groupId === g).length > 1);
 
   const playerFor = (r: LobbyRow, line: ScoreLine | undefined): PastPlayer => {
-    const id = r.steamId!, party = parties.indexOf(r.groupId), old = then.get(id), at = m.now[id]?.at ?? m.seenAt;
+    const id = r.steamId!, old = then.get(id), at = m.now[id]?.at ?? m.seenAt;
     const settled = (x: LobbyRow): LobbyRow => (x.status === "loading" ? { ...x, status: "error" } : x);
-    const p = playerOf(judged(settled(r), at), quiet, at, party < 0 ? null : party + 1, party < 0 ? [] : everybody.filter((o) => o !== r && o.groupId === r.groupId));
-    const before = old && m.now[id] ? playerOf(judged(settled(old), m.seenAt), quiet, m.seenAt, null, []) : null;
+    const p = playerOf(judged(settled(r), at), quiet, at, matesOf(r, everybody));
+    const before = old && m.now[id] ? playerOf(judged(settled(old), m.seenAt), quiet, m.seenAt, []) : null;
     const changed = (a: string | undefined, b: string): string | null => (a && a !== "–" && b !== "–" && a !== b ? a : null);
     const score = p.score === null ? "–" : String(p.score), was = before && before.score !== null ? changed(String(before.score), score) : null;
     if (was && before) p.facts.unshift(`В том матче: ${before.show in LABELS ? `${LABELS[before.show as keyof typeof LABELS].toLowerCase()}, ` : ""}${was} из 100`);

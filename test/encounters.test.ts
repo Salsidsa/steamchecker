@@ -72,6 +72,18 @@ describe("EncounterBook", () => {
     expect(book.before(ID(1))?.times).toBe(2);
   });
 
+  it("is another match with the same friends on the same map, however few strangers are listed yet", () => {
+    const book = open(), withFriends = (ns: number[]) => { const m = match([1, 2, 3, ...ns]); return { ...m, players: m.players.map((p) => ({ ...p, friend: [1, 2, 3].some((n) => p.steamId === ID(n)) })) }; };
+    book.seen(withFriends([4, 5, 6, 7]));
+    now += HOUR;
+    book.seen(withFriends([14, 15]));
+    book.seen(withFriends([14, 15, 16, 17]));
+    now += 90 * 60_000; // two hours after the first match began
+    book.seen(withFriends([14, 15, 16, 17]));
+    expect(book.before(ID(14))).toBeNull();
+    expect(book.before(ID(4))?.times).toBe(1);
+  });
+
   it("counts Premier and Competitive only", () => {
     const book = open();
     for (const mode of ["deathmatch", "casual", "scrimcomp2v2", "retakes", null]) book.seen(match([1], { mode }));

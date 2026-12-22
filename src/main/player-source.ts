@@ -209,3 +209,24 @@ export class WatchedSource<T> implements PlayerSource<T> {
     return out;
   }
 }
+
+/** A site asked about a few players at a time, for lookups that must leave it room for others. The rest are "busy": asked again later. */
+export class SparingSource<T> implements PlayerSource<T> {
+  private asked: number[] = [];
+
+  constructor(private readonly source: PlayerSource<T>, private readonly players: number, private readonly perMs: number, private readonly now: () => number = Date.now) {}
+
+  get enabled(): boolean {
+    return this.source.enabled;
+  }
+
+  async lookup(steamIds: string[]): Promise<PlayerAnswers<T>> {
+    const now = this.now();
+    this.asked = this.asked.filter((t) => now - t < this.perMs);
+    const some = steamIds.slice(0, Math.max(0, this.players - this.asked.length));
+    this.asked.push(...some.map(() => now));
+    const answers = new Map(some.length ? await this.source.lookup(some) : []);
+    for (const id of steamIds) if (!answers.has(id)) answers.set(id, missed("busy", "asked about others first"));
+    return answers;
+  }
+}

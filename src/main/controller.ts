@@ -16,7 +16,7 @@ import { LeetifyClient } from "./leetify";
 import { LobbyService, type LobbyAnswer, type LobbyOptions } from "./lobby";
 import { logLine } from "./logger";
 import { lookupLobbyPlayers } from "./lobby-lookup";
-import { NO_SOURCE, WatchedSource, type PlayerSource, type SourceStatus } from "./player-source";
+import { NO_SOURCE, SparingSource, WatchedSource, type PlayerSource, type SourceStatus } from "./player-source";
 import { validateSteamKey } from "./steam/friends";
 import { lookupPlayerName } from "./steam/player-name";
 import { resolveVanity } from "./steam/vanity";
@@ -42,6 +42,8 @@ export interface Settings {
 /** CSRep.GG's host, as the Cloudflare check and the window name it. */
 export const CSREP_HOST = "csrep.gg";
 export const CSST_HOST = "csst.at";
+/** Players of past matches CSRep is asked about, of the five in two minutes it stands (csrep.ts CSREP_WINDOWS). */
+const HISTORY_CSREP = { players: 2, perMs: 120_000 };
 const DEFAULT_SIREN_VOLUME = 0.22;
 /** Without a key, Leetify is asked again after this long in case it stops wanting one (ms). */
 const LEETIFY_KEY_REPROBE_MS = 15 * 60_000;
@@ -118,9 +120,11 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
     };
     const steamKey = this.steamKey;
     this.lobby = this.createLobby();
+    // The site puts up with few players at a time, and a match may begin any moment: the past leaves most of them to it.
+    const csrepForHistory = new SparingSource(this.sites.csrep, HISTORY_CSREP.players, HISTORY_CSREP.perMs);
     this.history = deps.historyFile ? new MatchHistory({
       file: deps.historyFile,
-      lookup: (ids) => this.lookup(ids),
+      lookup: (ids) => this.lookup(ids, undefined, csrepForHistory),
       findBoard: (m) => findScoreboard(this.leetify, m),
       busy: () => this.state.match !== null || this.stopped,
       onChange: () => this.publish(),
@@ -475,11 +479,12 @@ export class Controller extends EventEmitter<{ state: [AppState] }> {
   // ------------------------------------------------------------------ lobby
 
   /** One lookup of the lobby's players across every source (main/lobby-lookup.ts). */
-  private lookup(steamIds: string[], onEarly?: (answers: LobbyAnswer[]) => void): Promise<LobbyAnswer[]> {
+  private lookup(steamIds: string[], onEarly?: (answers: LobbyAnswer[]) => void, csrep: PlayerSource<CsrepProfile> = this.sites.csrep): Promise<LobbyAnswer[]> {
     const keyless = this.state.leetify.needsKey && !this.leetify.apiKey;
     return lookupLobbyPlayers({
       leetify: this.leetify,
-      ...this.sites,
+      csst: this.sites.csst,
+      csrep,
       known: new Set((this.lastMatch?.players ?? []).flatMap((p) => ((p.isLocal || p.friend) && p.steamId ? [p.steamId] : []))),
       leetifyConcurrency: this.deps.leetifyConcurrency,
       // Without a key Leetify is left out, but asked again now and then in case it stops wanting one.

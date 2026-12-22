@@ -34,7 +34,7 @@ export interface Scale {
 export interface Player {
   id: string;
   name: string;
-  /** "вы", "друг", and which party of friends they are in ("пати 1"), when there are any. */
+  /** "вы", "друг", and "пати" for who plays with friends in this match (`mates`). */
   tags: string[];
   /** Who else is in their party. */
   mates: { id: string; name: string }[];
@@ -116,9 +116,24 @@ function noCsrep(s: AppState): string {
   return s.csrep.busy ? "CSRep в очереди: сайт отдаёт не всех сразу" : "";
 }
 
+export const PARTY = "пати";
+
+/** Who else of these is in the player's party. */
+export const matesOf = (r: LobbyRow, rows: LobbyRow[]): LobbyRow[] => (r.groupId === null ? [] : rows.filter((m) => m !== r && m.groupId === r.groupId));
+
+/** The line that joins a party down the left edge of the list: which piece of it each row between its first and last player draws. */
+export function linksOf(players: Player[], id: string | null): Record<string, "top" | "mid" | "end" | "pass"> {
+  const p = players.find((x) => x.id === id);
+  if (!p?.mates.length) return {};
+  const party = new Set([p.id, ...p.mates.map((m) => m.id)]), at = players.flatMap((x, i) => (party.has(x.id) ? [i] : []));
+  const first = at[0], last = at[at.length - 1];
+  if (first === last) return {};
+  return Object.fromEntries(players.slice(first, last + 1).map((x, i) => [x.id, i === 0 ? "top" : first + i === last ? "end" : party.has(x.id) ? "mid" : "pass"]));
+}
+
 export const idOf = (r: LobbyRow): string => r.steamId ?? `slot-${r.slot}`;
 
-export function playerOf(r: LobbyRow, s: AppState, now: number, party: number | null, mates: LobbyRow[]): Player {
+export function playerOf(r: LobbyRow, s: AppState, now: number, mates: LobbyRow[]): Player {
   const show = showOf(r), waiting = show === "LOADING";
   const v = verdictOf(r, now), n = aimNumbers(r), days = faceitDays(r.csst, now), kd = r.csst?.kd ?? r.csst?.faceitKd;
   const anomalies = notableAnomalies(r.csrep?.anomalies);
@@ -132,7 +147,7 @@ export function playerOf(r: LobbyRow, s: AppState, now: number, party: number | 
   const part = (label: string, value: number | null | undefined) => ({ label, value: value ?? null, low: value != null && value < TRUST_LOW });
   return {
     id: idOf(r), name: r.name, show, word: wordOf(r, show), score: waiting || show === "NONE" ? null : v.score,
-    tags: [r.isLocal ? "вы" : r.friend ? "друг" : "", party === null ? "" : `пати ${party}`].filter(Boolean),
+    tags: [r.isLocal ? "вы" : r.friend ? "друг" : "", mates.length ? PARTY : ""].filter(Boolean),
     mates: mates.map((m) => ({ id: idOf(m), name: m.name })),
     note: waiting ? "" : v.explained && !v.doubt ? "играл на FACEIT" : anomalies.length ? anomalies.map((a) => anomalyName(a).toLowerCase()).join(", ")
       : v.doubt ? (v.doubt === "trust" ? "CSRep не доверяет" : "низкая статистика CSRep") : v.marks.faceit ? (days === null ? "не играет на FACEIT" : "давно без FACEIT") : r.met ? metText(r.met, now).split(",")[0] : "",
@@ -171,11 +186,7 @@ function hintOf(s: AppState): string {
 
 export function boardOf(s: AppState, now = Date.now()): Board {
   const rows = s.lobby.rows, missing = s.match?.missing ?? null;
-  const together = [...new Set(rows.map((r) => r.groupId))].filter((g) => g !== null && rows.filter((r) => r.groupId === g).length > 1);
-  const shown = rows.map((r) => {
-    const party = together.indexOf(r.groupId);
-    return { r, p: playerOf(r, s, now, party < 0 ? null : party + 1, party < 0 ? [] : rows.filter((m) => m !== r && m.groupId === r.groupId)) };
-  });
+  const shown = rows.map((r) => ({ r, p: playerOf(r, s, now, matesOf(r, rows)) }));
   shown.sort((a, b) => ORDER[a.p.show] - ORDER[b.p.show] || (b.p.score ?? 0) - (a.p.score ?? 0) || Number(a.r.isLocal) - Number(b.r.isLocal) || (aimNumbers(b.r).aim ?? -1) - (aimNumbers(a.r).aim ?? -1));
   const worth = shown.filter(({ r, p }) => !r.isLocal && (p.show === "VERY_HIGH" || p.show === "HIGH")).length;
   const judged = shown.some(({ p }) => p.show !== "NONE" && p.show !== "LOADING" && p.show !== "UNKNOWN");

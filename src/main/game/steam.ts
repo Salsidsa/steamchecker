@@ -286,6 +286,11 @@ export class SteamSource extends GameSource {
 
   /** A guess (a friend's old status line) doesn't take the place of someone the person has just looked up. */
   hasRoomFor(steamId: string | null): boolean {
+    // Until Steam has named anybody, every place is free and says nothing about who is missing.
+    return this.listed && this.isFree(steamId);
+  }
+
+  private isFree(steamId: string | null): boolean {
     const base = this.baseRoster;
     const known = [...base, ...this.manualRows(base)];
     if (this.freeSlots(known) === 0) return false;
@@ -299,7 +304,7 @@ export class SteamSource extends GameSource {
    */
   addPlayer(steamId: string): AddPlayerResult {
     if (this.currentMatch().players.some((p) => p.steamId === steamId)) return "duplicate";
-    if (this.manual.length >= MAX_MANUAL && !this.hasRoomFor(steamId)) return "full";
+    if (this.manual.length >= MAX_MANUAL && !this.isFree(steamId)) return "full";
     this.manual.push({ slot: 0, name: "Неизвестный игрок", steamId, side: null, isLocal: false, via: "manual" });
     this.scheduleMatch();
     return "added";
@@ -463,7 +468,8 @@ export class SteamSource extends GameSource {
         // 2026-12-13: 2 players, then 5 more ~100 s later), which looks exactly like that; with the map's start
         // known, a new match comes with a new map from the game-state feed instead.
         const groupStart = picked.players.length > 0 ? Math.min(...picked.players.map((e) => e.time)) : 0;
-        const guessNewMatch = this.matchStart == null;
+        // `matchStart` alone doesn't say: without the feed it is when CS2 started.
+        const guessNewMatch = this.matchStart == null || this.mapSince == null;
         if (guessNewMatch && picked.players.length > 0 && this.groupStart != null && groupStart - this.groupStart > 60) {
           // New match: time gap indicates a fresh game session.
           this.clearRoster();
