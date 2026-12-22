@@ -3,10 +3,11 @@
 // characters). What they say is worked out in model.ts.
 //
 // It runs over a game, so it moves only while it is used (art/loop.ts useAwakeWhileUsed): the field drifts and thins round the
-// pointer, a light passes over the map's name, the rings turn and the red row's dots crawl, for 2 seconds after the mouse or a
+// pointer, a light passes over the map's name, the rings turn and the red row's dots crawl, for 10 seconds after the mouse or a
 // key. In the game the overlay has the mouse only while it is open, so a page left pinned over the game stands still.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useClicks } from "../art/clicks";
 import { useAwakeWhileUsed, usePainter } from "../art/loop";
 import { asciiWord, ditherField, textRings, type Painter } from "../art/text-art";
 import { HINTS } from "../brand";
@@ -40,7 +41,7 @@ export function Clock() {
 
 /** The field of dots, the menu bar on top, the bar at the bottom, and whatever is in the middle. */
 export function Page({ bar, foot, children }: { bar?: ReactNode; foot: ReactNode; children: ReactNode }) {
-  const awake = useAwakeWhileUsed();
+  const awake = useAwakeWhileUsed(), [clicks, toggleClicks] = useClicks();
   const field = usePainter((c) => ditherField(c));
   return (
     <div className={awake ? "page awake" : "page"} onPointerMove={(e) => {
@@ -50,7 +51,10 @@ export function Page({ bar, foot, children }: { bar?: ReactNode; foot: ReactNode
       <canvas className="field" ref={field.canvas} aria-hidden="true" />
       {bar && <header className="menubar">{bar}</header>}
       {children}
-      <footer className="foot">{foot}</footer>
+      <footer className="foot">
+        {foot}
+        <button type="button" className="sound" data-clicks="self" aria-pressed={clicks} title="Звук кликов (клавиша M)" onClick={toggleClicks}><kbd>M</kbd>Звук</button>
+      </footer>
     </div>
   );
 }

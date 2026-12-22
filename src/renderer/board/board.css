@@ -46,6 +46,9 @@ mark.red { background: var(--sus); }
 .foot p { flex: 1; margin: 0; text-align: center; }
 .foot .tip { margin-left: 14px; }
 @media (max-width: 860px) { .foot mark ~ .tip { display: none; } }
+.sound { flex: none; display: flex; align-items: center; color: var(--mute); font-weight: 500; text-transform: uppercase; }
+.sound kbd { display: inline-grid; place-items: center; min-width: 16px; height: 16px; margin-right: 5px; border: 1px solid var(--dim); color: var(--ink); font: inherit; font-size: 10px; }
+.sound[aria-pressed=true] kbd { background: var(--ink); color: #111; border-color: var(--ink); }
 .foot > p:only-child { text-align: center; }
 
 .tab { display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0 10px; border: 1px solid var(--line); color: var(--ink);

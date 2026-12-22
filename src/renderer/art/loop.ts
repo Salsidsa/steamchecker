@@ -1,7 +1,7 @@
 // One clock for every painter of a page (text-art.ts): up to 60 frames a second while somebody can see it, and nothing while
 // nobody can. Who decides differs: the app's window moves while it is on screen and not in the tray (useWindowShown, as main.ts
 // tells it, since the window keeps running there for the siren); the Steam-overlay page moves only while it is being used, for
-// 2 seconds after the mouse or a key (useAwakeWhileUsed), so it costs the game nothing once the overlay is closed and the game
+// 10 seconds after the mouse or a key (useAwakeWhileUsed), so it costs the game nothing once the overlay is closed and the game
 // has the mouse again. With reduced motion asked for, each picture is drawn once and stays still.
 
 import { useEffect, useRef, useState } from "react";
@@ -42,10 +42,10 @@ export function setAwake(on: boolean): void {
 }
 
 /** How long the overlay page keeps moving after the mouse or a key (ms). */
-const REST_MS = 2000;
+const REST_MS = 10_000;
 
 /**
- * The overlay page moves while it is used: from the mouse or a key until 2 seconds after, and never while hidden. In the game
+ * The overlay page moves while it is used: from the mouse or a key until 10 seconds after, and never while hidden. In the game
  * the overlay has the mouse only while it is open, so a page left pinned over the game stops by itself. Returns whether it
  * moves, for what the page animates by itself (board.css keys off it).
  */
