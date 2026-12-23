@@ -1,5 +1,5 @@
 // Who is worth a look, in points from 0 to 100: the rule the person gave on 2026-12-18, in points since 2026-12-22. csst.at's
-// numbers first, which count for nothing when FACEIT explains them; then CSRep, whose low trust is enough by itself. Bans, Leetify's match history and the
+// numbers first, which count for little or nothing when FACEIT explains them; then CSRep, whose low trust is enough by itself. Bans, Leetify's match history and the
 // reputation score have no say in it.
 //
 // The main process takes the class (and the siren) from here, the pages the reasons, so they can't disagree.
@@ -11,6 +11,8 @@ import type { CsrepSummary, CsstSummary, CsstTone, EvidenceClass, PlayerDetail }
 const AIM_STRONG = 93;
 /** A FACEIT match at most this long ago explains strong numbers: four months, the last day shown as "4 мес". */
 export const FACEIT_ACTIVE_DAYS = 134;
+/** Numbers that would make a player HIGH are explained in full only by a match less than this long ago; an older one leaves them ELEVATED. */
+const FACEIT_FRESH_DAYS = 14;
 /** CSRep's trust or statistical trust under this is doubt; a trust under it makes the player HIGH whatever the rest says. */
 export const TRUST_LOW = 80;
 /** A number and the points for it, straight lines in between: a small difference in a number is a small one in points. */
@@ -130,7 +132,9 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
   // unless the colour is missing for want of matches.
   const red = Object.values(tones).includes("red")
     || (!few && ((!tones.preaim && preaim !== null && preaim <= PREAIM_RED_DEG) || (!tones.ttd && ttd !== null && ttd <= TTD_RED_MS)));
-  const forNumbers = plays ? 0 : waiting ? Math.min(weighed, CLASS_FROM.ELEVATED) : red ? Math.max(weighed, CLASS_FROM.HIGH - forCsrep) : weighed;
+  // The person's rule of 2026-12-23: such numbers stay in sight unless the FACEIT match is of these days.
+  const eased = plays && days >= FACEIT_FRESH_DAYS && (red || weighed >= CLASS_FROM.HIGH);
+  const forNumbers = eased ? CLASS_FROM.ELEVATED : plays ? 0 : waiting ? Math.min(weighed, CLASS_FROM.ELEVATED) : red ? Math.max(weighed, CLASS_FROM.HIGH - forCsrep) : weighed;
   const score = Math.min(!waiting ? 100 : (distrusted ? CLASS_FROM.VERY_HIGH : CLASS_FROM.HIGH) - 1, forNumbers + forCsrep);
   const worth = (points: number) => (points ? { points } : {});
 
@@ -145,6 +149,7 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
     steps.push({ tone: "bad", text: `${list}: ${lack || (raw >= CLASS_FROM.VERY_HIGH ? "запредельные цифры" : raw >= CLASS_FROM.HIGH ? "сильные цифры" : red ? "есть запредельная цифра" : "цифры выше обычного")}`, ...worth(forNumbers) });
     steps.push(days === undefined ? { tone: "plain", text: p.csst && !p.csst.faceitPending ? "Когда играл на FACEIT, неизвестно" : "Про FACEIT csst.at ещё не ответил" }
       : days === null ? { tone: "bad", text: "На FACEIT не играет" }
+      : eased ? { tone: "plain", text: `Играл на FACEIT, но последний матч ${agoDays(days)}: баллов меньше, но не ноль` }
       : plays ? { tone: "ok", text: `Играл на FACEIT: последний матч ${agoDays(days)}` }
       : { tone: "bad", text: `Последний матч на FACEIT ${agoDays(days)}` });
   }
@@ -164,7 +169,7 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
       ttd: tones.ttd !== undefined || (ttd !== null && ttd <= TTD_ORANGE_MS),
       trust: distrusted, faceit: lapsed || (raised && offFaceit),
     },
-    explained: raised && plays,
+    explained: raised && plays && !eased,
     doubt: distrusted ? "trust" : doubt ? "stats" : null,
   };
 }

@@ -73,9 +73,9 @@ Only csst.at and CSRep count towards the score. Bans don't change it, but they a
 | CSRep trust below 80 | 45 to 65 |
 | Only CSRep statistics below 80 | 25 to 40 |
 
-- **FACEIT.** A match in the last 4 months cancels the points for strong numbers: the player's level explains them. While FACEIT activity is unknown, the numbers give 20 points at most.
+- **FACEIT.** A match in the last 4 months cancels the points for strong numbers: the player's level explains them. Numbers that would make a player High are the exception: they are cancelled only by a match in the last 2 weeks, and an older one leaves the player at Elevated with 20 points. While FACEIT activity is unknown, the numbers give 20 points at most.
 - **Few matches.** With fewer than 10 matches, the numbers give proportionally fewer points.
-- **Red on csst.at.** One red number there makes a player at least High, unless there is a recent FACEIT match.
+- **Red on csst.at.** One red number there makes a player at least High, unless there is a FACEIT match in the last 4 months.
 
 | Level | In the app | Points |
 |---|---|---|

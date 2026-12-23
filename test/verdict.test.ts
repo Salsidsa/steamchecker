@@ -37,6 +37,17 @@ describe("verdictOf", () => {
     expect([none.classification, none.marks.faceit]).toEqual(["INSUFFICIENT_DATA", true]);
   });
 
+  it("leaves numbers worth HIGH at ELEVATED when the last FACEIT match is two weeks to four months old", () => {
+    // A player of 2026-12-22: FACEIT level 10, last there on 1 September.
+    const seen = csst({ aim: 94.7, preaim: 5.93, reactionMs: 566, tones: { preaim: "red" }, faceitLevel: 10, faceitLastMatch: daysAgo(108) });
+    const v = judge(seen);
+    expect([v.classification, v.score, v.explained]).toEqual(["ELEVATED", 20, false]);
+    expect(v.steps[1]).toMatchObject({ tone: "plain" });
+    expect(judge(seen, csrep(60)).score).toBe(20 + judge(csst(), csrep(60)).score);
+    // Numbers that would only be ELEVATED are still explained in full.
+    expect(judge(csst({ aim: 95, faceitLastMatch: daysAgo(108) })).score).toBe(0);
+  });
+
   it("takes an aim around 93 with a time to damage csst.at shows in orange for high", () => {
     expect(cls(csst({ aim: 85, reactionMs: 430, tones: { reaction: "orange" } }))).toBe("ELEVATED");
     expect(cls(strong({ aim: 92.6 }))).toBe("HIGH"); // shown as 93
@@ -55,7 +66,9 @@ describe("verdictOf", () => {
     ]);
     expect(judge(seen, csrep(96)).marks).toEqual({ aim: true, preaim: false, ttd: false, trust: false, faceit: true });
     expect(cls({ ...seen, faceitLastMatch: daysAgo(5) })).toBe("NORMAL");
-    expect(cls({ ...seen, faceitLastMatch: daysAgo(134) })).toBe("NORMAL");
+    expect(cls({ ...seen, faceitLastMatch: daysAgo(13) })).toBe("NORMAL");
+    expect(cls({ ...seen, faceitLastMatch: daysAgo(14) })).toBe("ELEVATED");
+    expect(cls({ ...seen, faceitLastMatch: daysAgo(134) })).toBe("ELEVATED");
     expect(cls({ ...seen, faceitLastMatch: daysAgo(135) })).toBe("HIGH");
   });
 
@@ -73,9 +86,9 @@ describe("verdictOf", () => {
     expect(judge(csst({ aim: 95, tones: { aim: "red" } })).score).toBe(45);
   });
 
-  it("is fine with strong numbers of somebody who played FACEIT in the last four months, as shown", () => {
+  it("is fine with strong numbers of somebody who played FACEIT in the last two weeks, and only half fine up to four months, as shown", () => {
     expect([agoDays(134), agoDays(135)]).toEqual(["4 месяца назад", "5 месяцев назад"]);
-    for (const d of [0, 15, 60, 134]) {
+    for (const d of [0, 5, 13]) {
       const v = judge(strong({ faceitLastMatch: daysAgo(d) }));
       expect([v.classification, v.marks.faceit, v.explained]).toEqual(["NORMAL", false, true]);
     }
@@ -103,7 +116,7 @@ describe("verdictOf", () => {
     expect(cls(csst({ aim: 90, tones: { aim: "red" } }))).toBe("HIGH");
     expect(cls(csst({ preaim: 6.26 }))).toBe("HIGH"); // not coloured, though it would be
     expect(cls(csst({ preaim: 6.26, tones: { preaim: "orange" } }))).toBe("ELEVATED");
-    expect(cls(csst({ preaim: 6.26, tones: { preaim: "red" }, faceitLastMatch: daysAgo(30) }))).toBe("NORMAL");
+    expect(cls(csst({ preaim: 6.26, tones: { preaim: "red" }, faceitLastMatch: daysAgo(30) }))).toBe("ELEVATED");
     expect(cls(csst({ preaim: 6.26, tones: { preaim: "red" }, faceitPending: true }))).toBe("ELEVATED");
     expect(cls(csst({ aim: 40, reactionMs: 360, tones: { reaction: "red" } }))).toBe("HIGH");
     expect(cls({ ...red, faceitLastMatch: daysAgo(2) })).toBe("NORMAL");

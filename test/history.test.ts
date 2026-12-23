@@ -231,7 +231,7 @@ describe("findScoreboard", () => {
 
   it("takes the match of that map, time and players only", async () => {
     const strangers = game({ id: "g2", stats: all.map((s, i) => ({ ...s, steam64_id: ID(100 + i) })) });
-    const wrong = [game({ map_name: "de_nuke" }), game({ finished_at: new Date(T - MIN).toISOString() }), game({ finished_at: new Date(T + 5 * HOUR).toISOString() }), strangers];
+    const wrong = [game({ map_name: "de_nuke" }), game({ finished_at: new Date(T - 2 * HOUR).toISOString() }), game({ finished_at: new Date(T + 5 * HOUR).toISOString() }), strangers];
     expect(await findScoreboard(api(wrong), past())).toBe("none");
     expect(await findScoreboard(api([...wrong, game()]), past())).toMatchObject({ scores: { 2: 13, 3: 4 } });
   });
@@ -241,6 +241,13 @@ describe("findScoreboard", () => {
     const later = game({ id: "g3", finished_at: new Date(T + 100 * MIN).toISOString(), team_scores: [{ team_number: 2, score: 1 }], stats: all.map((s, i) => (i < 5 ? s : { ...s, steam64_id: ID(100 + i) })) });
     expect(await findScoreboard(api([later, game()]), mine)).toMatchObject({ scores: { 2: 13 } });
     expect(await findScoreboard(api([later]), mine)).toBe("none");
+  });
+
+  it("takes a match Leetify dates by its beginning, just before we saw it, and the nearer of two with the same players", async () => {
+    const began = game({ finished_at: new Date(T - 22_000).toISOString() });
+    expect(await findScoreboard(api([began]), past())).toMatchObject({ scores: { 2: 13, 3: 4 } });
+    const rematch = game({ id: "g4", finished_at: new Date(T + 45 * MIN).toISOString(), team_scores: [{ team_number: 2, score: 1 }] });
+    expect(await findScoreboard(api([rematch, began]), past())).toMatchObject({ scores: { 2: 13 } });
   });
 
   it("asks for the whole match when the list has one line of it", async () => {
