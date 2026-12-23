@@ -18,6 +18,47 @@ const csrep = (trustScore: number | null, o: Partial<CsrepSummary> = {}): CsrepS
 const judge = (c: CsstSummary | null, r: CsrepSummary | null = csrep(99), detail: PlayerDetail | null = null) => verdictOf({ csst: c, csrep: r, detail }, NOW);
 const cls = (...a: Parameters<typeof judge>) => judge(...a).classification;
 
+describe("what CSRep has against a player", () => {
+  const convicted = (days: number | null) => csrep(7, { statisticalTrust: 91, convicted: { at: days === null ? null : daysAgo(days) } });
+  const ban = (o: Partial<{ reason: string; cheating: boolean }> = {}) => ({ reason: "Smurfing", cheating: false, ...o });
+
+  it("puts a player convicted for a match of the last two months at the top, siren and all", () => {
+    expect(judge(csst(), convicted(61))).toMatchObject({ classification: "VERY_HIGH", score: 70, doubt: "trust" });
+    expect(judge(csst(), convicted(61)).steps.at(-1)).toEqual({ tone: "bad", text: "CSRep: признан читером, матч 2 месяца назад", points: 70 });
+    expect(cls(csst({ faceitElo: 2000 }), convicted(5))).toBe("VERY_HIGH"); // csst.at has no date and won't have
+    expect(cls(csst(), { ...convicted(5), trustScore: 95 })).toBe("VERY_HIGH");
+  });
+
+  it("leaves one at HIGH for an old match, an unknown date, fresh FACEIT, or while FACEIT isn't known yet", () => {
+    expect(judge(csst(), convicted(62))).toMatchObject({ classification: "HIGH", score: 45 });
+    const undated = judge(csst(), convicted(null));
+    expect([undated.classification, undated.steps.at(-1)!.text]).toEqual(["HIGH", "CSRep: признан читером, не удалось узнать дату"]);
+    expect(cls(csst({ faceitLastMatch: daysAgo(13) }), convicted(5))).toBe("HIGH");
+    expect(cls(csst({ faceitLastMatch: daysAgo(14) }), convicted(5))).toBe("VERY_HIGH");
+    expect(cls(csst({ faceitPending: true }), convicted(5))).toBe("HIGH");
+    expect(cls(null, convicted(5))).toBe("HIGH");
+  });
+
+  it("takes a statistical trust up to 85 with a coloured number for HIGH, and less seriously without one", () => {
+    const stats = (statisticalTrust: number, coloured: string[]) => csrep(85, { statisticalTrust, coloured });
+    expect(judge(csst(), stats(85, ["Reaction Time"]))).toMatchObject({ classification: "HIGH", score: 45 });
+    expect(cls(csst({ faceitLastMatch: daysAgo(1) }), stats(83, ["Head Accuracy"]))).toBe("HIGH");
+    expect(cls(csst(), stats(86, ["Reaction Time"]))).toBe("NORMAL");
+    expect(cls(csst(), stats(83, []))).toBe("NORMAL");
+    expect(cls(csst(), stats(79, []))).toBe("ELEVATED");
+  });
+
+  it("weighs a FACEIT ban by its reason, and counts only the heaviest of several", () => {
+    expect(judge(csst(), csrep(74, { faceitBan: ban() }))).toMatchObject({ classification: "NORMAL", score: 10, doubt: null });
+    expect(judge(csst(), csrep(74, { faceitBan: ban() })).steps.at(-1)!.text).toBe("Бан FACEIT: смурфинг");
+    expect(judge(csst(), csrep(99, { faceitBan: ban({ reason: "cheating", cheating: true }) }))).toMatchObject({ classification: "HIGH", score: 45 });
+    expect(judge(csst(), csrep(74, { faceitBan: ban(), statisticalTrust: 80, coloured: ["Reaction Time"] })).score).toBe(46);
+    // The ban doesn't explain a trust the anomalies pull down as well.
+    expect(cls(csst(), csrep(60, { faceitBan: ban(), anomaliesScore: 50 }))).toBe("HIGH");
+    expect(judge(csst(), csrep(74, { faceitBan: null })).steps.at(-1)!.text).toBe("CSRep не доверяет: 74 из 100");
+  });
+});
+
 describe("verdictOf", () => {
   it("has nothing against ordinary numbers, FACEIT or not", () => {
     expect(cls(csst())).toBe("NORMAL");

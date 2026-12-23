@@ -139,6 +139,18 @@ export interface CsrepAnomaly {
   impact: string;
 }
 
+/** CSRep's Overwatch found the player cheating; `at` is the day of the match (ISO), null when that isn't known. */
+export interface CsrepConviction {
+  at: string | null;
+}
+
+/** An active FACEIT ban, as csrep.gg has it. */
+export interface FaceitBan {
+  /** In FACEIT's words: "smurfing", "platform abuse". */
+  reason: string;
+  cheating: boolean;
+}
+
 export interface CsrepSummary {
   trustScore: number | null;
   /** CSRep's anomaly checks (Match Manipulation, Medal Boosting...); empty when the page has none. */
@@ -161,6 +173,11 @@ export interface CsrepSummary {
   kastPct?: number | null;
   wallbangKillPct?: number | null;
   smokeKillPct?: number | null;
+  /** Null: there is none. Undefined: not known. */
+  convicted?: CsrepConviction | null;
+  faceitBan?: FaceitBan | null;
+  /** The numbers csrep.gg shows in orange or red; only read when its statistical trust is low. */
+  coloured?: string[];
 }
 
 export type CsstTone = "orange" | "red";

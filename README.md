@@ -63,17 +63,25 @@ Answers are kept for 6 hours, and the sites are asked with pauses between reques
 
 ## How players are rated
 
-Only csst.at and CSRep count towards the score. Bans don't change it, but they are shown in the player's details. The more unusual a number is, the more points it gives:
+Only csst.at and CSRep count towards the score. Steam bans don't change it, but they are shown in the player's details. The more unusual a number is, the more points it gives:
 
 | Sign | Points |
 |---|---|
 | Aim | from 86; 93 gives 20, 100 gives 30 |
 | Time to damage | under 490 ms; 447 ms gives 25, 365 ms gives 50, 300 ms gives 60 |
 | Preaim | under 7.5°; 6.5° gives 20, 5° gives 35, 3° gives 45 |
-| CSRep trust below 80 | 45 to 65 |
-| Only CSRep statistics below 80 | 25 to 40 |
+| Convicted of cheating by CSRep's Overwatch, for a match of the last 2 months | 70 |
+| The same, for an older match or one whose date is unknown | 45 |
+| CSRep statistical trust of 85 or lower, with a number CSRep shows in orange or red | 45 to 65 |
+| CSRep statistical trust below 80, with nothing highlighted | 25 to 40 |
+| FACEIT ban for cheating | 45 |
+| FACEIT ban for something else, such as smurfing | 10 |
+| CSRep trust below 80 for no known reason | 45 to 65 |
+
+Of the CSRep signs, only the heaviest counts.
 
 - **FACEIT.** A match in the last 4 months cancels the points for strong numbers: the player's level explains them. Numbers that would make a player High are the exception: they are cancelled only by a match in the last 2 weeks, and an older one leaves the player at Elevated with 20 points. While FACEIT activity is unknown, the numbers give 20 points at most.
+- **FACEIT and convictions.** A FACEIT match in the last 2 weeks lowers a recent conviction from 70 points to 45. It doesn't change the other CSRep signs.
 - **Few matches.** With fewer than 10 matches, the numbers give proportionally fewer points.
 - **Red on csst.at.** One red number there makes a player at least High, unless there is a FACEIT match in the last 4 months.
 

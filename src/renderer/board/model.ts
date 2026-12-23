@@ -149,8 +149,8 @@ export function playerOf(r: LobbyRow, s: AppState, now: number, mates: LobbyRow[
     id: idOf(r), name: r.name, show, word: wordOf(r, show), score: waiting || show === "NONE" ? null : v.score,
     tags: [r.isLocal ? "вы" : r.friend ? "друг" : "", mates.length ? PARTY : ""].filter(Boolean),
     mates: mates.map((m) => ({ id: idOf(m), name: m.name })),
-    note: waiting ? "" : v.explained && !v.doubt ? "играл на FACEIT" : anomalies.length ? anomalies.map((a) => anomalyName(a).toLowerCase()).join(", ")
-      : v.doubt ? (v.doubt === "trust" ? "CSRep не доверяет" : "низкая статистика CSRep") : v.marks.faceit ? (days === null ? "не играет на FACEIT" : "давно без FACEIT") : r.met ? metText(r.met, now).split(",")[0] : "",
+    note: waiting ? "" : v.explained && !v.doubt && !r.csrep?.convicted ? "играл на FACEIT" : anomalies.length ? anomalies.map((a) => anomalyName(a).toLowerCase()).join(", ")
+      : r.csrep?.convicted ? "признан читером на CSRep" : v.doubt ? (v.doubt === "trust" ? "CSRep не доверяет" : "низкая статистика CSRep") : v.marks.faceit ? (days === null ? "не играет на FACEIT" : "давно без FACEIT") : r.met ? metText(r.met, now).split(",")[0] : "",
     stats: [
       stat("Доверие", num(r.csrep?.trustScore), v.marks.trust, csrepWaiting), stat("Aim", num(n.aim), v.marks.aim), stat("Preaim", num(n.preaim, 1, "°"), v.marks.preaim),
       stat("TTD", num(n.ttd, 0, " мс"), v.marks.ttd), stat("K/D", num(kd, 2)), { ...stat("FACEIT", faceit.text, v.marks.faceit), short: waiting ? undefined : faceit.short },

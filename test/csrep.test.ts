@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Controller } from "../src/main/controller";
 import { CSREP_READY, CsrepSite, toCsrepSummary } from "../src/main/csrep";
-import { parseCsrepHtml, type CsrepProfile } from "../src/main/csrep-parse";
+import { parseCsrepHtml, parseMore, type CsrepProfile } from "../src/main/csrep-parse";
 import type { CsstPage } from "../src/main/csst";
 import type { GameSource } from "../src/main/game/source";
 import { missed } from "../src/main/player-source";
@@ -155,7 +155,8 @@ describe("CsrepSite", () => {
 
   describe("CSREP_READY, run in the page", () => {
     const ready = (text: string, ms = 1000) =>
-      new Function("document", "performance", `return ${CSREP_READY}`)({ body: { innerText: text } }, { now: () => ms });
+      new Function("document", "performance", "window", `return ${CSREP_READY}`)(
+        { body: { innerText: text }, head: { appendChild: (e: unknown) => e }, querySelector: () => null, createElement: () => ({}), querySelectorAll: () => ["0 Bans", "0 Flags", "0 Bans"].map((textContent) => ({ textContent })) }, { now: () => ms }, {});
     const scores = "TRUST SCORE\n100%\nStatistical Trust 99\n", anomalies = "Anomalies\nMatch Manipulation\nNo Impact\n";
 
     it("waits for the anomaly checks, which come after the scores", () => {
@@ -648,5 +649,46 @@ describe("parseNum", () => {
   it("doesn't let a number in the page end on a separator", () => {
     const html = `<div>Trust Score <span>90%</span></div><div><span>ADR</span><span>85,</span></div>`;
     expect(parseCsrepHtml(html, STEAM_A)?.adr).toBe(85);
+  });
+});
+
+describe("what stands behind csrep.gg's flags and bans", () => {
+  const page = (o: unknown, rest = "") => `<head><meta name="steamchecker-more" content="${JSON.stringify(o).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"></head>${rest}`;
+  const CASE = "https://csrep.gg/overwatch/cases/c1", MATCH = "https://csrep.gg/match/m1", AT = "2026-09-30T08:00:00.000Z";
+
+  it("reads the conviction, the FACEIT ban and the coloured numbers", () => {
+    expect(parseMore(page({ convicted: true, caseUrl: CASE, faceitBan: { reason: "Smurfing" }, coloured: ["Preaim", 3] })))
+      .toEqual({ convicted: { at: null }, caseUrl: CASE, faceitBan: { reason: "Smurfing", cheating: false }, coloured: ["Preaim"] });
+    expect(parseMore(page({ convicted: false, faceitBan: null }))).toEqual({ convicted: null, faceitBan: null });
+    expect(parseMore(page({ faceitBan: { reason: "Cheating" } })).faceitBan!.cheating).toBe(true);
+    expect(parseMore(page({ convicted: true, caseUrl: "https://elsewhere.gg/overwatch/cases/c1" })).caseUrl).toBeNull();
+    for (const html of ["<head></head>", page({}), page(null), page({ convicted: "x", faceitBan: 1, coloured: 2 })]) expect(parseMore(html)).toEqual({});
+  });
+
+  const convicted = page({ convicted: true, caseUrl: CASE }, SAMPLE_CSREP_HTML), theCase = `<a class="x" href="/match/m1">View match</a>`;
+  const visit = (pages: Record<string, () => Response>) => {
+    const f = vi.fn(async (url: string | URL | Request) => (pages[String(url)] ?? (() => new Response(convicted)))());
+    return { f, s: new CsrepSite(f as unknown as typeof fetch, { delayMs: 0 }) };
+  };
+  const ask = async (s: CsrepSite) => (await s.lookup([STEAM_A])).get(STEAM_A) as { kind: string; unfinished?: boolean; data: { convicted?: unknown } };
+
+  it("goes from the case to the match for the date", async () => {
+    const { f, s } = visit({ [CASE]: () => new Response(theCase), [MATCH]: () => new Response(page({ playedAt: AT })) });
+    const a = await ask(s);
+    expect([a.data.convicted, a.unfinished]).toEqual([{ at: AT }, undefined]);
+    expect(f.mock.calls.map(([u]) => String(u)).slice(1)).toEqual([CASE, MATCH]);
+  });
+
+  it("shows the player while the site is busy, goes on from where it was, and gives up in the end", async () => {
+    let busy = true;
+    const { f, s } = visit({ [CASE]: () => new Response(theCase), [MATCH]: () => (busy ? new Response("", { status: 429 }) : new Response(page({ playedAt: AT }))) });
+    expect(await ask(s)).toMatchObject({ kind: "data", unfinished: true, data: { convicted: { at: null } } });
+    busy = false;
+    f.mockClear();
+    expect((await ask(s)).data.convicted).toEqual({ at: AT });
+    expect(f).toHaveBeenCalledTimes(1);
+    const never = visit({ [CASE]: () => new Response("", { status: 500 }) }).s;
+    for (let i = 0; i < 5; i++) expect((await ask(never)).unfinished).toBe(true);
+    expect((await ask(never)).unfinished).toBeUndefined();
   });
 });

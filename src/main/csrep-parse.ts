@@ -1,6 +1,9 @@
 // Pure HTML parser for https://csrep.gg/player/<steamId> server-side rendered pages.
 
-import type { CsrepAnomaly } from "../shared/types";
+import type { CsrepAnomaly, CsrepConviction, FaceitBan } from "../shared/types";
+
+/** The <meta> csrep.ts leaves in the page with what the page itself doesn't say. */
+export const MORE_NAME = "steamchecker-more";
 
 export interface CsrepProfile {
   steamId: string;
@@ -25,6 +28,12 @@ export interface CsrepProfile {
   kastPct: number | null;
   wallbangKillPct: number | null;
   smokeKillPct: number | null;
+  /** Undefined when the page couldn't be asked for these. */
+  convicted?: CsrepConviction | null;
+  /** CSRep's Overwatch case against a convicted player. */
+  caseUrl?: string | null;
+  faceitBan?: FaceitBan | null;
+  coloured?: string[];
 }
 
 function htmlToText(html: string): string {
@@ -72,6 +81,48 @@ function parseAnomalies(text: string): CsrepAnomaly[] {
   while ((m = re.exec(section))) out.push({ name: m[1], impact: m[2] });
   return out;
 }
+
+const CHEATING = /cheat|hack/i;
+const onSite = (v: unknown, path: string): string | null => {
+  try {
+    const u = new URL(String(v), "https://csrep.gg");
+    return u.origin === "https://csrep.gg" && u.pathname.startsWith(path) ? u.origin + u.pathname : null;
+  } catch {
+    return null;
+  }
+};
+
+/** What csrep.ts left in the page's <meta>. */
+function moreOf(html: string): Record<string, unknown> {
+  const tag = html.match(new RegExp(`<meta[^>]*name="${MORE_NAME}"[^>]*>`))?.[0], content = tag?.match(/content="([^"]*)"/)?.[1];
+  if (!content) return {};
+  try {
+    const m: unknown = JSON.parse(content.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
+    return m && typeof m === "object" ? (m as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** What stands behind the flags and the FACEIT ban, and the coloured numbers. */
+export function parseMore(html: string): Pick<CsrepProfile, "convicted" | "caseUrl" | "faceitBan" | "coloured"> {
+  const m = moreOf(html), out: ReturnType<typeof parseMore> = {}, ban = m.faceitBan as { reason?: unknown } | null | undefined;
+  if (typeof m.convicted === "boolean") out.convicted = m.convicted ? { at: null } : null;
+  if (m.convicted === true) out.caseUrl = onSite(m.caseUrl, "/overwatch/cases/");
+  if (ban === null) out.faceitBan = null;
+  else if (typeof ban?.reason === "string") out.faceitBan = { reason: ban.reason, cheating: CHEATING.test(ban.reason) };
+  if (Array.isArray(m.coloured)) out.coloured = m.coloured.filter((x): x is string => typeof x === "string");
+  return out;
+}
+
+/** The day a match's page says it was played (ISO); null on another page. */
+export function playedAt(html: string): string | null {
+  const v = moreOf(html).playedAt;
+  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : null;
+}
+
+/** The match an Overwatch case's page is about. */
+export const matchLink = (html: string): string | null => onSite(html.match(/<a\b[^>]*href="([^"]*\/match\/[^"]+)"/)?.[1] ?? "", "/match/");
 
 /** Parses a rendered csrep.gg/player/<steamId> HTML document into a CsrepProfile, or null if unusable. */
 export function parseCsrepHtml(html: string, steamId: string): CsrepProfile | null {
@@ -162,5 +213,6 @@ export function parseCsrepHtml(html: string, steamId: string): CsrepProfile | nu
     kastPct,
     wallbangKillPct,
     smokeKillPct,
+    ...parseMore(html),
   };
 }

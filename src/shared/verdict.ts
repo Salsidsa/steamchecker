@@ -13,7 +13,7 @@ const AIM_STRONG = 93;
 export const FACEIT_ACTIVE_DAYS = 134;
 /** Numbers that would make a player HIGH are explained in full only by a match less than this long ago; an older one leaves them ELEVATED. */
 const FACEIT_FRESH_DAYS = 14;
-/** CSRep's trust or statistical trust under this is doubt; a trust under it makes the player HIGH whatever the rest says. */
+/** CSRep's trust or statistical trust under this is doubt; a trust under it makes the player HIGH unless csrepDoubt knows a lesser reason for it. */
 export const TRUST_LOW = 80;
 /** A number and the points for it, straight lines in between: a small difference in a number is a small one in points. */
 type Curve = readonly (readonly [value: number, points: number])[];
@@ -31,6 +31,12 @@ const COLOURED: Record<keyof typeof CURVES, Record<CsstTone, number>> = {
 const DISTRUST = [45, 65] as const, STATS_DOUBT = [25, 40] as const;
 /** Numbers of fewer matches than this count for less, in proportion. */
 const FEW_MATCHES = 10;
+/** Statistical trust up to this with a number csrep.gg shows in orange or red makes a player HIGH (the person's rule of 2026-12-23). */
+export const STATS_LOW = 85;
+/** A match CSRep's Overwatch convicted the player for counts in full for two months. */
+const CONVICTED_DAYS = 61;
+/** A FACEIT ban for something other than cheating. */
+const OTHER_BAN = 10;
 /** The class begins at so many points. */
 export const CLASS_FROM = { VERY_HIGH: 70, HIGH: 45, ELEVATED: 20 } as const;
 /** Where csst.at's colours change, read off 24 of its pages on 2026-12-18: for numbers without one. It gives none to numbers of a few matches. */
@@ -55,7 +61,7 @@ export interface Verdict {
   marks: { aim: boolean; preaim: boolean; ttd: boolean; trust: boolean; faceit: boolean };
   /** FACEIT is why numbers like these are fine. */
   explained: boolean;
-  /** CSRep doubts the player: their trust, or only their statistics. */
+  /** CSRep has something serious against the player ("trust"), or only doubts their statistics. */
   doubt: "trust" | "stats" | null;
 }
 
@@ -95,8 +101,32 @@ function along(curve: Curve, value: number): number {
   return Math.round(y0 + ((value - x0) / (x1 - x0)) * (y1 - y0));
 }
 
-/** Points for a trust under TRUST_LOW: the first just under it, the second at 0. */
-const under = (trust: number, [least, most]: readonly [number, number]) => Math.round(least + ((TRUST_LOW - Math.max(0, trust)) / TRUST_LOW) * (most - least));
+/** Points for a trust under `line`: the first just under it, the second at 0. */
+const under = (trust: number, [least, most]: readonly [number, number], line = TRUST_LOW) => Math.round(least + ((line - Math.max(0, trust)) / line) * (most - least));
+
+const BAN_REASONS: Record<string, string> = { smurfing: "смурфинг", "platform abuse": "нарушение правил" };
+
+/**
+ * What CSRep has against the player, the heaviest of it alone, and why. A low trust without a known reason counts by itself;
+ * a FACEIT ban for something other than cheating explains it, and is little.
+ */
+function csrepDoubt(r: CsrepSummary | null | undefined, faceit: number | null | undefined, now: number): { points: number; text: string; kind: "trust" | "stats" | null } {
+  const trust = r?.trustScore ?? null, stat = r?.statisticalTrust ?? null, ban = r?.faceitBan, found: { points: number; text: string; kind: "trust" | "stats" | null }[] = [];
+  if (r?.convicted) {
+    const at = r.convicted.at ? Date.parse(r.convicted.at) : NaN, days = Number.isFinite(at) ? Math.max(0, Math.floor((now - at) / DAY_MS)) : null;
+    const full = days !== null && days <= CONVICTED_DAYS && !(faceit != null && faceit < FACEIT_FRESH_DAYS);
+    found.push({ points: full ? CLASS_FROM.VERY_HIGH : CLASS_FROM.HIGH, kind: "trust", text: `CSRep: признан читером, ${days === null ? "не удалось узнать дату" : `матч ${agoDays(days)}`}` });
+  }
+  if (ban?.cheating) found.push({ points: CLASS_FROM.HIGH, kind: "trust", text: "Бан FACEIT за читы" });
+  if (stat !== null && stat <= STATS_LOW && r?.coloured?.length)
+    found.push({ points: under(stat, DISTRUST, STATS_LOW), kind: "trust", text: `CSRep не доверяет статистике: ${Math.round(stat)} из 100, есть подсвеченные цифры` });
+  else if (stat !== null && stat < TRUST_LOW) found.push({ points: under(stat, STATS_DOUBT), kind: "stats", text: `CSRep не доверяет статистике: ${Math.round(stat)} из 100` });
+  const other = ban && !ban.cheating ? { points: OTHER_BAN, kind: null, text: `Бан FACEIT: ${BAN_REASONS[ban.reason.toLowerCase()] ?? (ban.reason || "причина не указана")}` } : null;
+  if (trust !== null && trust < TRUST_LOW && !found.some((x) => x.kind === "trust") && !(other && !found.length && (r?.anomaliesScore ?? 100) >= TRUST_LOW))
+    found.push({ points: under(trust, DISTRUST), kind: "trust", text: `CSRep не доверяет: ${Math.round(trust)} из 100` });
+  if (other) found.push(other);
+  return found.reduce((a, b) => (b.points > a.points ? b : a), { points: 0, text: "", kind: null });
+}
 
 export function verdictOf(p: Judged, now = Date.now()): Verdict {
   const { aim, preaim, ttd } = aimNumbers(p);
@@ -118,16 +148,15 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
   /** Numbers FACEIT has to explain. */
   const raised = raw >= CLASS_FROM.ELEVATED;
 
-  const trust = p.csrep?.trustScore ?? null, stat = p.csrep?.statisticalTrust ?? null;
-  const distrusted = trust !== null && trust < TRUST_LOW;
-  const doubt = distrusted || (stat !== null && stat < TRUST_LOW);
+  const trust = p.csrep?.trustScore ?? null, against = csrepDoubt(p.csrep, days, now);
+  const distrusted = against.kind === "trust", doubt = against.points > 0;
 
   const matches = p.detail?.metrics?.totalMatches ?? null;
   const few = matches !== null && matches > 0 && matches < FEW_MATCHES;
   const weighed = few ? Math.round((raw * matches) / FEW_MATCHES) : raw;
   // While csst.at hasn't said about FACEIT, it may yet explain the numbers: nobody is HIGH for them, and nobody VERY_HIGH.
   const waiting = days === undefined;
-  const forCsrep = distrusted ? under(trust, DISTRUST) : doubt ? under(stat!, STATS_DOUBT) : 0;
+  const forCsrep = against.points;
   // The person's rule of 2026-12-22: anything red on csst.at is HIGH at least. Without its colour, by where it draws the line,
   // unless the colour is missing for want of matches.
   const red = Object.values(tones).includes("red")
@@ -135,7 +164,9 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
   // The person's rule of 2026-12-23: such numbers stay in sight unless the FACEIT match is of these days.
   const eased = plays && days >= FACEIT_FRESH_DAYS && (red || weighed >= CLASS_FROM.HIGH);
   const forNumbers = eased ? CLASS_FROM.ELEVATED : plays ? 0 : waiting ? Math.min(weighed, CLASS_FROM.ELEVATED) : red ? Math.max(weighed, CLASS_FROM.HIGH - forCsrep) : weighed;
-  const score = Math.min(!waiting ? 100 : (distrusted ? CLASS_FROM.VERY_HIGH : CLASS_FROM.HIGH) - 1, forNumbers + forCsrep);
+  // A conviction doesn't wait for a FACEIT date csst.at doesn't have, only for its answer.
+  const settled = !waiting || (forCsrep >= CLASS_FROM.VERY_HIGH && !!p.csst && !p.csst.faceitPending);
+  const score = Math.min(settled ? 100 : (distrusted ? CLASS_FROM.VERY_HIGH : CLASS_FROM.HIGH) - 1, forNumbers + forCsrep);
   const worth = (points: number) => (points ? { points } : {});
 
   const steps: VerdictStep[] = [];
@@ -155,7 +186,7 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
   }
   if (!raised && lapsed) steps.push({ tone: "bad", text: `Последний матч на FACEIT ${agoDays(days)}` });
   if (trust === null && !doubt) steps.push({ tone: "plain", text: p.csrep ? "CSRep ещё не поставил оценку" : "CSRep ещё не ответил" });
-  else if (doubt) steps.push({ tone: "bad", text: distrusted ? `CSRep не доверяет: ${Math.round(trust)} из 100` : `CSRep не доверяет статистике: ${Math.round(stat!)} из 100`, points: forCsrep });
+  else if (doubt) steps.push({ tone: "bad", text: against.text, points: forCsrep });
   else steps.push({ tone: "ok", text: `CSRep не против: ${Math.round(trust!)} из 100` });
 
   const classification: EvidenceClass = score >= CLASS_FROM.VERY_HIGH ? "VERY_HIGH"
@@ -170,6 +201,6 @@ export function verdictOf(p: Judged, now = Date.now()): Verdict {
       trust: distrusted, faceit: lapsed || (raised && offFaceit),
     },
     explained: raised && plays && !eased,
-    doubt: distrusted ? "trust" : doubt ? "stats" : null,
+    doubt: against.kind,
   };
 }
